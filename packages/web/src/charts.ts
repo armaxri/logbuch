@@ -1,7 +1,8 @@
 import type { MetricSeries } from '@logbuch/core';
 import { esc } from './util';
+import { attachZoom, type ZoomCallbacks } from './zoom';
 
-export interface ChartCallbacks {
+export interface ChartCallbacks extends ZoomCallbacks {
   /** Jump to the line of a data point. */
   onJump(id: number): void;
   /** Hover moved to a time key (null: left the charts) – used to show a cursor in all charts. */
@@ -13,6 +14,7 @@ export interface ChartCallbacks {
 
 const PALETTE = ['#5aa9ff', '#f5a524', '#46c37b', '#ff6b6b', '#c084fc', '#7fc8c2', '#e879f9', '#a3e635'];
 const H = 64;
+export const MIN_CHART_HEIGHT = H;
 
 interface Chart {
   name: string;
@@ -46,6 +48,8 @@ export class Charts {
   private cursor: number | null = null;
   private marker: number | null = null;
   private colors = { fg: '#d6dde8', muted: '#8592a6', line: '#262e3a', cursor: '#5aa9ff' };
+  /** Height of every chart in px. */
+  chartHeight = H;
   /** Metric names that come from the configuration (cannot be edited or removed, only hidden). */
   configured = new Set<string>();
 
@@ -58,6 +62,7 @@ export class Charts {
       this.cb.onCursor(this.timeAt(c, ev));
     });
     this.el.addEventListener('mouseleave', () => this.cb.onCursor(null));
+    const zoom = attachZoom(this.el, (canvas, x) => { const r = canvas.getBoundingClientRect(); return this.min + ((x - r.left) / Math.max(1, r.width)) * (this.max - this.min); }, cb);
     this.el.addEventListener('click', (ev) => {
       const t = ev.target as HTMLElement;
       const btn = t.closest<HTMLButtonElement>('[data-ca]');
@@ -68,7 +73,7 @@ export class Charts {
         return;
       }
       const c = this.chartAt(ev);
-      if (!c) return;
+      if (!c || zoom.dragged()) return;
       const key = this.timeAt(c, ev);
       let best: { id: number; d: number } | null = null;
       for (const s of c.series) {
@@ -173,7 +178,8 @@ export class Charts {
   private drawBase(c: Chart) {
     const dpr = window.devicePixelRatio || 1;
     const w = Math.max(50, c.canvas.clientWidth || this.el.clientWidth || 600);
-    const W = Math.round(w * dpr), Hpx = Math.round(H * dpr);
+    const W = Math.round(w * dpr), Hpx = Math.round(this.chartHeight * dpr);
+    c.canvas.style.height = `${this.chartHeight}px`;
     const base = c.base ?? document.createElement('canvas');
     base.width = W; base.height = Hpx;
     c.canvas.width = W; c.canvas.height = Hpx;
@@ -189,7 +195,7 @@ export class Charts {
       if (count) {
         const bw = Math.max(1, Math.round(4 * dpr)), n = Math.ceil(W / bw);
         const b = new Float64Array(n);
-        for (const t of s.t) b[Math.min(n - 1, Math.floor(x(t) / bw))]++;
+        for (const t of s.t) if (t >= this.min && t <= this.max) b[Math.min(n - 1, Math.floor(x(t) / bw))]++;
         return { bw, b };
       }
       return null;
@@ -197,7 +203,11 @@ export class Charts {
     let lo = Infinity, hi = -Infinity;
     c.series.forEach((s, i) => {
       if (count) { for (const n of cols[i]!.b) hi = Math.max(hi, n); lo = 0; }
-      else for (const v of s.v) { if (v < lo) lo = v; if (v > hi) hi = v; }
+      else if (s.t.length) {
+        // points in the window plus one neighbour on each side, so lines crossing the window stay inside
+        const i0 = at(s.t, this.min), i1 = Math.min(s.t.length - 1, at(s.t, this.max) + 1);
+        for (let i = i0; i <= i1; i++) { const v = s.v[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      }
     });
     if (!isFinite(lo)) { lo = 0; hi = 1; }
     if (hi === lo) { hi += 1; lo -= count ? 0 : 1; }
@@ -219,17 +229,19 @@ export class Charts {
         return;
       }
       if (!s.t.length) return;
-      if (s.t.length <= W / 2) {
+      const i0 = at(s.t, this.min), i1 = Math.min(s.t.length - 1, at(s.t, this.max) + 1);
+      const vis = i1 - i0 + 1;
+      if (vis <= W / 2) {
         g.beginPath();
-        s.t.forEach((t, i) => (i ? g.lineTo(x(t), y(s.v[i])) : g.moveTo(x(t), y(s.v[i]))));
+        for (let i = i0; i <= i1; i++) (i > i0 ? g.lineTo(x(s.t[i]), y(s.v[i])) : g.moveTo(x(s.t[i]), y(s.v[i])));
         g.stroke();
-        if (s.t.length <= W / 8) s.t.forEach((t, i) => { g.beginPath(); g.arc(x(t), y(s.v[i]), 2 * dpr, 0, Math.PI * 2); g.fill(); });
+        if (vis <= W / 8) for (let i = i0; i <= i1; i++) { g.beginPath(); g.arc(x(s.t[i]), y(s.v[i]), 2 * dpr, 0, Math.PI * 2); g.fill(); }
         return;
       }
       // dense: min/max band per pixel column plus a line through the column means
       const n = W;
       const mn = new Float64Array(n).fill(Infinity), mx = new Float64Array(n).fill(-Infinity), sum = new Float64Array(n), cnt = new Uint32Array(n);
-      s.t.forEach((t, i) => { const c2 = Math.min(n - 1, Math.max(0, Math.round(x(t)))); const v = s.v[i]; if (v < mn[c2]) mn[c2] = v; if (v > mx[c2]) mx[c2] = v; sum[c2] += v; cnt[c2]++; });
+      s.t.forEach((t, i) => { if (t < this.min || t > this.max) return; const c2 = Math.min(n - 1, Math.max(0, Math.round(x(t)))); const v = s.v[i]; if (v < mn[c2]) mn[c2] = v; if (v > mx[c2]) mx[c2] = v; sum[c2] += v; cnt[c2]++; });
       g.globalAlpha = 0.25;
       for (let i = 0; i < n; i++) if (cnt[i]) g.fillRect(i, y(mx[i]), 1, Math.max(1, y(mn[i]) - y(mx[i])));
       g.globalAlpha = 1;

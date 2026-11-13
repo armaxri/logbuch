@@ -1,7 +1,8 @@
 import type { MachineResult, StateSegment, StateTransition } from '@logbuch/core';
 import { esc } from './util';
+import { attachZoom, type ZoomCallbacks } from './zoom';
 
-export interface StateLanesCallbacks {
+export interface StateLanesCallbacks extends ZoomCallbacks {
   onJump(id: number): void;
   onCursor(t: number | null): void;
   formatTime(key: number): string;
@@ -57,11 +58,12 @@ export class StateLanes {
       this.cb.onCursor(hit ? hit.t : null);
     });
     this.el.addEventListener('mouseleave', () => { this.setHover(null); this.cb.onCursor(null); });
+    const zoom = attachZoom(this.el, (canvas, x) => { const r = canvas.getBoundingClientRect(); return this.min + ((x - r.left) / Math.max(1, r.width)) * (this.max - this.min); }, cb);
     this.el.addEventListener('click', (ev) => {
       const v = (ev.target as HTMLElement).closest<HTMLElement>('[data-viol]');
       if (v) { this.nextViolation(v.dataset.viol!); return; }
       const hit = this.hit(ev);
-      if (!hit) return;
+      if (!hit || zoom.dragged()) return;
       // a click near a transition jumps to it, otherwise to the start of the state
       const inst = hit.b.r.instances[hit.lane];
       const near = inst?.transitions.reduce<StateTransition | null>((best, x) => (Math.abs(x.t - hit.t) < (best ? Math.abs(best.t - hit.t) : Infinity) ? x : best), null);

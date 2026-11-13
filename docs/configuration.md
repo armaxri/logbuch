@@ -181,6 +181,8 @@ The HTML report embeds the Logbuch script. When the viewer is loaded from `logbu
 | `unit` | Shown in the legend. |
 | `chart` | Metrics with the same `chart` name share one chart. |
 
+**Size and zoom:** charts and state lanes share one area; drag its bottom edge to make it larger or smaller (charts grow with it, the table keeps at least a few lines), double-click the edge for the automatic size. Zoom the time axis with Ctrl/⌘ + mouse wheel (pinch on a trackpad), by dragging across a chart or lane, or with ＋/－ in the zoom bar; swipe sideways or Shift + wheel pans, double-click resets. The y-axis scales to the values in view. Zooming does not filter the table – **Filter table to this range** does. In code: `viewer.setZoom({ from, to } | null)`; the area height is kept in the state (`panelsHeight`).
+
 Charts follow the active filters. Hover shows the values of all series at that time, click jumps to the nearest line, and the selected line is marked in every chart. Right-click a line → **Chart a number over time** suggests a chart for each number in the message; a numeric cell offers **Chart … over time**. Charts added in the UI are saved in the state (`metrics`); configured charts can be hidden. In code: `viewer.addMetric(def)`, `viewer.removeMetric(name)`, `viewer.metrics()`.
 
 ## Format studio

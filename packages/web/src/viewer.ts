@@ -89,6 +89,8 @@ export interface ViewerState {
   charts?: boolean;
   /** `false` hides the state machine lanes. */
   states?: boolean;
+  /** Height of the charts and state lanes area in px (absent: automatic). */
+  panelsHeight?: number;
 }
 
 /**
@@ -205,6 +207,11 @@ export class LogbuchViewer extends HTMLElement {
   private chartLast = 0;
   private lanes!: StateLanes;
   private showStates = true;
+  /** Height of the charts/state area in px; undefined = automatic. */
+  private panelsHeight: number | undefined;
+  /** Time zoom of charts and state lanes (not a filter); null = whole range. */
+  private zoom: { from: number; to: number } | null = null;
+  private fullRange = { min: 0, max: 1 };
   private compiledMachines: { key: string; list: CompiledMachine[] } = { key: '', list: [] };
   private dialogs!: Dialogs;
 
@@ -424,6 +431,7 @@ export class LogbuchViewer extends HTMLElement {
       hiddenMetrics: this.hiddenMetrics.size ? [...this.hiddenMetrics] : undefined,
       charts: this.showCharts ? undefined : false,
       states: this.showStates ? undefined : false,
+      panelsHeight: this.panelsHeight,
       details: { height: this.dockHeight, collapsed: this.dockCollapsed || undefined, hidden: this.dockClosedByUser || undefined },
     };
   }
@@ -461,6 +469,8 @@ export class LogbuchViewer extends HTMLElement {
     this.hiddenMetrics = new Set(st.hiddenMetrics ?? []);
     this.showCharts = st.charts !== false;
     this.showStates = st.states !== false;
+    this.panelsHeight = st.panelsHeight;
+    this.applyPanelsHeight();
     if (st.details?.height) this.dockHeight = st.details.height;
     this.dockCollapsed = !!st.details?.collapsed;
     if (!this.hasAttribute('detail')) { this.dockClosedByUser = !!st.details?.hidden; this.detailMode = this.dockClosedByUser ? 'none' : 'panel'; }
@@ -981,8 +991,8 @@ export class LogbuchViewer extends HTMLElement {
     </div>
     <div class="chips" data-k="chips"></div>
     <div data-k="tlHost"></div>
-    <div data-k="chHost"></div>
-    <div data-k="smHost"></div>
+    <div class="panels" data-k="panels"><div class="zoombar" data-k="zoombar"></div><div data-k="chHost"></div><div data-k="smHost"></div></div>
+    <div class="panels-rz" data-k="panelsRz" title="Drag to resize charts and state lanes · double-click: automatic size"></div>
     <div class="scroller" data-k="scroller" part="table" tabindex="0"><div class="progress" data-k="progress" style="width:0"></div><div class="grid hdr" data-k="hdr"></div><div class="spacer" data-k="spacer"></div></div>
     <div class="dock" data-k="dock" part="detail">
       <div class="dock-rz" data-k="dockRz" title="Drag to resize"></div>
@@ -1012,14 +1022,23 @@ export class LogbuchViewer extends HTMLElement {
       onEdit: (name) => { const m = this.runtimeMetrics.find((x) => x.name === name); if (m) this.editMetric(m); },
       onRemove: (name) => this.removeMetric(name),
       formatTime: (k) => this.formatKey(k),
+      ...this.zoomCallbacks(),
     });
     this.els.chHost.replaceWith(this.charts.el);
     this.lanes = new StateLanes({
       onJump: (id) => { const e = this.store.entries.find((x) => x.id === id); if (e) { this.follow = false; this.syncFollow(); this.selectEntry(e); } },
       onCursor: (t) => { this.charts.setCursor(t); this.lanes.setCursor(t); },
       formatTime: (k) => this.formatKey(k),
+      ...this.zoomCallbacks(),
     });
     this.els.smHost.replaceWith(this.lanes.el);
+    this.els.zoombar.addEventListener('click', (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-z]');
+      if (!b) return;
+      if (b.dataset.z === 'reset') this.setZoom(null);
+      else if (b.dataset.z === 'filter' && this.zoom) { this.timeRange = { from: this.zoom.from, to: this.zoom.to }; this.zoom = null; this.follow = false; this.syncFollow(); this.refresh(); }
+      else if (b.dataset.z === 'in' || b.dataset.z === 'out') { const r = this.zoom ?? { from: this.fullRange.min, to: this.fullRange.max }; this.zoomBy(b.dataset.z === 'in' ? 0.5 : 2, (r.from + r.to) / 2); }
+    });
     this.dialogs = new Dialogs();
     this.els.root.appendChild(this.dialogs.el);
     this.bind();
@@ -1071,6 +1090,16 @@ export class LogbuchViewer extends HTMLElement {
     this.els.sideTab.addEventListener('click', () => toggleSide(false));
     this.els.sideSwap.addEventListener('click', () => { this.sideRight = !this.sideRight; this.applyLayout(); this.stateChanged(); });
     this.els.sideRz.addEventListener('dblclick', () => { this.sideHidden = true; this.applyLayout(); this.stateChanged(); });
+    let panelsH0 = 0, tableH0 = 0;
+    this.els.panelsRz.addEventListener('mousedown', () => { panelsH0 = this.els.panels.getBoundingClientRect().height; tableH0 = this.els.scroller.getBoundingClientRect().height; }, true);
+    this.dragResize(this.els.panelsRz, (_dx, dy) => {
+      // never more than leaves 110 px for the table
+      const room = panelsH0 + tableH0 - 110;
+      this.panelsHeight = Math.round(Math.max(40, Math.min(room, panelsH0 + dy)));
+      this.applyPanelsHeight();
+      this.scheduleCharts();
+    });
+    this.els.panelsRz.addEventListener('dblclick', () => { this.panelsHeight = undefined; this.applyPanelsHeight(); this.renderCharts(); this.stateChanged(); });
     let dockH0 = 0;
     this.els.dockRz.addEventListener('mousedown', () => { dockH0 = this.dockHeight; }, true);
     this.dragResize(this.els.dockRz, (_dx, dy) => {
@@ -1457,11 +1486,22 @@ export class LogbuchViewer extends HTMLElement {
     }
     const on = this.showCharts && this.compiledMetrics.list.length > 0;
     this.charts.el.classList.toggle('off', !on);
+    this.charts.chartHeight = this.chartHeight();
     this.charts.configured = new Set((this.store.config.metrics ?? []).map((m) => m.name));
     const view = this.result.view;
     let min = Infinity, max = -Infinity;
     for (const e of view) { const k = this.store.timeKey(e); if (k == null) continue; if (k < min) min = k; if (k > max) max = k; }
+    if (isFinite(min)) this.fullRange = { min, max };
+    if (this.zoom && isFinite(min)) {
+      // keep the zoom inside the data; drop it when the data no longer covers it
+      if (this.zoom.to < min || this.zoom.from > max) this.zoom = null;
+      else { min = this.zoom.from; max = this.zoom.to; }
+    }
+    this.renderZoombar();
     this.renderStates(min, max);
+    const any = on || !this.lanes.el.classList.contains('off');
+    this.els.panels.classList.toggle('off', !any);
+    this.els.panelsRz.classList.toggle('off', !any);
     if (!on) return;
     if (!isFinite(min)) { this.charts.el.classList.add('off'); return; }
     const series = collectMetrics(view, this.compiledMetrics.list, (e) => this.store.timeKey(e));
@@ -1484,6 +1524,61 @@ export class LogbuchViewer extends HTMLElement {
     const results = collectStates(this.result!.view, this.compiledMachines.list, (e) => this.store.timeKey(e), max);
     this.lanes.update(results.filter((r) => r.instances.length), min, max, Object.fromEntries(defs.map((d) => [d.name, d.colors])));
     if (this.lastDetail) this.lanes.setMarker(this.store.timeKey(this.lastDetail));
+  }
+
+  private zoomCallbacks() {
+    return {
+      onZoom: (factor: number, t: number) => this.zoomBy(factor, t),
+      onPan: (fraction: number) => {
+        const r = this.zoom;
+        if (!r) return;
+        const span = r.to - r.from, d = fraction * span;
+        const from = Math.max(this.fullRange.min, Math.min(this.fullRange.max - span, r.from + d));
+        this.setZoom({ from, to: from + span });
+      },
+      onRange: (from: number, to: number) => this.setZoom({ from, to }),
+      onReset: () => this.setZoom(null),
+    };
+  }
+
+  private zoomBy(factor: number, t: number) {
+    const { min, max } = this.fullRange;
+    const r = this.zoom ?? { from: min, to: max };
+    const span = Math.max(5, (r.to - r.from) * factor);
+    if (span >= max - min) { this.setZoom(null); return; }
+    let from = t - (t - r.from) * (span / (r.to - r.from));
+    from = Math.max(min, Math.min(max - span, from));
+    this.setZoom({ from, to: from + span });
+  }
+
+  /** Zoom charts and state lanes to a time range (null: everything). The table is not filtered. */
+  setZoom(range: { from: number; to: number } | null): void {
+    this.zoom = range && range.to - range.from >= 5 ? range : null;
+    this.renderCharts();
+  }
+
+  private renderZoombar() {
+    const z = this.zoom, bar = this.els.zoombar;
+    const btns = '<button class="ib" data-z="in" title="Zoom in (Ctrl/⌘ + wheel, or drag across a chart)">＋</button><button class="ib" data-z="out" title="Zoom out">－</button>';
+    if (!z) { bar.innerHTML = `<span class="hint">Zoom: Ctrl/⌘ + wheel or drag across a chart · double-click resets</span>${btns}`; bar.classList.remove('on'); return; }
+    const secs = (z.to - z.from) / 1000;
+    bar.classList.add('on');
+    bar.innerHTML = `<span>🔍 <b>${esc(this.formatKey(z.from))}</b> – <b>${esc(this.formatKey(z.to))}</b> (${secs < 10 ? secs.toFixed(2) : secs < 120 ? secs.toFixed(1) : Math.round(secs)} s)</span>${btns}`
+      + '<button class="ib" data-z="filter" title="Show only lines in this time range in the table">Filter table to this range</button><button class="ib" data-z="reset" title="Show everything (double-click a chart)">✕ Reset zoom</button>';
+  }
+
+  private applyPanelsHeight() {
+    const p = this.els.panels;
+    p.classList.toggle('sized', this.panelsHeight != null);
+    p.style.height = this.panelsHeight != null ? `${this.panelsHeight}px` : '';
+  }
+
+  /** Chart height: 64 px automatically; with a sized area the charts share the room left by the state lanes. */
+  private chartHeight(): number {
+    if (this.panelsHeight == null) return 64;
+    const n = this.charts.size || this.compiledMetrics.list.length || 1;
+    const lanes = this.lanes.el.classList.contains('off') ? 0 : this.lanes.el.scrollHeight;
+    return Math.round(Math.max(64, Math.min(600, (this.panelsHeight - lanes - 24) / n - 27)));
   }
 
   /** Fields that make sense to split a chart by: origin (several sources) and facets with few values. */
