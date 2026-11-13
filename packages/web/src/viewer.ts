@@ -2141,9 +2141,11 @@ export class LogbuchViewer extends HTMLElement {
       if (!fr.values.length) continue;
       const q = (this.facetQ[fr.field] ?? '').toLowerCase();
       const sel = fr.values.filter((v) => !v.excluded).length;
-      html += `<div class="facet${this.collapsed.has(`facet:${fr.field}`) ? ' closed' : ''}">${this.secHead(`facet:${fr.field}`, `${esc(fr.label)} <span class="n">(${sel}/${fr.values.length})</span>`)}<div class="ctl">`;
-      html += fr.search ? `<input data-fq="${esc(fr.field)}" placeholder="filter – id or name" value="${esc(this.facetQ[fr.field] ?? '')}">` : '<span style="flex:1"></span>';
-      html += `<span class="seg"><button data-a="all" data-f="${esc(fr.field)}">All</button><button data-a="none" data-f="${esc(fr.field)}">None</button><button data-a="inv" data-f="${esc(fr.field)}" title="Invert">⇄</button></span></div><ul data-ul="${esc(fr.field)}">`;
+      const seg = `<span class="seg"><button data-a="all" data-f="${esc(fr.field)}" title="Select all values">All</button><button data-a="none" data-f="${esc(fr.field)}" title="Select no value">None</button><button data-a="inv" data-f="${esc(fr.field)}" title="Invert">⇄</button></span>`;
+      // without a filter field the All/None/Invert buttons sit in the heading row
+      html += `<div class="facet${this.collapsed.has(`facet:${fr.field}`) ? ' closed' : ''}">${this.secHead(`facet:${fr.field}`, `${esc(fr.label)} <span class="n">(${sel}/${fr.values.length})</span>`, fr.search ? '' : seg)}`;
+      if (fr.search) html += `<div class="ctl"><input data-fq="${esc(fr.field)}" placeholder="filter – id or name" value="${esc(this.facetQ[fr.field] ?? '')}">${seg}</div>`;
+      html += `<ul data-ul="${esc(fr.field)}">`;
       let shown = 0, hidden = 0;
       for (const v of fr.values) {
         if (q && !v.value.toLowerCase().includes(q) && !v.label.toLowerCase().includes(q)) continue;
