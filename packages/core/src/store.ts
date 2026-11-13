@@ -58,6 +58,8 @@ export class LogStore {
   private openSpans = new Map<string, LogEntry>();
   private watches: CompiledWatch[] = [];
   private extraWatches: WatchDefinition[] = [];
+  /** Names of configured watches the user hid. */
+  private hiddenWatches = new Set<string>();
   private notifyWatches = false;
   private listeners = new Set<Listener>();
   private watchListeners = new Set<WatchListener>();
@@ -299,7 +301,7 @@ export class LogStore {
   /* ---------------- watches ---------------- */
 
   private compileWatches() {
-    const defs = [...(this.compiled.config.watches ?? []), ...this.extraWatches];
+    const defs = [...(this.compiled.config.watches ?? []).filter((w) => !this.hiddenWatches.has(w.name)), ...this.extraWatches];
     this.watches = defs.map((d) => {
       try { return { def: d, field: d.field, re: new RegExp(d.regex, d.flags ?? 'i'), count: 0 }; }
       catch (e) { throw new Error(`watch "${d.name}": ${(e as Error).message}`); }
@@ -341,6 +343,19 @@ export class LogStore {
 
   /** True if the watch comes from the configuration (cannot be removed at runtime). */
   isConfigWatch(name: string): boolean { return (this.compiled.config.watches ?? []).some((w) => w.name === name); }
+
+  /** Hide or show a configured watch (it stops counting and marking while hidden). */
+  setWatchHidden(name: string, hidden: boolean): void {
+    if (hidden) this.hiddenWatches.add(name); else this.hiddenWatches.delete(name);
+    this.compileWatches();
+    this.recountWatches();
+    this.emit();
+  }
+
+  /** Configured watches that are hidden. */
+  get hiddenConfigWatches(): WatchDefinition[] {
+    return (this.compiled.config.watches ?? []).filter((w) => this.hiddenWatches.has(w.name) && !this.extraWatches.some((x) => x.name === w.name));
+  }
 
   removeWatch(name: string): void {
     this.extraWatches = this.extraWatches.filter((w) => w.name !== name);

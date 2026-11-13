@@ -95,6 +95,8 @@ export interface ViewerState {
   timeMode?: 'dim' | 'hide';
   /** Collapsed sidebar sections. */
   collapsed?: string[];
+  /** Configured watches the user hid. */
+  hiddenWatches?: string[];
   /** State machines added or edited in the UI. */
   stateMachines?: StateMachineDefinition[];
   /** Configured state machines the user hid. */
@@ -459,6 +461,7 @@ export class LogbuchViewer extends HTMLElement {
       panelsHeight: this.panelsHeight,
       timeMode: this.timeMode === 'dim' ? undefined : 'hide',
       collapsed: this.collapsed.size ? [...this.collapsed] : undefined,
+      hiddenWatches: this.store.hiddenConfigWatches.length ? this.store.hiddenConfigWatches.map((w) => w.name) : undefined,
       stateMachines: this.runtimeMachines.length ? this.runtimeMachines.map((m) => structuredClone(m)) : undefined,
       hiddenStateMachines: this.hiddenMachines.size ? [...this.hiddenMachines] : undefined,
       details: { height: this.dockHeight, collapsed: this.dockCollapsed || undefined, hidden: this.dockClosedByUser || undefined },
@@ -501,6 +504,7 @@ export class LogbuchViewer extends HTMLElement {
     this.panelsHeight = st.panelsHeight;
     this.timeMode = st.timeMode === 'hide' ? 'hide' : 'dim';
     this.collapsed = new Set(st.collapsed ?? []);
+    for (const n of st.hiddenWatches ?? []) this.store.setWatchHidden(n, true);
     this.runtimeMachines = (st.stateMachines ?? []).map((m) => structuredClone(m));
     this.hiddenMachines = new Set(st.hiddenStateMachines ?? []);
     this.applyPanelsHeight();
@@ -658,20 +662,20 @@ export class LogbuchViewer extends HTMLElement {
 
   /** Dialog to add or edit a watch. */
   async editWatch(existing?: WatchDefinition, preset: Partial<WatchDefinition> = {}) {
-    const isConfig = !!existing && this.store.isConfigWatch(existing.name);
+    const isConfig = !!existing && this.store.isConfigWatch(existing.name) && !this.store.runtimeWatches.some((x) => x.name === existing.name);
     const w: WatchDefinition = { name: '', regex: '', ...preset, ...existing };
     const fields = [...new Set([...(this.store.config.facets ?? []).map((f) => f.field), ...this.columnsAll().map((c) => c.field).filter(Boolean) as string[]])].filter((f) => f !== 'pattern');
     const notify = this.notifyOf(w);
-    const body = this.dialogs.show(existing ? `Watch “${w.name}”${isConfig ? ' (from configuration)' : ''}` : 'New watch', `
+    const body = this.dialogs.show(existing ? `Watch “${w.name}”${isConfig ? ' (from configuration – saving makes your own copy)' : ''}` : 'New watch', `
       <div class="form">
-        ${isConfig ? '' : this.helpBox('watch', `<p>A watch <b>counts and marks</b> every line that matches a pattern – with a coloured stripe in the table, in the sidebar and in the status bar. ‹ › in the sidebar jump from hit to hit. For lines that arrive live it can also <b>notify</b> you.</p>
+        ${this.helpBox('watch', `<p>A watch <b>counts and marks</b> every line that matches a pattern – with a coloured stripe in the table, in the sidebar and in the status bar. ‹ › in the sidebar jump from hit to hit. For lines that arrive live it can also <b>notify</b> you.</p>
           <p>Examples (click to fill in): ${this.ex('Timeouts', { name: 'timeouts', regex: 'timed out|timeout', field: '' })} ${this.ex('HTTP 5xx', { name: 'server errors', regex: 'HTTP 5\\d\\d', field: '' })} ${this.ex('Every error line', { name: 'errors', regex: '^(ERROR|FATAL)$', field: 'level' })} ${this.ex('One host', { name: 'gw-02', regex: '^gw-02$', field: 'host' })}</p>`)}
-        <label>Name<input type="text" data-f="name" value="${esc(w.name)}" placeholder="e.g. timeouts" ${isConfig ? 'disabled' : ''}><span class="fhint">Shown in the sidebar, the status bar and notifications.</span></label>
-        <label>Pattern (regular expression, upper/lower case ignored)<input type="text" data-f="regex" value="${esc(w.regex)}" placeholder="e.g. timed out|timeout   or   nack" spellcheck="false" ${isConfig ? 'disabled' : ''}><span class="fhint">Plain words work. <b>|</b> means “or”, <b>.*</b> “anything”, <b>^…$</b> the whole value; write <b>\\.</b> for a real dot.</span></label>
-        <label>Look in<select data-f="field" ${isConfig ? 'disabled' : ''}><option value="">the whole line</option>${fields.map((f) => `<option value="${esc(f)}" ${w.field === f ? 'selected' : ''}>${esc(this.fieldLabel(f))} (${esc(f)})</option>`).join('')}</select><span class="fhint">One field is more precise (e.g. only the message); “the whole line” also finds text in time, host, file …</span></label>
-        <div class="lbl">Colour</div><div class="swatches">${WATCH_COLORS.map((c) => `<button class="swb ${w.color === c ? 'on' : ''}" data-color="${c}" style="background:${c}" ${isConfig ? 'disabled' : ''}></button>`).join('')}</div>
+        <label>Name<input type="text" data-f="name" value="${esc(w.name)}" placeholder="e.g. timeouts" ><span class="fhint">Shown in the sidebar, the status bar and notifications.</span></label>
+        <label>Pattern (regular expression, upper/lower case ignored)<input type="text" data-f="regex" value="${esc(w.regex)}" placeholder="e.g. timed out|timeout   or   nack" spellcheck="false" ><span class="fhint">Plain words work. <b>|</b> means “or”, <b>.*</b> “anything”, <b>^…$</b> the whole value; write <b>\\.</b> for a real dot.</span></label>
+        <label>Look in<select data-f="field" ><option value="">the whole line</option>${fields.map((f) => `<option value="${esc(f)}" ${w.field === f ? 'selected' : ''}>${esc(this.fieldLabel(f))} (${esc(f)})</option>`).join('')}</select><span class="fhint">One field is more precise (e.g. only the message); “the whole line” also finds text in time, host, file …</span></label>
+        <div class="lbl">Colour</div><div class="swatches">${WATCH_COLORS.map((c) => `<button class="swb ${w.color === c ? 'on' : ''}" data-color="${c}" style="background:${c}" ></button>`).join('')}</div>
         <label>Notify on new lines<select data-f="notify"><option value="">no</option><option value="app" ${notify === true ? 'selected' : ''}>in the app</option><option value="system" ${notify === 'system' ? 'selected' : ''}>in the app and as system notification</option></select><span class="fhint">Only lines that arrive live (stream or followed file) notify, not lines already loaded.</span></label>
-        <label>Only when at least … lines per minute<input type="text" inputmode="numeric" data-f="threshold" value="${w.threshold ?? ''}" placeholder="empty = every hit (at most one notification every 3 s)" ${isConfig ? 'disabled' : ''}><span class="fhint">For things that are normal now and then but bad in bursts, e.g. 10 retries per minute.</span></label>
+        <label>Only when at least … lines per minute<input type="text" inputmode="numeric" data-f="threshold" value="${w.threshold ?? ''}" placeholder="empty = every hit (at most one notification every 3 s)" ><span class="fhint">For things that are normal now and then but bad in bursts, e.g. 10 retries per minute.</span></label>
         <div class="hint" data-f="test"></div>
       </div>`, '<button class="btn" data-dlg-close>Cancel</button><button class="btn on" data-save>Save</button>');
     let color = w.color ?? WATCH_COLORS[this.store.watchStatus().length % WATCH_COLORS.length];
@@ -692,13 +696,13 @@ export class LogbuchViewer extends HTMLElement {
       const nv = get('notify').value;
       const notifyVal: boolean | 'system' = nv === 'system' ? 'system' : nv === 'app';
       if (nv === 'system' && typeof Notification !== 'undefined' && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch { /* ignore */ } }
-      if (isConfig) { this.watchNotify[w.name] = notifyVal; this.dialogs.dismiss(); this.refresh(); return; }
       const regex = get('regex').value.trim();
       if (!regex) { get('test').textContent = 'Please enter a regular expression or text.'; return; }
       try { new RegExp(regex, 'i'); } catch (err) { get('test').textContent = `Invalid regex: ${(err as Error).message}`; return; }
       const thr = parseInt(get('threshold').value, 10);
       const def: WatchDefinition = { name: get('name').value.trim() || short(regex, 24), regex, field: get('field').value || undefined, color, notify: notifyVal || undefined, threshold: thr > 0 ? thr : undefined };
-      if (existing) { this.store.updateWatch(existing.name, def); delete this.watchNotify[existing.name]; }
+      if (isConfig) { this.store.setWatchHidden(existing!.name, true); delete this.watchNotify[existing!.name]; this.addWatch(def); }
+      else if (existing) { this.store.updateWatch(existing.name, def); delete this.watchNotify[existing.name]; }
       else this.addWatch(def);
       this.dialogs.dismiss();
       this.stateChanged();
@@ -707,16 +711,17 @@ export class LogbuchViewer extends HTMLElement {
 
   private renderWatches() {
     const list = this.store.watchStatus();
+    const hidden = this.store.hiddenConfigWatches;
     const host = this.els.watches;
     const head = this.secHead('watches', `Watches <span class="n">(${list.length})</span>`, '<button class="ib" data-wadd title="Count lines matching a pattern and get notified about new ones">+ Add</button>');
-    if (!list.length) { host.innerHTML = `<div class="facet${this.collapsed.has('watches') ? ' closed' : ''}">${head}<div class="sec-empty">Count and highlight lines that match a pattern, optionally with a notification for new lines. Right-click a value → “Watch this value”.</div></div>`; return; }
+    if (!list.length && !hidden.length) { host.innerHTML = `<div class="facet${this.collapsed.has('watches') ? ' closed' : ''}">${head}<div class="sec-empty">Count and highlight lines that match a pattern, optionally with a notification for new lines. Right-click a value → “Watch this value”.</div></div>`; return; }
     host.innerHTML = `<div class="facet${this.collapsed.has('watches') ? ' closed' : ''}">${head}<ul class="wl">${list.map((w, i) => {
       const rate = this.watchRate(w.name), notify = this.notifyOf(w), cfg = this.store.isConfigWatch(w.name);
       return `<li data-wi="${i}" title="${esc(w.field ? `${w.field}: ` : '')}/${esc(w.regex)}/${w.threshold ? ` · notify at ≥ ${w.threshold}/min` : ''}${cfg ? ' · from configuration' : ''}">
         <i class="wdot" style="background:${esc(w.color ?? '#f5a524')}"></i><span class="lbl">${esc(w.name)}</span>
         <span class="c">${fmtN(w.count)}</span><span class="rate ${rate ? 'up' : ''}">${rate ? `+${rate}/min` : ''}</span>
-        <span class="wb"><button data-wa="bell" title="${notify ? 'Notifications on' : 'Notifications off'}">${notify ? '🔔' : '🔕'}</button><button data-wa="prev" title="Previous hit">‹</button><button data-wa="next" title="Next hit">›</button><button data-wa="only" title="Show only these lines">⏷</button><button data-wa="edit" title="Edit">✎</button>${cfg ? '' : '<button data-wa="del" title="Remove">✕</button>'}</span></li>`;
-    }).join('')}</ul></div>`;
+        <span class="wb"><button data-wa="bell" title="${notify ? 'Notifications on' : 'Notifications off'}">${notify ? '🔔' : '🔕'}</button><button data-wa="prev" title="Previous hit">‹</button><button data-wa="next" title="Next hit">›</button><button data-wa="only" title="Show only these lines">⏷</button><button data-wa="edit" title="${cfg ? 'Edit (saves your own copy instead of the configured watch)' : 'Edit'}">✎</button><button data-wa="del" title="${cfg ? 'Hide (from configuration)' : 'Remove'}">✕</button></span></li>`;
+    }).join('')}${hidden.map((w) => `<li class="off" data-whid="${esc(w.name)}" title="Hidden watch from the configuration"><i class="wdot" style="background:${esc(w.color ?? '#f5a524')}"></i><span class="lbl">${esc(w.name)}</span><span class="wb"><button data-wa="show" title="Show again">👁</button></span></li>`).join('')}</ul></div>`;
   }
 
   private syncContextSelect() {
@@ -1385,6 +1390,8 @@ export class LogbuchViewer extends HTMLElement {
       const t = ev.target as HTMLElement;
       if (t.closest('[data-wadd]')) { ev.preventDefault(); this.editWatch(); return; }
       const b = t.closest<HTMLButtonElement>('[data-wa]');
+      const hid = t.closest<HTMLElement>('li[data-whid]');
+      if (hid) { ev.preventDefault(); if (b?.dataset.wa === 'show') { this.store.setWatchHidden(hid.dataset.whid!, false); this.stateChanged(); } return; }
       const li = t.closest<HTMLElement>('li[data-wi]');
       if (!li) return;
       ev.preventDefault();
@@ -1396,7 +1403,10 @@ export class LogbuchViewer extends HTMLElement {
         case 'next': this.jumpWatch(w, 1); break;
         case 'only': this.showOnlyWatch(w); break;
         case 'edit': this.editWatch(w); break;
-        case 'del': this.store.removeWatch(w.name); delete this.watchNotify[w.name]; this.stateChanged(); break;
+        case 'del':
+          if (this.store.isConfigWatch(w.name) && !this.store.runtimeWatches.some((x) => x.name === w.name)) { this.store.setWatchHidden(w.name, true); this.toast(`Watch “${w.name}” hidden – 👁 in the Watches list shows it again`); }
+          else { this.store.removeWatch(w.name); delete this.watchNotify[w.name]; }
+          this.stateChanged(); break;
       }
     });
     fmts.addEventListener('mousedown', (ev) => {
