@@ -36,6 +36,11 @@ export function activate(context: vscode.ExtensionContext) {
       picked ??= await vscode.window.showOpenDialog({ canSelectMany: true, openLabel: 'Merge', title: 'Logbuch: choose log files to merge by time', filters: { Logs: ['log', 'txt'], All: ['*'] } });
       if (picked?.length) openMerged(context, picked);
     }),
+    vscode.commands.registerCommand('logbuch.openSideBySide', async (uri?: vscode.Uri, uris?: vscode.Uri[]) => {
+      let picked = uris && uris.length > 1 ? uris : undefined;
+      picked ??= await vscode.window.showOpenDialog({ canSelectMany: true, openLabel: 'Open side by side', title: 'Logbuch: choose log files to show side by side (time stays in sync)', filters: { Logs: ['log', 'txt'], All: ['*'] } });
+      if (picked?.length) openSplit(context, picked);
+    }),
     vscode.commands.registerCommand('logbuch.reopenAsText', () => {
       const uri = activeUris?.[0];
       if (uri) vscode.commands.executeCommand('vscode.openWith', uri, 'default');
@@ -138,15 +143,29 @@ function openMerged(context: vscode.ExtensionContext, uris: vscode.Uri[]) {
   attachViewer(context, panel, uris);
 }
 
-/** Wire a webview panel to one log (custom editor) or several logs merged by time. */
-function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPanel, uris: vscode.Uri[]) {
+function openSplit(context: vscode.ExtensionContext, uris: vscode.Uri[]) {
+  const title = `⚓ ${uris.map((u) => path.basename(u.fsPath)).join(' | ')}`;
+  const panel = vscode.window.createWebviewPanel(VIEW_TYPE + '.split', title, vscode.ViewColumn.Active, { retainContextWhenHidden: true });
+  attachViewer(context, panel, uris, 'split');
+}
+
+type Mode = 'single' | 'merged' | 'split';
+
+/** Wire a webview panel to one log (custom editor), several logs merged by time, or several logs side by side. */
+function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPanel, uris: vscode.Uri[], mode: Mode = uris.length > 1 ? 'merged' : 'single') {
   const webview = panel.webview;
   const dist = vscode.Uri.joinPath(context.extensionUri, 'dist');
   webview.options = { enableScripts: true, localResourceRoots: [dist] };
-  webview.html = html(webview, vscode.Uri.joinPath(dist, 'webview.js'));
+  webview.html = html(webview, vscode.Uri.joinPath(dist, 'webview.js'), mode === 'split');
   const first = uris[0];
-  const merged = uris.length > 1;
+  const merged = mode === 'merged';
+  const split = mode === 'split';
   const stateKey = `logbuch.state:${uris.map((u) => u.toString()).join('|')}`;
+  /** In split mode every pane remembers its own state, keyed by its file. */
+  const paneKey = (pane?: string) => {
+    const u = pane ? uris.find((x) => path.basename(x.fsPath) === pane) : undefined;
+    return u ? `logbuch.state:${u.toString()}` : stateKey;
+  };
   activeUris = uris;
   panel.onDidChangeViewState(() => { if (panel.active) activeUris = uris; });
 
@@ -175,6 +194,12 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
 
   const loadAll = async () => {
     try {
+      if (split) {
+        const sources = await Promise.all(uris.map(async (u) => ({ name: path.basename(u.fsPath), text: (await readAll(u)).text })));
+        post({ type: 'loadSplit', sources });
+        for (const src of sources) post({ type: 'state', pane: src.name, state: context.workspaceState.get(paneKey(src.name)) ?? null });
+        return;
+      }
       if (merged) {
         const sources = await Promise.all(uris.map(async (u) => ({ name: path.basename(u.fsPath), text: (await readAll(u)).text })));
         post({ type: 'loadSources', sources });
@@ -207,18 +232,18 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
       t.offset = stat.size;
       const lines = (t.partial + buf.toString('utf8')).replace(/\r/g, '').split('\n');
       t.partial = lines.pop() ?? '';
-      if (lines.length) post({ type: 'append', lines, origin: merged ? path.basename(uri.fsPath) : undefined });
+      if (lines.length) post({ type: 'append', lines, origin: merged || split ? path.basename(uri.fsPath) : undefined });
     } catch { /* file vanished – keep what we have */ }
   };
 
   disposables.push(webview.onDidReceiveMessage(async (m: {
     type: string; file?: string; line?: number | string; message?: string; detail?: EntryDetail; filename?: string;
-    content?: string; lines?: number; state?: unknown; view?: ViewDefinition; name?: string; notify?: boolean; rate?: number; threshold?: number;
+    content?: string; lines?: number; state?: unknown; view?: ViewDefinition; name?: string; pane?: string; notify?: boolean; rate?: number; threshold?: number;
   }) => {
     switch (m.type) {
       case 'ready': {
         await sendConfig();
-        post({ type: 'state', state: context.workspaceState.get(stateKey) ?? null });
+        if (!split) post({ type: 'state', state: context.workspaceState.get(stateKey) ?? null });
         await loadAll();
         if (vscode.workspace.getConfiguration('logbuch', first).get<boolean>('follow', true)) {
           for (const u of uris) {
@@ -229,7 +254,7 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
         }
         break;
       }
-      case 'state': await context.workspaceState.update(stateKey, m.state); break;
+      case 'state': await context.workspaceState.update(split ? paneKey(m.pane) : stateKey, m.state); break;
       case 'detail': if (m.detail) details.show(m.detail); break;
       case 'export': if (m.content != null) await saveExport(first, m.filename ?? 'logbuch-export.log', m.content, m.lines ?? 0); break;
       case 'openSource': if (m.file) await openSource(m.file, m.line ? +m.line : undefined, vscode.workspace.getWorkspaceFolder(first)); break;
@@ -237,7 +262,7 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
       case 'saveView': if (m.view) await persistView(first, m.view); break;
       case 'pickCompare': {
         const picked = await vscode.window.showOpenDialog({ canSelectMany: false, openLabel: 'Compare', title: 'Compare with log (A = picked file, B = this log)', defaultUri: vscode.Uri.joinPath(first, '..') });
-        if (picked?.[0]) post({ type: 'compare', name: path.basename(picked[0].fsPath), text: await readText(picked[0]) });
+        if (picked?.[0]) post({ type: 'compare', pane: m.pane, name: path.basename(picked[0].fsPath), text: await readText(picked[0]) });
         break;
       }
       case 'watch': {
@@ -260,14 +285,14 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
   panel.onDidDispose(() => { watchers.forEach((w) => w.close()); disposables.forEach((d) => d.dispose()); });
 }
 
-function html(webview: vscode.Webview, script: vscode.Uri): string {
+function html(webview: vscode.Webview, script: vscode.Uri, split = false): string {
   const nonce = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; img-src data:;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 html,body{margin:0;padding:0;height:100%;overflow:hidden}
-logbuch-viewer{height:100vh;
+logbuch-viewer,logbuch-split{height:100vh;
   --logbuch-bg:var(--vscode-editor-background); --logbuch-panel:var(--vscode-sideBar-background); --logbuch-panel2:var(--vscode-editorWidget-background);
   --logbuch-line:var(--vscode-panel-border); --logbuch-line2:var(--vscode-input-border, var(--vscode-panel-border));
   --logbuch-fg:var(--vscode-editor-foreground); --logbuch-muted:var(--vscode-descriptionForeground); --logbuch-dim:var(--vscode-disabledForeground);
@@ -276,7 +301,7 @@ logbuch-viewer{height:100vh;
   --logbuch-highlight:var(--vscode-editor-findMatchHighlightBackground, #f5d90a); --logbuch-row-line:transparent;
   --logbuch-font-mono:var(--vscode-editor-font-family); --logbuch-font-ui:var(--vscode-font-family);
 }
-</style></head><body><logbuch-viewer></logbuch-viewer><script nonce="${nonce}" src="${webview.asWebviewUri(script)}"></script></body></html>`;
+</style></head><body>${split ? '<logbuch-split layout="columns"></logbuch-split>' : '<logbuch-viewer></logbuch-viewer>'}<script nonce="${nonce}" src="${webview.asWebviewUri(script)}"></script></body></html>`;
 }
 
 async function saveExport(source: vscode.Uri, filename: string, content: string, lines: number) {

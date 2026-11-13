@@ -124,3 +124,27 @@ Field names are the facet/column field names or their labels without spaces (`mo
 | `origin` | source name when several logs are merged |
 | `pattern` | the message with numbers, ids, addresses and times masked – groups similar lines |
 | `span`, `duration` | set on the end line of a span |
+
+## Several logs side by side
+
+`<logbuch-split>` holds one `<logbuch-viewer>` per log. Each pane has its own filters and state; time is kept in sync.
+
+```html
+<logbuch-split layout="columns"></logbuch-split>
+<script>
+  const split = document.querySelector('logbuch-split');
+  split.addPane('gw-01.log', { text: log1, config });
+  split.addPane('live', { source: 'wss://host/stream', config });
+</script>
+```
+
+| Attribute / method | Meaning |
+| --- | --- |
+| `layout` | `tabs`, `columns` (default) or `rows` |
+| `nosync` | do not move the other panes when a line is selected |
+| `theme` | `light` or `dark`, passed on to every pane |
+| `addPane(name, { text, source, config, attributes })` | adds a viewer and returns it |
+| `removePane(name)`, `names`, `viewer(name)` | manage panes |
+| `logbuch:sync` event | `{ time, from }` after the panes were synchronised |
+
+A single viewer offers the same jump through `viewer.revealTime(epochMs)`.

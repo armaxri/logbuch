@@ -230,4 +230,6 @@ mark{background:var(--lb-hl);color:#000;border-radius:2px;padding:0 1px}
 .swatches{display:flex;gap:6px}
 .swb{width:22px;height:22px;border-radius:6px;border:2px solid transparent;cursor:pointer}
 .swb.on{border-color:var(--lb-fg)}
+.row.synced{animation:lbSync .9s ease-out}
+@keyframes lbSync{from{background:color-mix(in srgb,var(--lb-accent) 45%,transparent)}to{background:transparent}}
 `;

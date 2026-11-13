@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logbuch – logs side by side</title>
+<style>html,body{margin:0;height:100%;background:#0b0e12} logbuch-split{height:100vh}</style>
+</head>
+<body>
+<!-- Two logs side by side: click a line in one, the other jumps to the same time. -->
+<logbuch-split id="split" layout="columns"></logbuch-split>
+<script src="../../packages/web/dist/logbuch.iife.js"></script>
+<script>
+(async () => {
+  const split = document.getElementById('split');
+  const params = new URLSearchParams(location.search);
+  const ws = params.get('ws') ?? 'custom-format';
+  const files = (params.get('files') ?? 'merge/gw-01.log,merge/gw-02.log').split(',');
+  const config = await fetch(`../workspaces/${ws}/logbuch.config.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  for (const f of files) {
+    const text = await (await fetch(`../workspaces/${ws}/${f}`)).text();
+    split.addPane(f.split('/').pop(), { text, config });
+  }
+  if (params.get('live')) {
+    // a live pane next to the files, from the dev server's fake source
+    split.addPane('live', { config, source: `ws://${location.host}/fake/ws?kind=gateway&rate=20` });
+  }
+  if (location.protocol.startsWith('http')) new EventSource('/__reload').addEventListener('change', () => location.reload());
+})();
+</script>
+</body>
+</html>

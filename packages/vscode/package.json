@@ -27,7 +27,8 @@
   "main": "./dist/extension.js",
   "activationEvents": [
     "onView:logbuch.details",
-    "onCommand:logbuch.openMerged"
+    "onCommand:logbuch.openMerged",
+    "onCommand:logbuch.openSideBySide"
   ],
   "contributes": {
     "customEditors": [
@@ -75,6 +76,11 @@
         "category": "Logbuch"
       },
       {
+        "command": "logbuch.openSideBySide",
+        "title": "Open logs side by side (time in sync)…",
+        "category": "Logbuch"
+      },
+      {
         "command": "logbuch.resetState",
         "title": "Forget remembered filters, columns and bookmarks",
         "category": "Logbuch"
@@ -96,6 +102,11 @@
         },
         {
           "command": "logbuch.openMerged",
+          "when": "listMultiSelection && (resourceExtname == .log || resourceExtname == .txt)",
+          "group": "navigation"
+        },
+        {
+          "command": "logbuch.openSideBySide",
           "when": "listMultiSelection && (resourceExtname == .log || resourceExtname == .txt)",
           "group": "navigation"
         }

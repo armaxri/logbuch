@@ -184,7 +184,7 @@ export class LogbuchViewer extends HTMLElement {
     this.render();
     this.applyConfigDefaults();
     this.mql?.addEventListener('change', () => this.applyTheme());
-    this.applyTheme();
+    // theme is applied in connectedCallback: custom element constructors must not add attributes
   }
 
   /** `auto` follows the operating system, `light`/`dark` force a theme. Attribute: `theme`. */
@@ -626,6 +626,33 @@ export class LogbuchViewer extends HTMLElement {
 
   setTimeZone(zone: string): void { this.timeZone = zone; this.renderTimeSelect(); this.renderRows(); }
 
+  /**
+   * Show the line closest to a time key (epoch ms, or ms of day) without emitting
+   * `logbuch:select` – used by `<logbuch-split>` to synchronise several logs.
+   */
+  revealTime(key: number): LogEntry | null {
+    const view = this.result?.view ?? [];
+    let best = -1, bestD = Infinity;
+    for (let i = 0; i < view.length; i++) {
+      const k = this.store.timeKey(view[i]);
+      if (k == null) continue;
+      const d = Math.abs(k - key);
+      if (d < bestD) { bestD = d; best = i; }
+      else if (k > key && d > bestD) break; // views are time-ordered: stop once we move away
+    }
+    if (best < 0) return null;
+    const e = view[best];
+    this.follow = false; this.syncFollow();
+    this.selection = new Set([e.id]); this.selAnchor = e.id; this.selected = e.id;
+    this.scrollToIndex(best);
+    this.renderDetail(e, true); // the clicked pane owns the host's details view
+    this.renderStatus();
+    const row = this.els.spacer.querySelector<HTMLElement>(`.row[data-i="${best}"]`);
+    row?.classList.add('synced');
+    setTimeout(() => row?.classList.remove('synced'), 900);
+    return e;
+  }
+
   /** `panel` shows line details below the table; `none` only emits `logbuch:detail`. */
   get detail(): 'panel' | 'none' { return this.detailMode; }
   set detail(mode: 'panel' | 'none') {
@@ -690,6 +717,7 @@ export class LogbuchViewer extends HTMLElement {
   };
 
   connectedCallback() {
+    this.applyTheme();
     this.resizeObs.observe(this);
     document.addEventListener('mousedown', this.outsideClick, true);
     if (this.hasAttribute('detail')) this.detail = this.getAttribute('detail') as 'panel' | 'none';
@@ -2016,8 +2044,8 @@ export class LogbuchViewer extends HTMLElement {
     };
   }
 
-  private renderDetail(e: LogEntry) {
-    this.dispatchEvent(new CustomEvent('logbuch:detail', { detail: this.describe(e), bubbles: true, composed: true }));
+  private renderDetail(e: LogEntry, quiet = false) {
+    if (!quiet) this.dispatchEvent(new CustomEvent('logbuch:detail', { detail: this.describe(e), bubbles: true, composed: true }));
     this.lastDetail = e;
     if (this.detailMode === 'none') return;
     const d = this.els.detail, title = this.els.dockTitle;
