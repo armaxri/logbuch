@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Logbuch – live via WebSocket</title>
+<style>html,body{margin:0;height:100%} logbuch-viewer{height:100vh}</style>
+</head>
+<body>
+<!-- Start the backend first: python server.py some.log -->
+<logbuch-viewer id="viewer"></logbuch-viewer>
+<script src="../../packages/web/dist/logbuch.iife.js"></script>
+<script>
+  const viewer = document.getElementById('viewer');
+  viewer.config = { time: { display: 'local' } };
+
+  // Default: every message holds complete lines.
+  viewer.connect('ws://localhost:8765');
+
+  // If your backend sends arbitrary chunks, let Logbuch reassemble the lines:
+  //   viewer.connect(Logbuch.webSocketSource('ws://localhost:8765', { mode: 'chunks' }));
+  //
+  // If it wraps lines in JSON envelopes:
+  //   viewer.connect(Logbuch.webSocketSource(url, { decode: (d) => JSON.parse(d).lines }));
+</script>
+</body>
+</html>

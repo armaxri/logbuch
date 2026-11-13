@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logbuch – log viewer prototype & concept</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0e1116; --panel:#151a21; --panel2:#1b212a; --line:#262e3a; --line2:#323c4b;
+  --fg:#d6dde8; --muted:#8592a6; --dim:#5b6678; --accent:#6aa7ff; --accent2:#2f6fd6;
+  --sel:#1d3352; --hl:#f5d90a; --unparsed:#a99cf0;
+  --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
+  --ui:'Inter',system-ui,-apple-system,Segoe UI,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:var(--ui);font-size:13px}
+button,input,textarea,select{font:inherit;color:inherit}
+select{background:var(--panel2);border:1px solid var(--line2);border-radius:6px;padding:3px 6px}
+.app{display:flex;flex-direction:column;height:100vh}
+header.top{display:flex;align-items:center;gap:12px;padding:8px 14px;border-bottom:1px solid var(--line);background:#0b0e12;flex-wrap:wrap}
+.brand{font-weight:700;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.brand small{font-weight:500;color:var(--muted)}
+.tabs{display:flex;gap:2px}
+.tab{padding:7px 12px;border-radius:7px;border:0;background:transparent;color:var(--muted);cursor:pointer;font-weight:500}
+.tab.on{background:var(--panel2);color:var(--fg)}
+.spacer{flex:1}
+.btn{border:1px solid var(--line2);background:var(--panel2);border-radius:6px;padding:4px 10px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.on{background:var(--accent2);border-color:var(--accent2);color:#fff}
+.btn.sm{padding:2px 8px;font-size:12px}
+.view{display:none;flex:1;min-height:0}
+.view.on{display:flex}
+
+#v-viewer{flex-direction:row;position:relative}
+aside.side{width:300px;flex:none;border-right:1px solid var(--line);background:var(--panel);overflow:auto;padding:10px}
+.chk{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line2);border-radius:6px;margin-bottom:12px;cursor:pointer;user-select:none}
+.facet{margin-bottom:14px}
+.facet h4{margin:0 0 6px;font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px}
+.facet h4 .n{color:var(--muted);font-weight:500}
+.facet .ctl{display:flex;gap:4px;margin-bottom:5px}
+.facet .ctl input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line2);border-radius:5px;padding:3px 7px;font-size:12px}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:5px;overflow:hidden;flex:none}
+.seg button{border:0;background:var(--panel2);padding:2px 7px;font-size:11px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line2)}
+.seg button.on{background:var(--accent2);color:#fff}
+.facet ul{list-style:none;margin:0;padding:3px;border:1px solid var(--line2);border-radius:6px;max-height:180px;overflow:auto}
+.facet li{display:flex;align-items:center;gap:7px;padding:2px 4px;border-radius:4px;cursor:pointer;user-select:none}
+.facet li:hover{background:var(--panel2)}
+.facet li .lbl{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:12px}
+.facet li .c{color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px}
+.facet li.zero .lbl,.facet li.zero .c{opacity:.4}
+.facet li input{margin:0;accent-color:var(--accent)}
+.facet li.more{color:var(--muted);cursor:default;font-size:11px}
+.fmts{border:1px solid var(--line2);border-radius:6px;padding:3px}
+.fmt{display:flex;align-items:center;gap:6px;padding:3px 4px;border-radius:4px}
+.fmt .p{color:var(--dim);font-family:var(--mono);font-size:11px;width:16px;text-align:right}
+.fmt .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.fmt .nm i{color:var(--accent);font-style:normal;font-size:10px;margin-left:4px}
+.fmt .c{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums;min-width:30px;text-align:right}
+.fmt.off .nm{opacity:.45}
+.hint{color:var(--muted);font-size:11px;margin:4px 2px 0;line-height:1.4}
+.badge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:17px;padding:0 4px;border-radius:4px;font-family:var(--mono);font-size:11px;font-weight:700;color:#0b0e12}
+.tag{display:inline-block;padding:0 5px;border-radius:4px;font-size:11px;line-height:16px;border:1px solid}
+
+main.log{flex:1;min-width:0;display:flex;flex-direction:column}
+.toolbar{display:flex;align-items:center;gap:6px;padding:7px 10px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+.search{flex:1;display:flex;align-items:center;border:1px solid var(--line2);border-radius:6px;background:var(--bg);padding:0 4px 0 8px;min-width:200px}
+.search input{flex:1;border:0;outline:0;background:transparent;padding:6px 0;font-family:var(--mono);font-size:12px;min-width:0}
+.search.bad{border-color:#e5484d}
+.search .cnt{color:var(--muted);font-size:11px;padding:0 6px;white-space:nowrap}
+.tg{border:0;background:transparent;color:var(--muted);padding:3px 6px;border-radius:4px;cursor:pointer;font-family:var(--mono);font-size:12px}
+.tg.on{background:var(--accent2);color:#fff}
+#scroller{flex:1;overflow:auto;position:relative;font-family:var(--mono);font-size:12px}
+.grid{display:grid;align-items:center}
+.hdr{position:sticky;top:0;z-index:2;background:var(--panel2);border-bottom:1px solid var(--line2);height:26px;font-family:var(--ui);font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.hdr>div{padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#spacer{position:relative}
+.row{position:absolute;left:0;right:0;height:22px;border-bottom:1px solid #161b22}
+.row:hover{background:#151b24}
+.row.sel{background:var(--sel)!important;outline:1px solid var(--accent);outline-offset:-1px}
+.row.match{box-shadow:inset 3px 0 0 var(--hl)}
+.row>div{padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row.unparsed>div{grid-column:1/-1;color:var(--unparsed);font-style:italic}
+.cell-time,.cell-loc{cursor:pointer}
+.cell-time:hover,.cell-loc:hover{text-decoration:underline dotted}
+.anc{display:inline-block;background:#dfe7f5;color:#0b0e12;border-radius:3px;padding:0 4px;margin-right:4px;font-weight:700;font-size:11px}
+.rel{color:#9bd1a8}
+.more-l{color:var(--accent);margin-left:6px;font-size:11px}
+mark{background:var(--hl);color:#000;border-radius:2px;padding:0 1px}
+.detail{border-top:1px solid var(--line);background:var(--panel);max-height:38%;overflow:auto;padding:8px 12px;font-family:var(--mono);font-size:12px;display:none}
+.detail.on{display:block}
+.detail table{border-collapse:collapse}
+.detail td{padding:1px 12px 1px 0;vertical-align:top}
+.detail td:first-child{color:var(--muted)}
+.detail .raw{margin-top:6px;padding:6px 8px;background:var(--bg);border-radius:5px;white-space:pre-wrap;word-break:break-all;color:var(--muted)}
+.status{display:flex;gap:14px;padding:4px 10px;border-top:1px solid var(--line);background:#0b0e12;color:var(--muted);font-size:11px;flex-wrap:wrap}
+.status b{color:var(--fg);font-weight:600}
+.toast{position:fixed;bottom:34px;left:50%;transform:translateX(-50%);background:#24303f;border:1px solid var(--line2);border-radius:8px;padding:9px 14px;max-width:90vw;box-shadow:0 8px 30px #000a;font-size:12.5px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50}
+.toast.on{opacity:1}
+
+#v-config{flex-direction:row}
+.cfg-l{flex:1.2;display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--line)}
+.cfg-r{flex:1;overflow:auto;padding:14px 16px;min-width:0}
+.cfg-bar{display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+#cfgText{flex:1;resize:none;border:0;outline:0;background:var(--bg);padding:12px;font-family:var(--mono);font-size:12px;line-height:1.5;tab-size:2}
+#cfgMsg{font-size:12px}
+.ok{color:#46c37b}.err{color:#ff6b6b}
+.cfg-r h3{margin:0 0 8px;font-size:14px}
+.cfg-r p{color:var(--muted);line-height:1.5;margin:6px 0 12px}
+.tester input{width:100%;background:var(--bg);border:1px solid var(--line2);border-radius:6px;padding:7px 9px;font-family:var(--mono);font-size:12px}
+pre.out{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;white-space:pre-wrap;word-break:break-all;font-family:var(--mono);font-size:12px;margin:8px 0 18px}
+details.bf{border:1px solid var(--line);border-radius:7px;margin-bottom:6px;background:var(--panel)}
+details.bf summary{padding:6px 10px;cursor:pointer;font-weight:600}
+details.bf summary span{color:var(--muted);font-weight:400;font-family:var(--mono);font-size:12px;margin-left:6px}
+details.bf .b{padding:0 10px 10px;font-family:var(--mono);font-size:11.5px}
+details.bf .b div{margin:4px 0;word-break:break-all}
+details.bf .k{color:var(--muted)}
+
+#v-concept{overflow:auto;justify-content:center}
+.doc{max-width:920px;padding:28px 24px 80px;line-height:1.6;font-size:14px}
+.doc h1{font-size:26px;margin:0 0 4px}
+.doc h2{font-size:18px;margin:34px 0 8px;padding-top:10px;border-top:1px solid var(--line)}
+.doc p,.doc li{color:#c3cbd8}
+.doc .lead{color:var(--muted);font-size:15px}
+.doc code{font-family:var(--mono);font-size:12.5px;background:var(--panel2);padding:1px 5px;border-radius:4px}
+.doc pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow:auto;font-family:var(--mono);font-size:12px;line-height:1.5}
+.doc pre code{background:none;padding:0}
+.doc table{border-collapse:collapse;width:100%;margin:8px 0;font-size:13px}
+.doc th,.doc td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+.doc th{background:var(--panel2)}
+.arch{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:12px 0}
+.box{border:1px solid var(--line2);border-radius:9px;padding:10px 12px;background:var(--panel)}
+.box b{display:block;font-family:var(--mono);color:var(--accent);margin-bottom:4px}
+.box span{color:var(--muted);font-size:12.5px}
+.box.wide{grid-column:1/-1;border-color:var(--accent2)}
+.q{border-left:3px solid var(--hl);padding:4px 12px;margin:10px 0;background:var(--panel)}
+
+.mob{display:none}
+@media (max-width:820px){
+  .mob{display:inline-flex}
+  aside.side{position:absolute;z-index:20;top:0;bottom:0;left:0;box-shadow:4px 0 24px #000a;display:none}
+  aside.side.open{display:block}
+  .brand small{display:none}
+  #v-config{flex-direction:column}
+  .cfg-l{min-height:60%;border-right:0;border-bottom:1px solid var(--line)}
+  .arch{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">⚓ Logbuch <small>prototype v0.2</small></div>
+    <nav class="tabs">
+      <button class="tab" data-v="viewer">Viewer</button>
+      <button class="tab" data-v="config">Configuration</button>
+      <button class="tab" data-v="concept">Concept</button>
+    </nav>
+    <div class="spacer"></div>
+    <select id="sample" title="Load sample data"></select>
+    <label class="btn sm" title="Open a local .log file (stays in your browser)">📂 Open file<input id="file" type="file" hidden></label>
+  </header>
+
+  <section class="view" id="v-viewer">
+    <aside class="side" id="side">
+      <label class="chk"><input type="checkbox" id="showUnparsed" checked> Show unparsed lines</label>
+      <div class="facet">
+        <h4>Formats <span class="n">(first match wins)</span></h4>
+        <div class="fmts" id="fmts"></div>
+        <div class="hint">Custom formats are checked first, then built-ins. Switching re-parses all lines.</div>
+      </div>
+      <div id="facets"></div>
+    </aside>
+    <main class="log">
+      <div class="toolbar">
+        <button class="btn sm mob" id="sideBtn">☰ Filters</button>
+        <div class="search" id="searchBox">
+          <input id="q" placeholder="Search – highlights matches (Enter: next, ⇧Enter: previous)" autocomplete="off" spellcheck="false">
+          <span class="cnt" id="qcnt"></span>
+          <button class="tg" id="tCase" title="Match case">Aa</button>
+          <button class="tg" id="tWord" title="Whole word">\b</button>
+          <button class="tg" id="tRe" title="Regular expression">.*</button>
+          <button class="tg" id="tFilter" title="Show matching lines only">⏷</button>
+        </div>
+        <select id="rate" title="Live stream rate">
+          <option value="100">100 lines/s</option>
+          <option value="1000" selected>1,000 lines/s</option>
+          <option value="10000">10,000 lines/s</option>
+        </select>
+        <button class="btn sm" id="liveBtn" title="Simulate a live stream">▶ Live</button>
+        <button class="btn sm on" id="followBtn" title="Auto-scroll to the end">Follow</button>
+      </div>
+      <div id="scroller">
+        <div class="grid hdr" id="hdr"></div>
+        <div id="spacer"></div>
+      </div>
+      <div class="detail" id="detail"></div>
+      <div class="status" id="status"></div>
+    </main>
+  </section>
+
+  <section class="view" id="v-config">
+    <div class="cfg-l">
+      <div class="cfg-bar">
+        <button class="btn sm on" id="cfgApply">Apply</button>
+        <button class="btn sm" id="cfgReset">Reset</button>
+        <button class="btn sm" id="cfgCopy">Copy</button>
+        <span id="cfgMsg"></span>
+      </div>
+      <textarea id="cfgText" spellcheck="false"></textarea>
+    </div>
+    <div class="cfg-r">
+      <h3>Format tester</h3>
+      <p>Paste a log line. The tester shows which format wins (custom first, then built-ins, first match wins) and the resulting fields after transform and mapping.</p>
+      <div class="tester">
+        <input id="testLine" spellcheck="false">
+        <pre class="out" id="testOut"></pre>
+      </div>
+      <h3>How the configuration works</h3>
+      <p><b>formats</b> – your own formats, checked before the built-ins. Kinds: <code>regex</code> (named groups become fields), <code>json</code>, <code>logfmt</code>. Optional <code>transform</code>, <code>compose</code>, <code>derive</code>, <code>continuation</code> (multi-line entries), <code>mappings</code> per variant, and <code>variant</code>: <code>off | plain | emoji</code>.</p>
+      <p><b>builtins</b> – switch each built-in format to <code>off</code>, <code>plain</code> or <code>emoji</code>. Missing entries use <code>defaultVariant</code>.</p>
+      <p><b>extraLevels</b> – add your own levels (e.g. SUCCESS) with colour and badges for both variants.</p>
+      <p><b>mappings</b> – global mappings under <code>"*"</code>, <code>"plain"</code> and <code>"emoji"</code>. <code>values</code> map exact IDs (mode <code>append</code>, <code>replace</code> or <code>prefix</code>); <code>patterns</code> are regex replacements with <code>$1</code>. Format mappings win over global ones.</p>
+      <p><b>columns</b>, <b>facets</b>, <b>highlights</b>, <b>maxLines</b> – layout, filters, row colouring, ring buffer size.</p>
+      <h3>Built-in formats</h3>
+      <div id="builtinList"></div>
+    </div>
+  </section>
+
+  <section class="view" id="v-concept"><div class="doc" id="doc"></div></section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   LEVELS
+   ===================================================================== */
+const DEFAULT_LEVELS = [
+  { id:'TRACE',  label:'Trace',  color:'#6b7686', plain:'TRC', emoji:'🔍' },
+  { id:'DEBUG',  label:'Debug',  color:'#9aa5b5', plain:'DBG', emoji:'🐞' },
+  { id:'INFO',   label:'Info',   color:'#5aa9ff', plain:'INF', emoji:'ℹ️' },
+  { id:'NOTICE', label:'Notice', color:'#7fc8c2', plain:'NTC', emoji:'📣' },
+  { id:'WARN',   label:'Warn',   color:'#f5a524', plain:'WRN', emoji:'⚠️' },
+  { id:'ERROR',  label:'Error',  color:'#ff6b6b', plain:'ERR', emoji:'🛑' },
+  { id:'FATAL',  label:'Fatal',  color:'#d36be0', plain:'FTL', emoji:'💀' }
+];
+const LEVEL_ALIAS = {};
+for (const [lvl, names] of Object.entries({
+  TRACE:['trace','trc','verbose','v','finest','finer','10'],
+  DEBUG:['debug','dbg','d','fine','20'],
+  INFO:['info','inf','i','information','informational','30'],
+  NOTICE:['notice'],
+  WARN:['warn','warning','w','wrn','40'],
+  ERROR:['error','err','e','severe','50'],
+  FATAL:['fatal','critical','crit','alert','emerg','emergency','panic','f','a','60']
+})) for (const n of names) LEVEL_ALIAS[n]=lvl;
+const SYSLOG_SEV=['FATAL','FATAL','FATAL','ERROR','WARN','NOTICE','INFO','DEBUG'];
+const SYSLOG_FAC=['kern','user','mail','daemon','auth','syslog','lpr','news','uucp','cron','authpriv','ftp','ntp','audit','alert','clock','local0','local1','local2','local3','local4','local5','local6','local7'];
+
+/* =====================================================================
+   BUILT-IN FORMATS (would live in @logbuch/formats)
+   Every format maps onto canonical fields:
+   time, level, host, app, pid, thread, file, line, msg (+ extras)
+   ===================================================================== */
+const R = String.raw;
+const BUILTIN_FORMATS = [
+  { id:'jsonl', name:'JSON Lines (pino, bunyan, zap, …)', kind:'json',
+    fields:{ time:['time','ts','timestamp','@timestamp'], level:['level','lvl','severity','log.level'],
+             msg:['msg','message','event'], app:['logger','name','component','target','caller'],
+             thread:['thread','tid','goroutine'], host:['hostname','host'], pid:['pid'] },
+    transform:{ level:'levelAlias' },
+    mappings:{ emoji:{ msg:{ patterns:[{regex:R`^request completed`, replace:'✅ request completed'},{regex:R`^request failed`, replace:'❌ request failed'}] } } } },
+  { id:'logfmt', name:'logfmt (Go, Heroku, Loki, …)', kind:'logfmt',
+    fields:{ time:['ts','time','t'], level:['level','lvl'], msg:['msg','message'], app:['logger','caller','component','module'], thread:['thread'] },
+    transform:{ level:'levelAlias' } },
+  { id:'syslog5424', name:'Syslog RFC 5424', kind:'regex',
+    patterns:[ R`^<(?<pri>\d{1,3})>1 (?<time>\S+) (?<host>\S+) (?<app>\S+) (?<pid>\S+) (?<msgid>\S+) (?<sd>-|(?:\[[^\]]*\])+) ?(?<msg>.*)$` ],
+    derive:['syslogPri'],
+    mappings:{ emoji:{ app:{ values:{ sshd:'🔐 sshd', CRON:'⏰ CRON', cron:'⏰ cron', kernel:'🧠 kernel', systemd:'⚙️ systemd', dockerd:'🐳 dockerd' }, mode:'replace' } } } },
+  { id:'syslog3164', name:'Syslog RFC 3164 / /var/log/syslog', kind:'regex',
+    patterns:[ R`^(?:<(?<pri>\d{1,3})>)?(?<time>[A-Z][a-z]{2} [ \d]\d \d{2}:\d{2}:\d{2}) (?<host>\S+) (?<app>[^\s\[:]+)(?:\[(?<pid>\d+)\])?: (?<msg>.*)$` ],
+    derive:['syslogPri'],
+    mappings:{ emoji:{ app:{ values:{ sshd:'🔐 sshd', CRON:'⏰ CRON', kernel:'🧠 kernel', systemd:'⚙️ systemd', dockerd:'🐳 dockerd' }, mode:'replace' },
+                       msg:{ patterns:[{regex:R`^Failed password`, replace:'🚫 Failed password'},{regex:R`^Accepted `, replace:'✅ Accepted '}] } } } },
+  { id:'clf', name:'Access log (Apache/Nginx combined)', kind:'regex',
+    patterns:[ R`^(?<host>\S+) \S+ (?<user>\S+) \[(?<time>[^\]]+)\] "(?<method>[A-Z]+) (?<path>\S+) (?<proto>[^"]*)" (?<status>\d{3}) (?<bytes>\d+|-)(?: "(?<referer>[^"]*)" "(?<agent>[^"]*)")?$` ],
+    compose:{ msg:'{method} {path} → {status} · {bytes} B', app:'http' },
+    derive:['httpStatusLevel'],
+    mappings:{
+      plain:{ msg:{ patterns:[
+        {regex:R`→ 200\b`, replace:'→ 200 OK'},{regex:R`→ 201\b`, replace:'→ 201 Created'},{regex:R`→ 304\b`, replace:'→ 304 Not Modified'},
+        {regex:R`→ 401\b`, replace:'→ 401 Unauthorized'},{regex:R`→ 404\b`, replace:'→ 404 Not Found'},
+        {regex:R`→ 500\b`, replace:'→ 500 Internal Server Error'},{regex:R`→ 503\b`, replace:'→ 503 Service Unavailable'} ] } },
+      emoji:{ msg:{ patterns:[
+        {regex:R`^GET `, replace:'📥 GET '},{regex:R`^POST `, replace:'📤 POST '},{regex:R`^PUT `, replace:'✏️ PUT '},{regex:R`^DELETE `, replace:'🗑️ DELETE '},
+        {regex:R`→ (2\d\d)`, replace:'→ ✅ $1'},{regex:R`→ (3\d\d)`, replace:'→ ↪️ $1'},{regex:R`→ (4\d\d)`, replace:'→ ⚠️ $1'},{regex:R`→ (5\d\d)`, replace:'→ 🔥 $1'} ] } } } },
+  { id:'jvm', name:'JVM (Log4j, Logback, Spring Boot)', kind:'regex',
+    patterns:[
+      R`^(?<time>(?:\d{4}-\d{2}-\d{2}[ T])?\d{2}:\d{2}:\d{2}[.,]\d{3}) \[(?<thread>[^\]]+)\] (?<level>[A-Z]+)\s+(?<app>\S+) - (?<msg>.*)$`,
+      R`^(?<time>\d{4}-\d{2}-\d{2}T\S+)\s+(?<level>[A-Z]+)\s+(?<pid>\d+) --- (?:\[[^\]]*\] )?\[\s*(?<thread>[^\]]+)\] (?<app>\S+)\s+: (?<msg>.*)$` ],
+    transform:{ level:'levelAlias' },
+    continuation: R`^(\s+at |\s*\.\.\. \d+ more|Caused by: |[\w.$]+(Exception|Error)(: |$))`,
+    mappings:{ emoji:{ msg:{ patterns:[{regex:R`^Started `, replace:'🚀 Started '},{regex:R`(\w+Exception)`, replace:'💥 $1'}] } } } },
+  { id:'python', name:'Python logging', kind:'regex',
+    patterns:[
+      R`^(?<time>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3}) - (?<app>\S+) - (?<level>[A-Z]+) - (?<msg>.*)$`,
+      R`^(?<level>DEBUG|INFO|WARNING|ERROR|CRITICAL):(?<app>[^:\s]+):(?<msg>.*)$` ],
+    transform:{ level:'levelAlias' },
+    continuation: R`^(Traceback |  File |    |\w+(Error|Exception)\b)`,
+    mappings:{ emoji:{ msg:{ patterns:[{regex:R`^Traceback`, replace:'💥 Traceback'}] } } } },
+  { id:'rust', name:'Rust (tracing, env_logger)', kind:'regex',
+    patterns:[
+      R`^(?<time>\d{4}-\d{2}-\d{2}T\S+)\s+(?<level>TRACE|DEBUG|INFO|WARN|ERROR) (?<app>[\w:]+): (?<msg>.*)$`,
+      R`^\[(?<time>\S+) (?<level>TRACE|DEBUG|INFO|WARN|ERROR)\s+(?<app>[^\]\s]+)\] (?<msg>.*)$` ],
+    transform:{ level:'levelAlias' },
+    mappings:{ emoji:{ app:{ patterns:[{regex:R`^`, replace:'🦀 '}] } } } },
+  { id:'klog', name:'Kubernetes klog / glog', kind:'regex',
+    patterns:[ R`^(?<level>[IWEF])(?<date>\d{4}) (?<time>\d{2}:\d{2}:\d{2}\.\d+)\s+(?<thread>\d+) (?<file>[^:\s]+):(?<line>\d+)\] (?<msg>.*)$` ],
+    transform:{ level:'levelAlias' }, compose:{ app:'k8s' },
+    mappings:{ emoji:{ app:{ values:{ k8s:'☸️ k8s' }, mode:'replace' } } } },
+  { id:'logcat', name:'Android logcat (threadtime)', kind:'regex',
+    patterns:[ R`^(?<date>\d{2}-\d{2}) (?<time>\d{2}:\d{2}:\d{2}\.\d{3})\s+(?<pid>\d+)\s+(?<thread>\d+) (?<level>[VDIWEFA]) (?<app>[^:]+?)\s*: (?<msg>.*)$` ],
+    transform:{ level:'levelAlias' },
+    mappings:{ emoji:{ app:{ values:{ ActivityManager:'📱 ActivityManager', WifiService:'📶 WifiService', BluetoothAdapter:'🔵 BluetoothAdapter', chromium:'🌐 chromium' }, mode:'replace' } } } },
+  { id:'generic', name:'Generic (timestamp + level)', kind:'regex',
+    patterns:[ R`^(?<time>\d{4}[-/]\d{2}[-/]\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?)\s+\[?(?<level>TRACE|DEBUG|INFO|NOTICE|WARN(?:ING)?|ERROR|ERR|FATAL|CRITICAL)\]?\s*[:\-]?\s*(?<msg>.*)$` ],
+    transform:{ level:'levelAlias' } }
+];
+
+/* =====================================================================
+   DEFAULT USER CONFIGURATION
+   ===================================================================== */
+const DEFAULT_CONFIG = {
+  name: 'Logbuch demo',
+  defaultVariant: 'emoji',
+  maxLines: 200000,
+  extraLevels: [
+    { id:'SUCCESS', after:'INFO', label:'Success', color:'#46c37b', plain:'OK', emoji:'✅' }
+  ],
+  formats: [
+    { id:'demo-gateway', name:'Demo gateway (custom example)', kind:'regex', variant:'emoji',
+      patterns:[ R`^(?<level>[EWISD]) (?<host>[\w-]+) (?<module>0x[0-9a-f]{2}) (?<time>\d{4}-\d{2}-\d{2}T[\d:.]+Z) <(?<thread>[^>]+)> (?<file>[^\s:]+):(?<line>\d+) \| (?<msg>.*)$` ],
+      transform:{ level:{ map:{ E:'ERROR', W:'WARN', I:'INFO', S:'SUCCESS', D:'DEBUG' } } },
+      compose:{ app:'{module}' },
+      mappings:{
+        plain:{ app:{ mode:'append', values:{ '0x10':'storage', '0x11':'net', '0x20':'sensors', '0x21':'mqtt', '0x40':'sync' } } },
+        emoji:{ app:{ mode:'append', values:{ '0x10':'💾 storage', '0x11':'🌐 net', '0x20':'🌡️ sensors', '0x21':'📡 mqtt', '0x40':'☁️ sync' } },
+                msg:{ patterns:[{ regex:R`^\[mqtt\]\s*`, replace:'📡 ' }] } } } }
+  ],
+  builtins: { jsonl:'emoji', logfmt:'emoji', syslog5424:'emoji', syslog3164:'emoji', clf:'emoji', jvm:'emoji',
+              python:'emoji', rust:'emoji', klog:'emoji', logcat:'emoji', generic:'plain' },
+  mappings: {
+    '*':   { host:{ mode:'append', values:{ 'gw-01':'Gateway' } } },
+    emoji: { msg:{ patterns:[
+      { regex:R`\btook (\d+(?:\.\d+)?) ?ms\b`, replace:'took ⏱️ $1 ms' },
+      { regex:R`\bretry (\d+)\/(\d+)`, replace:'🔁 retry $1/$2' },
+      { regex:R`\b(timed out|timeout)\b`, flags:'i', replace:'⏳ $1' } ] } }
+  },
+  facets: [
+    { field:'fmt', label:'Format' }, { field:'level', label:'Level' },
+    { field:'app', label:'Source', search:true }, { field:'host', label:'Host', search:true },
+    { field:'thread', label:'Thread', search:true }, { field:'file', label:'File', search:true }
+  ],
+  columns: [
+    { field:'time',  label:'Time',    width:180, render:'time' },
+    { field:'level', label:'Level',   width:56,  render:'badge' },
+    { field:'fmt',   label:'Format',  width:92,  render:'tag' },
+    { field:'app',   label:'Source',  width:170, color:'#c39bff' },
+    { field:'thread',label:'Thread',  width:110, color:'#8fb3d9' },
+    { label:'Location', template:'{file}:{line}', width:170, render:'location', color:'#7fc8c2' },
+    { field:'msg',   label:'Message', width:'1fr' }
+  ],
+  highlights: [
+    { field:'level', regex:'^(ERROR|FATAL)$', background:'rgba(255,107,107,.08)' },
+    { field:'msg', regex:'dropped|quota', background:'rgba(245,165,36,.09)' }
+  ]
+};
+
+/* =====================================================================
+   ENGINE (would live in @logbuch/core)
+   ===================================================================== */
+const TRANSFORMS = {
+  upper:v=>v.toUpperCase(), lower:v=>v.toLowerCase(), trim:v=>v.trim(),
+  levelAlias:v=>LEVEL_ALIAS[String(v).toLowerCase()]||String(v).toUpperCase()
+};
+const DERIVE = {
+  syslogPri(f){ if(f.pri==null) return; const n=+f.pri; f.level=SYSLOG_SEV[n%8]; f.facility=SYSLOG_FAC[n>>3]||String(n>>3); },
+  httpStatusLevel(f){ const s=+f.status; if(!s) return; f.level = s>=500?'ERROR': s>=400?'WARN':'INFO'; }
+};
+const TPL = /\{(\w+)\}/g;
+function fillTpl(t,f){ if(!t.includes('{')) return t; let any=false; const s=t.replace(TPL,(_,k)=>{ const v=f[k]; if(v!=null&&v!==''){any=true;return v} return ''; }); return any?s:''; }
+function parseTime(s){ const m=/(?<!\d)(\d{2}):(\d{2}):(\d{2})(?:[.,](\d+))?/.exec(s||''); if(!m) return null; return ((+m[1]*60+ +m[2])*60+ +m[3])*1000+ +((m[4]||'0')+'00').slice(0,3); }
+
+function compileMapLayers(layers){
+  const out={};
+  for (const L of layers){ if(!L) continue;
+    for (const [field,m] of Object.entries(L)){
+      const o=out[field]||(out[field]={mode:undefined,values:{},patterns:[]});
+      if (o.mode===undefined && m.mode) o.mode=m.mode;
+      for (const [k,v] of Object.entries(m.values||{})) if(!(k in o.values)) o.values[k]=v;
+      for (const p of m.patterns||[]) o.patterns.push({ re:new RegExp(p.regex,(p.flags||'').replace(/g/g,'')+'g'), rep:p.replace });
+    } }
+  for (const o of Object.values(out)) o.mode=o.mode||'append';
+  return out;
+}
+function pickKey(obj, keys){ for(const k of keys){ if(obj[k]!=null) return [k,obj[k]]; } return null; }
+
+function compile(cfg){
+  const levels=[...DEFAULT_LEVELS];
+  for (const x of cfg.extraLevels||[]){ const i=levels.findIndex(l=>l.id===x.after); levels.splice(i<0?levels.length:i+1,0,x); }
+  const levelLayer = v => ({ level:{ mode:'replace', values:Object.fromEntries(levels.map(l=>[l.id,{ text:l.label, badge:v==='emoji'?l.emoji:l.plain, color:l.color }])) } });
+  const all=[ ...(cfg.formats||[]).map((f,i)=>({def:f, custom:true, idx:i, variant:f.variant||cfg.defaultVariant||'emoji'})),
+              ...BUILTIN_FORMATS.map(f=>({def:f, custom:false, variant:(cfg.builtins||{})[f.id]||cfg.defaultVariant||'emoji'})) ];
+  const fmtNames={}; for(const a of all) fmtNames[a.def.id]=a.def.name;
+  const gm=cfg.mappings||{};
+  const formats=[];
+  for (const a of all){ if (a.variant==='off') continue; const d=a.def, v=a.variant;
+    const fc={ id:d.id, name:d.name, custom:a.custom, variant:v, kind:d.kind||'regex',
+      res:(d.patterns||[]).map(p=>new RegExp(p, d.flags||'')),
+      fields:d.fields||{}, tf:Object.entries(d.transform||{}), compose:Object.entries(d.compose||{}),
+      derive:(d.derive||[]).map(n=>{ if(!DERIVE[n]) throw new Error(`Unknown derive rule "${n}" in format ${d.id}`); return DERIVE[n]; }),
+      cont:d.continuation?new RegExp(d.continuation):null,
+      maps:compileMapLayers([ (d.mappings||{})[v], (d.mappings||{})['*'], gm[v], gm['*'], levelLayer(v), {fmt:{mode:'replace',values:fmtNames}} ]),
+      cache:new Map() };
+    formats.push(fc); }
+  return { formats, all, levels, levelOrder:levels.map(l=>l.id),
+    facets:cfg.facets||[], hls:(cfg.highlights||[]).map(h=>({field:h.field, re:new RegExp(h.regex,h.flags||''), bg:h.background})),
+    maxLines:cfg.maxLines||200000 };
+}
+
+function kvFields(fc, obj){
+  const f={}; const used=new Set();
+  for (const [canon,keys] of Object.entries(fc.fields)){ const hit=pickKey(obj,keys); if(hit){ f[canon]=hit[1]; used.add(hit[0]); } }
+  for (const [k,v] of Object.entries(obj)) if(!used.has(k) && (typeof v!=='object' || v===null) && !(k in f)) f[k]=v;
+  return f;
+}
+const LOGFMT_RE=/([\w.@-]+)=("(?:[^"\\]|\\.)*"|\S*)/g;
+function tryFormat(fc, line){
+  let f=null;
+  if (fc.kind==='regex'){ for(const re of fc.res){ const m=re.exec(line); if(m){ f={}; for(const [k,v] of Object.entries(m.groups||{})) if(v!==undefined) f[k]=v; break; } } }
+  else if (fc.kind==='json'){ if(line.charCodeAt(0)!==123) return null; let o; try{o=JSON.parse(line)}catch{return null} if(!o||typeof o!=='object'||Array.isArray(o)) return null; f=kvFields(fc,o); }
+  else if (fc.kind==='logfmt'){ if(!/^[\w.@-]+=/.test(line)) return null; const o={}; let m; LOGFMT_RE.lastIndex=0;
+    while((m=LOGFMT_RE.exec(line))){ let v=m[2]; if(v[0]==='"') v=v.slice(1,-1).replace(/\\"/g,'"'); o[m[1]]=v; }
+    f=kvFields(fc,o); if(f.msg==null&&f.level==null) return null; }
+  if (!f) return null;
+  for (const [k,t] of fc.compose) if(f[k]==null){ const s=fillTpl(t,f); if(s) f[k]=s; }
+  for (const [k,t] of fc.tf){ if(f[k]==null) continue; const s=String(f[k]);
+    f[k] = typeof t==='string' ? (TRANSFORMS[t]?TRANSFORMS[t](s):s) : (t&&t.map ? (t.map[s]??s) : s); }
+  for (const d of fc.derive) d(f);
+  if (typeof f.time==='number') f.time=new Date(f.time).toISOString();
+  for (const k in f) if(f[k]!=null && typeof f[k]!=='string') f[k]=String(f[k]);
+  f.fmt=fc.id;
+  return f;
+}
+function matchLine(line){ for(const fc of C.formats){ const f=tryFormat(fc,line); if(f) return {fc,f}; } return null; }
+
+function display(e, field, val){
+  if (val==null) return '';
+  const fc=e.fc, hit=fc.cache.get(field+'\u0000'+val); if(hit!==undefined) return hit;
+  const m=fc.maps[field]; let out=val;
+  if (m){ const v=m.values[val];
+    if (v!=null){ const o=typeof v==='string'?{text:v}:v, mode=o.mode||m.mode;
+      out = mode==='replace'? o.text : mode==='prefix'? `${o.text} ${val}` : `${val} · ${o.text}`; }
+    for (const p of m.patterns){ p.re.lastIndex=0; out=out.replace(p.re,p.rep); } }
+  if (fc.cache.size>20000) fc.cache.clear();
+  fc.cache.set(field+'\u0000'+val,out); return out;
+}
+function valueMeta(e, field, val){ const m=e.fc&&e.fc.maps[field]; const v=m&&m.values[val]; return v==null?null:(typeof v==='string'?{text:v}:v); }
+
+/* =====================================================================
+   STORE (streaming ingest with continuation lines + ring buffer)
+   ===================================================================== */
+const S = { lines:[], entries:[], view:[], nextId:0, last:null, dropped:0,
+  excluded:{}, facetQ:{}, showUnparsed:true, facetData:null, fmtCount:new Map(),
+  q:'', re:null, caseS:false, word:false, rx:false, onlyMatches:false, matches:[], mi:-1,
+  sel:null, anchors:[], follow:true, live:null, pending:null, lastParseMs:null };
+
+function ingest(line){
+  if (S.last && S.last.fc.cont && S.last.fc.cont.test(line)){ (S.last.extra||(S.last.extra=[])).push(line); S.last.raw+='\n'+line; return; }
+  const r=matchLine(line);
+  const e = r ? { id:S.nextId++, raw:line, fc:r.fc, f:r.f, t:parseTime(r.f.time) } : { id:S.nextId++, raw:line, u:true };
+  S.entries.push(e); S.last = r ? e : null;
+}
+function trim(){
+  const max=C.maxLines; if (S.entries.length<=max*1.1) return;
+  const cut=S.entries.length-max; S.entries.splice(0,cut); S.dropped+=cut;
+  const firstId=S.entries[0].id; S.anchors=S.anchors.filter(a=>a.id>=firstId);
+  if (S.lines.length>max*1.5) S.lines.splice(0,S.lines.length-max);
+}
+function appendLines(lines){ for(const l of lines){ S.lines.push(l); ingest(l); } trim(); }
+function loadLines(lines){
+  const t0=performance.now();
+  S.lines=[]; S.entries=[]; S.nextId=0; S.last=null; S.dropped=0; S.anchors=[]; S.sel=null;
+  appendLines(lines); S.lastParseMs=performance.now()-t0; refresh();
+}
+function reparse(){ const keep=S.lines; loadLines(keep); }
+
+/* =====================================================================
+   FILTER + FACET COUNTS (one pass)
+   ===================================================================== */
+function buildSearch(){
+  const box=document.getElementById('searchBox'); box.classList.remove('bad'); S.re=null;
+  if (!S.q) return;
+  let src=S.rx?S.q:S.q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); if (S.word) src='\\b'+src+'\\b';
+  try{ S.re=new RegExp(src,'g'+(S.caseS?'':'i')); }catch{ box.classList.add('bad'); }
+}
+function hits(e){ if(!S.re) return false; S.re.lastIndex=0; return S.re.test(e.raw); }
+function refresh(){
+  buildSearch();
+  const F=C.facets, nF=F.length, ex=F.map(fc=>S.excluded[fc.field]);
+  const counts=F.map(()=>new Map()), firsts=F.map(()=>new Map()), view=[], fmtCount=new Map();
+  const searchFilter = S.onlyMatches && S.re;
+  for (const e of S.entries){
+    if (e.u){ if(S.showUnparsed && (!searchFilter||hits(e))) view.push(e); continue; }
+    fmtCount.set(e.fc.id,(fmtCount.get(e.fc.id)||0)+1);
+    let fails=0, failIdx=-1;
+    for (let i=0;i<nF;i++){ const v=e.f[F[i].field]; if(v===undefined) continue;
+      if(!firsts[i].has(v)) firsts[i].set(v,e); if(ex[i]&&ex[i].has(v)){fails++;failIdx=i;} }
+    if (searchFilter && !hits(e)) continue;
+    if (fails===0){ for(let i=0;i<nF;i++){ const v=e.f[F[i].field]; if(v!==undefined) counts[i].set(v,(counts[i].get(v)||0)+1); } view.push(e); }
+    else if (fails===1){ const v=e.f[F[failIdx].field]; counts[failIdx].set(v,(counts[failIdx].get(v)||0)+1); }
+  }
+  S.view=view; S.facetData={counts,firsts}; S.fmtCount=fmtCount;
+  S.matches=[]; if (S.re) for(let i=0;i<view.length;i++) if(hits(view[i])) S.matches.push(i);
+  if (S.mi>=S.matches.length) S.mi=-1;
+  renderFormats(); renderFacets(); renderHeader(); renderRows(); renderStatus();
+  document.getElementById('qcnt').textContent = S.q ? (S.re?`${S.mi>=0?S.mi+1:0}/${S.matches.length}`:'invalid') : '';
+}
+function scheduleRefresh(){ if(S.pending) return; S.pending=setTimeout(()=>{ S.pending=null; refresh(); if(S.follow) toEnd(); },150); }
+
+/* =====================================================================
+   UI: formats + facets
+   ===================================================================== */
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function renderFormats(){
+  let h=''; C.all.forEach((a,i)=>{ const c=S.fmtCount.get(a.def.id)||0;
+    h+=`<div class="fmt ${a.variant==='off'?'off':''}"><span class="p">${i+1}</span><span class="nm" title="${esc(a.def.name)}">${esc(a.def.name)}${a.custom?'<i>CUSTOM</i>':''}</span><span class="c">${c?c.toLocaleString('en'):''}</span>
+      <span class="seg" data-fid="${esc(a.def.id)}" data-custom="${a.custom?a.idx:''}">${['off','plain','emoji'].map(v=>`<button data-var="${v}" class="${a.variant===v?'on':''}" title="${v}">${v==='off'?'Off':v==='plain'?'Aa':'😀'}</button>`).join('')}</span></div>`; });
+  document.getElementById('fmts').innerHTML=h;
+}
+document.getElementById('fmts').addEventListener('click',ev=>{
+  const b=ev.target.closest('button[data-var]'); if(!b) return; const seg=b.parentElement, v=b.dataset.var;
+  if (seg.dataset.custom!=='') cfg.formats[+seg.dataset.custom].variant=v; else (cfg.builtins||(cfg.builtins={}))[seg.dataset.fid]=v;
+  cfgText.value=JSON.stringify(cfg,null,2); C=compile(cfg); reparse(); runTest();
+});
+function sortVals(field, vals){
+  if (field==='level') return vals.sort((a,b)=>{const ia=C.levelOrder.indexOf(a),ib=C.levelOrder.indexOf(b);return (ia<0?99:ia)-(ib<0?99:ib)});
+  if (field==='fmt') { const o=C.all.map(a=>a.def.id); return vals.sort((a,b)=>o.indexOf(a)-o.indexOf(b)); }
+  return vals.sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+}
+function renderFacets(){
+  const host=document.getElementById('facets'), prev={};
+  host.querySelectorAll('ul[data-f]').forEach(u=>prev[u.dataset.f]=u.scrollTop);
+  const focused=document.activeElement?.dataset?.fq;
+  let html='';
+  C.facets.forEach((fc,i)=>{
+    const f=fc.field, firsts=S.facetData.firsts[i], cnt=S.facetData.counts[i]; if(!firsts.size) return;
+    const vals=sortVals(f,[...firsts.keys()]), ex=S.excluded[f]||new Set(), q=(S.facetQ[f]||'').toLowerCase();
+    html+=`<div class="facet"><h4>${esc(fc.label||f)} <span class="n">(${vals.filter(v=>!ex.has(v)).length}/${vals.length})</span></h4><div class="ctl">`;
+    html+= fc.search?`<input data-fq="${f}" placeholder="filter – id or name" value="${esc(S.facetQ[f]||'')}">`:'<span style="flex:1"></span>';
+    html+=`<span class="seg"><button data-all="${f}">All</button><button data-none="${f}">None</button><button data-inv="${f}" title="Invert">⇄</button></span></div><ul data-f="${f}">`;
+    let shown=0, hidden=0;
+    for (const v of vals){ const e=firsts.get(v), label=display(e,f,v);
+      if (q && !(v.toLowerCase().includes(q)||label.toLowerCase().includes(q))) continue;
+      if (shown>=300){ hidden++; continue; } shown++;
+      const c=cnt.get(v)||0, meta=f==='level'?valueMeta(e,f,v):null;
+      const b=meta&&meta.badge?`<span class="badge" style="background:${meta.color}">${esc(meta.badge)}</span>`:'';
+      html+=`<li class="${c?'':'zero'}" data-fv="${esc(f)}" data-v="${esc(v)}"><input type="checkbox" ${ex.has(v)?'':'checked'}>${b}<span class="lbl" title="${esc(label)}">${esc(label)}</span><span class="c">${c.toLocaleString('en')}</span></li>`; }
+    if (hidden) html+=`<li class="more">+${hidden} more – use the filter</li>`;
+    html+='</ul></div>'; });
+  host.innerHTML=html;
+  host.querySelectorAll('ul[data-f]').forEach(u=>u.scrollTop=prev[u.dataset.f]||0);
+  if (focused){ const i=host.querySelector(`input[data-fq="${focused}"]`); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length);} }
+}
+function facetValues(f){ const i=C.facets.findIndex(x=>x.field===f); return i<0?[]:[...S.facetData.firsts[i].keys()]; }
+document.getElementById('facets').addEventListener('click',ev=>{
+  const li=ev.target.closest('li[data-fv]');
+  if (li){ const f=li.dataset.fv, v=li.dataset.v, ex=S.excluded[f]||(S.excluded[f]=new Set());
+    if (ev.altKey||ev.metaKey){ S.excluded[f]=new Set(facetValues(f).filter(x=>x!==v)); } else ex.has(v)?ex.delete(v):ex.add(v);
+    ev.preventDefault(); refresh(); return; }
+  const b=ev.target.closest('button'); if(!b) return; const f=b.dataset.all||b.dataset.none||b.dataset.inv; if(!f) return;
+  const all=facetValues(f);
+  if (b.dataset.all) S.excluded[f]=new Set(); else if (b.dataset.none) S.excluded[f]=new Set(all);
+  else { const ex=S.excluded[f]||new Set(); S.excluded[f]=new Set(all.filter(v=>!ex.has(v))); }
+  refresh();
+});
+document.getElementById('facets').addEventListener('input',ev=>{ const f=ev.target.dataset.fq; if(!f) return; S.facetQ[f]=ev.target.value; renderFacets(); });
+
+/* =====================================================================
+   UI: virtual table
+   ===================================================================== */
+const ROWH=22;
+const gridCols=()=>cfg.columns.map(c=>typeof c.width==='number'?c.width+'px':(c.width||'1fr')).join(' ');
+const minW=()=>cfg.columns.reduce((s,c)=>s+(typeof c.width==='number'?c.width:420),0);
+function renderHeader(){
+  const h=document.getElementById('hdr'); h.style.gridTemplateColumns=gridCols(); h.style.minWidth=minW()+'px';
+  h.innerHTML=cfg.columns.map(c=>`<div style="text-align:${c.align||'left'}">${esc(c.label||c.field)}</div>`).join('');
+  const sp=document.getElementById('spacer'); sp.style.height=(S.view.length*ROWH)+'px'; sp.style.minWidth=minW()+'px';
+}
+function hl(text){
+  text=String(text??''); if(!S.re) return esc(text);
+  let out='',last=0,m; S.re.lastIndex=0;
+  while((m=S.re.exec(text))){ if(m[0]===''){S.re.lastIndex++;continue} out+=esc(text.slice(last,m.index))+'<mark>'+esc(m[0])+'</mark>'; last=m.index+m[0].length; }
+  return out+esc(text.slice(last));
+}
+function anchorFor(e){ let best=-1; for(let i=0;i<S.anchors.length;i++){ if(S.anchors[i].id<=e.id) best=i; else break; } return best; }
+function hueOf(s){ let h=0; for(const c of s) h=(h*31+c.charCodeAt(0))%360; return h; }
+function cell(e,c){
+  const st=[`text-align:${c.align||'left'}`]; if(c.color) st.push(`color:${c.color}`);
+  if (c.render==='badge'){ const v=e.f[c.field]; if(v==null) return '<div></div>'; const m=valueMeta(e,c.field,v);
+    return `<div><span class="badge" style="background:${m?.color||'#8592a6'}" title="${esc(display(e,c.field,v))}">${esc(m?.badge||v)}</span></div>`; }
+  if (c.render==='tag'){ const v=e.f[c.field], h=hueOf(v||'');
+    return `<div><span class="tag" style="color:hsl(${h} 70% 72%);border-color:hsl(${h} 50% 40%)" title="${esc(display(e,c.field,v))}">${esc(v)}</span></div>`; }
+  if (c.render==='time'){ const raw=e.f[c.field]; const ai=anchorFor(e); let inner;
+    if (ai>=0 && S.anchors[ai]===e) inner=`<span class="anc">${ai+1}</span>${hl(raw)}`;
+    else if (ai>=0 && e.t!=null && S.anchors[ai].t!=null) inner=`<span class="rel">+${((e.t-S.anchors[ai].t)/1000).toFixed(3)}s</span>`;
+    else inner=hl(raw??'');
+    return `<div class="cell-time" data-anchor="${e.id}" title="Click: set/remove time anchor">${inner}</div>`; }
+  const txt = c.template ? fillTpl(c.template,e.f).replace(/^:|:$/g,'') : (c.mapped===false? e.f[c.field] : display(e,c.field,e.f[c.field]));
+  const extra = c.field==='msg' && e.extra ? `<span class="more-l">⤵ ${e.extra.length}</span>` : '';
+  const cls = c.render==='location' && txt ? ' class="cell-loc" data-loc="1"' : '';
+  return `<div${cls} style="${st.join(';')}" title="${esc(txt??'')}">${hl(txt)}${extra}</div>`;
+}
+function rowBg(e){ for(const h of C.hls){ const v=e.f[h.field]; if(v!=null && h.re.test(v)) return h.bg; } return ''; }
+function renderRows(){
+  const sc=document.getElementById('scroller'), sp=document.getElementById('spacer');
+  const top=Math.max(0,sc.scrollTop-26), h=sc.clientHeight;
+  const start=Math.max(0,Math.floor(top/ROWH)-10), end=Math.min(S.view.length,Math.ceil((top+h)/ROWH)+10);
+  const cols=gridCols(); let mi=0, html='';
+  while (mi<S.matches.length && S.matches[mi]<start) mi++;
+  for (let i=start;i<end;i++){ const e=S.view[i]; const isM = S.matches[mi]===i; if(isM) mi++;
+    const cls=['row','grid']; if(e.u) cls.push('unparsed'); if(S.sel===e.id) cls.push('sel'); if(isM) cls.push('match');
+    const bg=e.u?'':rowBg(e);
+    html+=`<div class="${cls.join(' ')}" data-i="${i}" style="top:${i*ROWH}px;grid-template-columns:${cols};${bg?'background:'+bg:''}">`+
+      (e.u?`<div>${hl(e.raw)||'&nbsp;'}</div>`:cfg.columns.map(c=>cell(e,c)).join(''))+'</div>'; }
+  sp.innerHTML=html;
+}
+const scroller=document.getElementById('scroller');
+scroller.addEventListener('scroll',()=>{ renderRows();
+  const atEnd=scroller.scrollTop+scroller.clientHeight>=scroller.scrollHeight-4;
+  if (!atEnd && S.follow && !S._auto){ S.follow=false; syncBtns(); } S._auto=false; });
+document.getElementById('spacer').addEventListener('click',ev=>{
+  const r=ev.target.closest('.row'); if(!r) return; const e=S.view[+r.dataset.i];
+  if (ev.target.closest('[data-anchor]') && !e.u){ const k=S.anchors.indexOf(e); k>=0?S.anchors.splice(k,1):S.anchors.push(e); S.anchors.sort((a,b)=>a.id-b.id); renderRows(); renderStatus(); return; }
+  if (ev.target.closest('[data-loc]')){ toast(`Open source → <b>${esc(e.f.file)}:${esc(e.f.line)}</b><br>In VS Code: search <code>**/${esc(e.f.file.split('/').pop())}</code> in the workspace, jump to the line or offer a pick list. In the browser: emits a <code>logbuch:open-source</code> event for the host app.`); return; }
+  S.sel=e.id; renderRows(); renderDetail(e);
+});
+function renderDetail(e){
+  const d=document.getElementById('detail'); d.classList.add('on');
+  if (e.u){ d.innerHTML=`<div style="color:var(--unparsed)">Unparsed line – no enabled format matched.</div><div class="raw">${esc(e.raw)}</div>`; return; }
+  const rows=Object.entries(e.f).map(([k,v])=>{const dv=display(e,k,v);return `<tr><td>${esc(k)}</td><td>${esc(v)}${dv!==v?` <span style="color:var(--accent)">→ ${esc(dv)}</span>`:''}</td></tr>`}).join('');
+  d.innerHTML=`<div style="display:flex;justify-content:space-between;color:var(--muted);margin-bottom:4px"><span>Format <b style="color:var(--fg)">${esc(e.fc.name)}</b> · variant ${esc(e.fc.variant)}${e.extra?` · ${e.extra.length} continuation lines`:''}</span><button class="btn sm" id="dClose">✕</button></div><table>${rows}</table><div class="raw">${esc(e.raw)}</div>`;
+  document.getElementById('dClose').onclick=()=>d.classList.remove('on');
+}
+function scrollToView(i){ const y=i*ROWH; if(y<scroller.scrollTop||y>scroller.scrollTop+scroller.clientHeight-60) scroller.scrollTop=Math.max(0,y-scroller.clientHeight/3); renderRows(); }
+function renderStatus(){
+  const p=S.entries.reduce((n,e)=>n+(e.u?0:1),0);
+  document.getElementById('status').innerHTML=
+    `<span>entries <b>${S.entries.length.toLocaleString('en')}</b></span><span>parsed <b>${p.toLocaleString('en')}</b></span><span>unparsed <b>${(S.entries.length-p).toLocaleString('en')}</b></span><span>visible <b>${S.view.length.toLocaleString('en')}</b></span>`+
+    (S.dropped?`<span>dropped (ring buffer) <b>${S.dropped.toLocaleString('en')}</b></span>`:'')+
+    (S.lastParseMs!=null?`<span>last load <b>${S.lastParseMs.toFixed(0)} ms</b></span>`:'')+
+    `<span>anchors <b>${S.anchors.length}</b></span>`;
+}
+let toastT; function toast(html){ const t=document.getElementById('toast'); t.innerHTML=html; t.classList.add('on'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('on'),4500); }
+
+/* =====================================================================
+   UI: search, toolbar, live
+   ===================================================================== */
+const qEl=document.getElementById('q');
+qEl.addEventListener('input',()=>{S.q=qEl.value;S.mi=-1;refresh()});
+qEl.addEventListener('keydown',ev=>{ if(ev.key!=='Enter'||!S.matches.length) return; ev.preventDefault();
+  S.mi = ev.shiftKey?(S.mi<=0?S.matches.length-1:S.mi-1):(S.mi+1)%S.matches.length;
+  const i=S.matches[S.mi]; S.sel=S.view[i].id; S.follow=false; syncBtns(); scrollToView(i); renderDetail(S.view[i]);
+  document.getElementById('qcnt').textContent=`${S.mi+1}/${S.matches.length}`; });
+for (const [id,k] of [['tCase','caseS'],['tWord','word'],['tRe','rx'],['tFilter','onlyMatches']])
+  document.getElementById(id).addEventListener('click',ev=>{S[k]=!S[k];ev.currentTarget.classList.toggle('on',S[k]);refresh()});
+document.getElementById('showUnparsed').addEventListener('change',ev=>{S.showUnparsed=ev.target.checked;refresh()});
+document.getElementById('sideBtn').addEventListener('click',()=>document.getElementById('side').classList.toggle('open'));
+function syncBtns(){ document.getElementById('followBtn').classList.toggle('on',S.follow); const lb=document.getElementById('liveBtn'); lb.classList.toggle('on',!!S.live); lb.textContent=S.live?'⏸ Live':'▶ Live'; }
+document.getElementById('followBtn').addEventListener('click',()=>{S.follow=!S.follow;syncBtns();if(S.follow)toEnd()});
+function toEnd(){ S._auto=true; scroller.scrollTop=scroller.scrollHeight; renderRows(); }
+function stopLive(){ if(S.live){clearInterval(S.live);S.live=null;syncBtns();} }
+document.getElementById('liveBtn').addEventListener('click',()=>{
+  if (S.live){ stopLive(); return; }
+  S.follow=true;
+  S.live=setInterval(()=>{ const rate=+document.getElementById('rate').value; const n=Math.max(1,Math.round(rate/10)); const batch=[];
+    for(let i=0;i<n;i++) batch.push(...genMixed());
+    appendLines(batch); scheduleRefresh(); },100);
+  syncBtns(); toEnd();
+});
+function readFile(f){ const r=new FileReader(); r.onload=()=>{ stopLive(); loadLines(String(r.result).replace(/\r/g,'').split('\n')); show('viewer'); toast(`Loaded <b>${esc(f.name)}</b>`); }; r.readAsText(f); }
+document.getElementById('file').addEventListener('change',ev=>{const f=ev.target.files[0]; if(f) readFile(f)});
+document.addEventListener('dragover',ev=>ev.preventDefault());
+document.addEventListener('drop',ev=>{ev.preventDefault();const f=ev.dataTransfer.files[0]; if(f) readFile(f)});
+window.addEventListener('resize',renderRows);
+
+/* =====================================================================
+   SAMPLE DATA (synthetic)
+   ===================================================================== */
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const G={ r:mulberry(42), t:(9*3600+12*60+5)*1000+41 };
+const pick=a=>a[Math.floor(G.r()*a.length)], num=(a,b)=>a+Math.floor(G.r()*(b-a+1));
+const p2=n=>String(n).padStart(2,'0'), p3=n=>String(n).padStart(3,'0');
+function tick(){ G.t += G.r()<0.05 ? num(200,1500) : num(0,12); }
+const hms=()=>{const t=G.t;return `${p2(Math.floor(t/3600000))}:${p2(Math.floor(t/60000)%60)}:${p2(Math.floor(t/1000)%60)}`}, ms=()=>p3(G.t%1000);
+const iso=()=>`2026-11-13T${hms()}.${ms()}Z`;
+const lvl=()=>pick(['INFO','INFO','INFO','DEBUG','DEBUG','WARN','ERROR','TRACE']);
+const GEN = {
+  'demo-gateway':()=>[`${pick(['I','I','S','W','E','D'])} ${pick(['gw-01','panel-02'])} ${pick(['0x10','0x11','0x20','0x21','0x40'])} ${iso()} <${pick(['main','io-worker','mqtt-client','poller'])}> ${pick(['mqtt/client.c','storage/cache.c','net/socket.c','sensors/poll.c'])}:${num(10,400)} | ${pick(['[mqtt] connected to broker','cache warmed: 1532 entries','peer reset connection, retry 1/5','read temperature=21.4C','upload took 312 ms','outbound queue full, message dropped'])}`],
+  jsonl:()=>[ G.r()<0.5
+    ? JSON.stringify({time:iso(), level:lvl().toLowerCase(), logger:pick(['api','db','auth']), msg:pick(['request completed','request failed','pool exhausted, retry 2/5','cache miss']), reqId:'r-'+num(1000,9999), durationMs:num(2,900)})
+    : JSON.stringify({level:pick([30,30,20,40,50]), time:Date.UTC(2026,10,13)+G.t, pid:4711, hostname:'gw-01', name:'worker', msg:pick(['job started','job took 85 ms','job timeout'])}) ],
+  logfmt:()=>[`ts=${iso()} level=${lvl().toLowerCase()} logger=${pick(['scheduler','store','http'])} msg="${pick(['tick','compaction done','request took 41 ms','queue depth high'])}" duration=${num(1,500)}ms`],
+  syslog5424:()=>[`<${pick([30,31,28,27,86,38])}>1 ${iso()} gw-01 ${pick(['sshd','systemd','dockerd','CRON'])} ${num(100,9999)} - - ${pick(['Started Daily apt download activities.','container health check passed','pam_unix(cron:session): session opened','Connection closed by 10.0.0.12 port 51122'])}`],
+  syslog3164:()=>[`${G.r()<0.5?'<'+pick([38,86,30,27])+'>':''}Nov 13 ${hms()} gw-01 ${pick(['sshd','CRON','kernel','systemd'])}[${num(100,9999)}]: ${pick(['Accepted publickey for deploy from 10.0.0.5 port 50122','Failed password for invalid user admin from 203.0.113.7 port 4411','usb 1-1: new high-speed USB device number 4','Reached target Timers.'])}`],
+  clf:()=>[`${pick(['10.0.0.5','10.0.0.12','203.0.113.7'])} - ${pick(['-','alice'])} [13/Nov/2026:${hms()} +0000] "${pick(['GET','GET','GET','POST','PUT','DELETE'])} ${pick(['/','/api/items','/api/items/42','/login','/static/app.js'])} HTTP/1.1" ${pick([200,200,200,201,304,401,404,500,503])} ${num(0,48000)} "-" "${pick(['curl/8.4.0','Mozilla/5.0'])}"`],
+  jvm:()=>{ const lines=[ G.r()<0.7
+      ? `2026-11-13 ${hms()},${ms()} [${pick(['main','http-nio-8080-exec-3','scheduling-1'])}] ${lvl().padEnd(5)} ${pick(['c.e.shop.OrderService','c.e.shop.Repo','o.h.SQL'])} - ${pick(['order 4711 stored','slow query took 812 ms','retry 1/3 for payment','cache refreshed'])}`
+      : `2026-11-13T${hms()}.${ms()}Z  ${pick(['INFO','WARN'])} 4711 --- [shop] [           main] o.s.b.ShopApplication                    : ${pick(['Started ShopApplication in 3.2 seconds','Tomcat started on port 8080'])}` ];
+    if (G.r()<0.08){ lines.push(`2026-11-13 ${hms()},${ms()} [main] ERROR c.e.shop.OrderService - payment failed`,'java.lang.IllegalStateException: card declined','\tat com.example.shop.Payment.charge(Payment.java:88)','\tat com.example.shop.OrderService.place(OrderService.java:42)','\t... 12 more'); }
+    return lines; },
+  python:()=>{ const lines=[ G.r()<0.75
+      ? `2026-11-13 ${hms()},${ms()} - ${pick(['app.api','app.db','uvicorn.error'])} - ${pick(['INFO','INFO','DEBUG','WARNING','ERROR'])} - ${pick(['GET /health 200','connection pool size 10','request took 23 ms','worker timeout'])}`
+      : `${pick(['WARNING','INFO'])}:${pick(['root','app.tasks'])}:${pick(['disk quota at 87%','task finished'])}` ];
+    if (G.r()<0.06) lines.push('Traceback (most recent call last):','  File "app/tasks.py", line 31, in run','    result = compute(x)','ZeroDivisionError: division by zero');
+    return lines; },
+  rust:()=>[ G.r()<0.6
+    ? `${iso().replace('Z','123Z')}  ${lvl().padStart(5)} ${pick(['logbuch::parser','hyper::server','tokio::runtime'])}: ${pick(['parsed chunk of 4096 lines','accepted connection','worker took 3 ms'])}`
+    : `[${iso().slice(0,19)}Z ${lvl().padEnd(5)} ${pick(['my_app::net','my_app'])}] ${pick(['listening on 0.0.0.0:3000','retry 2/5 after error'])}` ],
+  klog:()=>[`${pick(['I','I','W','E'])}1113 ${hms()}.${ms()}${num(100,999)} ${String(num(1,40)).padStart(7)} ${pick(['controller.go','reflector.go','leaderelection.go'])}:${num(20,400)}] ${pick(['Successfully synced','Watch close - *v1.Pod total 12 items received','failed to renew lease: timeout'])}`],
+  logcat:()=>[`11-13 ${hms()}.${ms()} ${String(num(800,2400)).padStart(5)} ${String(num(800,2600)).padStart(5)} ${pick(['I','D','W','E','V'])} ${pick(['ActivityManager','WifiService','BluetoothAdapter','chromium'])}: ${pick(['Start proc 2210:com.example/u0a12','scan results: 7','getBleEnabledState() ON','Displayed com.example/.Main: +412ms'])}`],
+  generic:()=>[`2026-11-13 ${hms()}.${ms()} [${pick(['INFO','WARN','ERROR'])}] ${pick(['backup finished','backup took 8123 ms','free space low'])}`]
+};
+const PREAMBLE=['=== bootloader v2.4.1 ===','Mounting /data ............ ok','','Starting services ......... ok (412 ms)','state: BOOT -> INIT -> RUNNING'];
+function genMixed(){ tick(); return pick(Object.values(GEN))(); }
+function genSample(kind,n){
+  const out=[...PREAMBLE];
+  while(out.length<n){ tick(); out.push(...(kind==='mixed'?pick(Object.values(GEN))():GEN[kind]())); }
+  return out;
+}
+
+/* =====================================================================
+   CONFIG EDITOR + TESTER
+   ===================================================================== */
+const cfgText=document.getElementById('cfgText'), cfgMsg=document.getElementById('cfgMsg');
+function applyCfg(o){
+  try{ const c=compile(o); cfg=o; C=c; S.excluded={}; reparse(); cfgMsg.className='ok'; cfgMsg.textContent=`✓ Applied – ${C.formats.length} formats enabled`; runTest(); return true; }
+  catch(err){ cfgMsg.className='err'; cfgMsg.textContent='✗ '+err.message; return false; }
+}
+document.getElementById('cfgApply').addEventListener('click',()=>{ let o; try{o=JSON.parse(cfgText.value)}catch(err){cfgMsg.className='err';cfgMsg.textContent='✗ JSON: '+err.message;return} applyCfg(o); });
+document.getElementById('cfgReset').addEventListener('click',()=>{ cfgText.value=JSON.stringify(DEFAULT_CONFIG,null,2); applyCfg(structuredClone(DEFAULT_CONFIG)); });
+document.getElementById('cfgCopy').addEventListener('click',async()=>{ try{await navigator.clipboard.writeText(cfgText.value);cfgMsg.className='ok';cfgMsg.textContent='✓ Copied'}catch{cfgMsg.className='err';cfgMsg.textContent='Copy blocked – select the text manually'} });
+cfgText.addEventListener('keydown',ev=>{ if(ev.key==='Tab'){ev.preventDefault();cfgText.setRangeText('  ',cfgText.selectionStart,cfgText.selectionEnd,'end')} if((ev.ctrlKey||ev.metaKey)&&ev.key==='Enter') document.getElementById('cfgApply').click(); });
+const testLine=document.getElementById('testLine');
+function runTest(){
+  const out=document.getElementById('testOut'), r=matchLine(testLine.value);
+  if (!r){ out.innerHTML='<span class="err">No enabled format matches → unparsed line</span>'; return; }
+  const e={fc:r.fc,f:r.f};
+  out.innerHTML=`<span class="ok">Format: ${esc(r.fc.name)} (${esc(r.fc.id)}, ${esc(r.fc.variant)})</span>\n`+
+    Object.entries(r.f).map(([k,v])=>{const d=display(e,k,v);return `${k.padEnd(8)} = ${esc(v)}${d!==v?'  →  '+esc(d):''}`}).join('\n');
+}
+testLine.addEventListener('input',runTest);
+function renderBuiltinList(){
+  document.getElementById('builtinList').innerHTML=BUILTIN_FORMATS.map(f=>{
+    const samples=GEN[f.id]().slice(0,1).concat(GEN[f.id]().slice(0,1));
+    return `<details class="bf"><summary>${esc(f.name)}<span>${esc(f.id)} · ${esc(f.kind)}</span></summary><div class="b">`+
+      (f.patterns||[]).map(p=>`<div><span class="k">regex</span> ${esc(p)}</div>`).join('')+
+      (f.fields?`<div><span class="k">fields</span> ${esc(JSON.stringify(f.fields))}</div>`:'')+
+      (f.continuation?`<div><span class="k">continuation</span> ${esc(f.continuation)}</div>`:'')+
+      (f.derive?`<div><span class="k">derive</span> ${esc(f.derive.join(', '))}</div>`:'')+
+      samples.map(s=>`<div><span class="k">sample</span> ${esc(s)} <button class="btn sm" data-try="${esc(s)}">Try</button></div>`).join('')+
+      `</div></details>`; }).join('');
+}
+document.getElementById('builtinList').addEventListener('click',ev=>{ const b=ev.target.closest('[data-try]'); if(!b) return; testLine.value=b.dataset.try; runTest(); testLine.scrollIntoView({behavior:'smooth',block:'center'}); });
+
+/* =====================================================================
+   CONCEPT
+   ===================================================================== */
+document.getElementById('doc').innerHTML = `
+<h1>⚓ Logbuch – concept</h1>
+<p class="lead">A configurable log viewer as a reusable TypeScript library – embeddable in any web app and usable as the VS Code editor for <code>.log</code> files. Open source, no ties to any company.</p>
+
+<h2>1. Goals</h2>
+<ul>
+<li><b>One engine, several hosts.</b> Parsing, filtering and rendering live in the library; web apps and VS Code are thin shells.</li>
+<li><b>Useful out of the box.</b> Common log formats are built in, each in a <i>plain</i> and an <i>emoji</i> variant, and each can be switched off.</li>
+<li><b>Override, don't fork.</b> Teams add their own formats and mappings in a JSON config. Custom formats are tried before built-ins; the first match wins.</li>
+<li><b>Mappings are configured up front.</b> IDs become readable names or emoji through declarative rules – no code in the viewer.</li>
+<li><b>Fast enough for real streams.</b> 100,000 lines comfortably (configurable ring buffer), bursts of 10,000 lines per second.</li>
+</ul>
+
+<h2>2. Packages</h2>
+<div class="arch">
+ <div class="box wide"><b>@logbuch/core</b><span>Plain TypeScript, no DOM. Config schema and validation, format matching, transforms, continuation lines, columnar store, facet index, filters, search, mapping. Runs in a Web Worker or in Node (tests, CLI, VS Code extension host).</span></div>
+ <div class="box"><b>@logbuch/formats</b><span>The built-in format presets as data (regex, json, logfmt) plus plain/emoji mappings. Tree-shakeable; anyone can contribute a format with test fixtures.</span></div>
+ <div class="box"><b>@logbuch/web</b><span>Web Component <code>&lt;logbuch-viewer&gt;</code>: virtual scrolling, sidebar, toolbar, detail panel. Theming via CSS variables. Works in any framework or none.</span></div>
+ <div class="box"><b>logbuch-vscode</b><span>Custom editor for <code>*.log</code>, reusing the web bundle in a webview.</span></div>
+</div>
+
+<h2>3. Formats</h2>
+<table>
+<tr><th>Format</th><th>Kind</th><th>Notes</th></tr>
+<tr><td>JSON Lines</td><td>json</td><td>pino, bunyan, zap, structlog… numeric pino levels and epoch times handled.</td></tr>
+<tr><td>logfmt</td><td>logfmt</td><td>Go, Loki, Heroku style <code>key=value</code>.</td></tr>
+<tr><td>Syslog RFC 5424 / 3164</td><td>regex</td><td>Level and facility derived from PRI; works without PRI for <code>/var/log/syslog</code>.</td></tr>
+<tr><td>Access log</td><td>regex</td><td>Apache/Nginx combined; level derived from HTTP status.</td></tr>
+<tr><td>JVM</td><td>regex</td><td>Log4j/Logback default pattern, Spring Boot; stack traces as continuation lines.</td></tr>
+<tr><td>Python logging</td><td>regex</td><td><code>asctime - name - level - msg</code> and the default <code>LEVEL:name:msg</code>; tracebacks attached.</td></tr>
+<tr><td>Rust</td><td>regex</td><td>tracing-subscriber fmt and env_logger.</td></tr>
+<tr><td>klog / glog</td><td>regex</td><td>Kubernetes components; includes file:line.</td></tr>
+<tr><td>Android logcat</td><td>regex</td><td><code>threadtime</code> format.</td></tr>
+<tr><td>Generic</td><td>regex</td><td>Timestamp + level catch-all, lowest priority.</td></tr>
+</table>
+<p>Every format maps onto the same canonical fields (<code>time, level, host, app, pid, thread, file, line, msg</code>), so columns and facets work across formats. Extra fields stay available in the detail panel.</p>
+<p><b>Matching order:</b> custom formats in config order, then built-ins in catalogue order. Each format is <code>off</code>, <code>plain</code> or <code>emoji</code>. In the plain variant a mapping only adds text (e.g. <code>404 → 404 Not Found</code>); the emoji variant uses emoji badges and replacements.</p>
+
+<h2>4. Configuration</h2>
+<pre><code>{
+  "defaultVariant": "emoji",
+  "maxLines": 200000,
+  "extraLevels": [{ "id": "SUCCESS", "after": "INFO", "color": "#46c37b", "plain": "OK", "emoji": "✅" }],
+  "formats": [{
+    "id": "my-format", "kind": "regex", "variant": "emoji",
+    "patterns": ["^(?&lt;level&gt;[EWISD]) (?&lt;module&gt;0x[0-9a-f]+) (?&lt;time&gt;\\\\S+) (?&lt;msg&gt;.*)$"],
+    "transform": { "level": { "map": { "E": "ERROR", "W": "WARN", "S": "SUCCESS" } } },
+    "compose":   { "app": "{module}" },
+    "continuation": "^\\\\s+at ",
+    "mappings": {
+      "plain": { "app": { "mode": "append", "values": { "0x21": "mqtt" } } },
+      "emoji": { "app": { "mode": "append", "values": { "0x21": "📡 mqtt" } } }
+    }
+  }],
+  "builtins": { "logcat": "off", "generic": "plain" },
+  "mappings": { "*": { }, "plain": { }, "emoji": { } },
+  "columns": [ … ], "facets": [ … ], "highlights": [ … ]
+}</code></pre>
+<p>Processing order per line: <b>match</b> (regex groups / JSON keys / logfmt pairs) → <b>compose</b> (build fields from templates) → <b>transform</b> (<code>levelAlias</code>, <code>upper</code>, maps…) → <b>derive</b> (e.g. level from syslog PRI or HTTP status) → store. Mappings are applied lazily at render time and cached, so switching variants never re-reads the file.</p>
+<p>Config sources, later ones win: built-in defaults → user settings → <code>logbuch.config.json</code> in the workspace → config passed by the host app. A JSON Schema gives autocomplete and validation in VS Code.</p>
+
+<h2>5. Data in, from any backend</h2>
+<pre><code>const viewer = document.querySelector('logbuch-viewer');
+viewer.config = await fetch('/logbuch.config.json').then(r =&gt; r.json());
+
+viewer.load(await fetch('/logs/today.log').then(r =&gt; r.text()));   // whole file
+viewer.connect(new WebSocket('wss://host/logs/live'));              // live stream
+viewer.connect(new EventSource('/logs/live'));                      // or SSE
+viewer.connect((await fetch('/logs/live')).body);                   // or a ReadableStream
+
+viewer.addEventListener('logbuch:open-source', (e) =&gt; console.log(e.detail.file, e.detail.line));</code></pre>
+<p>Adapters split chunks into lines and keep partial lines until the next chunk, so the backend may send arbitrary chunks. The repo will contain a small backend-agnostic example server.</p>
+
+<h2>6. Performance</h2>
+<ul>
+<li>Targets: 100,000 lines loaded in well under a second, 10,000 lines/s sustained while filtering and following.</li>
+<li>Incoming lines are batched; the view refreshes at most every 150 ms.</li>
+<li>Facet counts and filtering in a single pass (an entry rejected by exactly one facet still counts for that facet).</li>
+<li>Virtual scrolling with fixed row height; mappings cached per format.</li>
+<li>Ring buffer (<code>maxLines</code>) drops the oldest entries; the status bar shows how many were dropped.</li>
+<li>Next step: parsing in a Web Worker and interned columnar storage for 1M+ lines.</li>
+</ul>
+
+<h2>7. VS Code extension</h2>
+<ul>
+<li><code>CustomReadonlyEditorProvider</code> for <code>*.log</code>; a setting decides whether it is the default editor or available via “Open With…”. “Reopen as text” is always one click away.</li>
+<li>The extension host streams the file to the webview and tails it with a <code>FileSystemWatcher</code>.</li>
+<li><b>Jump to source:</b> clicking <code>file:line</code> searches the workspace (<code>**/name</code>). One hit → open at the line; several → quick pick ranked by path similarity; none → offer to search manually.</li>
+<li>Colours follow the VS Code theme via <code>--vscode-*</code> variables.</li>
+</ul>
+
+<h2>8. Repository</h2>
+<pre><code>logbuch/
+├─ packages/core       @logbuch/core
+├─ packages/formats    @logbuch/formats   (presets + fixtures)
+├─ packages/web        @logbuch/web       (&lt;logbuch-viewer&gt;)
+├─ packages/vscode     logbuch-vscode
+├─ examples/           plain HTML, React, tiny streaming server
+├─ docs/               config reference, writing a format
+└─ LICENSE</code></pre>
+<p>Organisation-specific formats and mappings never go into this repository; they live as config files in the projects that use them.</p>
+
+<h2>9. Roadmap</h2>
+<table>
+<tr><th>Milestone</th><th>Content</th></tr>
+<tr><td>M0 – prototype</td><td>This page.</td></tr>
+<tr><td>M1 – core + formats</td><td>Schema, engine, format presets with fixture tests, stream adapters.</td></tr>
+<tr><td>M2 – web component</td><td>UI from the prototype, keyboard navigation, column resize/hide, theming.</td></tr>
+<tr><td>M3 – VS Code</td><td>Custom editor, tail, jump to source, schema.</td></tr>
+<tr><td>M4 – release</td><td>Docs, npm and Open VSX publishing, CI.</td></tr>
+</table>
+`;
+
+/* =====================================================================
+   START
+   ===================================================================== */
+const sampleSel=document.getElementById('sample');
+sampleSel.innerHTML='<option value="">Sample data…</option><option value="mixed:3000">All formats mixed (3k)</option><option value="mixed:100000">Stress test: 100k lines</option>'+
+  ['demo-gateway',...BUILTIN_FORMATS.map(f=>f.id)].map(id=>`<option value="${id}:800">Only ${id}</option>`).join('');
+sampleSel.addEventListener('change',()=>{ const [k,n]=sampleSel.value.split(':'); if(!k) return; stopLive(); loadLines(genSample(k,+n)); sampleSel.value=''; show('viewer'); toast(`Loaded ${(+n).toLocaleString('en')} lines in <b>${S.lastParseMs.toFixed(0)} ms</b>`); });
+
+function show(v){ document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.v===v));
+  document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
+  if (location.hash!=='#'+v) history.replaceState(null,'','#'+v); if(v==='viewer') renderRows(); }
+document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>show(t.dataset.v)));
+window.addEventListener('hashchange',()=>show(location.hash.slice(1)||'viewer'));
+
+let cfg=structuredClone(DEFAULT_CONFIG), C=compile(cfg);
+cfgText.value=JSON.stringify(cfg,null,2);
+renderBuiltinList();
+testLine.value=GEN.clf()[0];
+loadLines(genSample('mixed',3000));
+const h0=location.hash.slice(1); show(['viewer','config','concept'].includes(h0)?h0:'viewer');
+runTest();
+</script>
+</body>
+</html>

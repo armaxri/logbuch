@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logbuch – basic example</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0e12; color: #d6dde8; font: 13px system-ui, sans-serif; }
+  .bar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #262e3a; flex-wrap: wrap; }
+  .bar b { margin-right: 8px; }
+  button, select, label.btn { background: #1b212a; color: inherit; border: 1px solid #323c4b; border-radius: 6px; padding: 4px 10px; cursor: pointer; font: inherit; }
+  logbuch-viewer { height: calc(100vh - 46px); }
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>⚓ Logbuch</b>
+  <select id="rate">
+    <option value="100">100 lines/s</option>
+    <option value="1000" selected>1,000 lines/s</option>
+    <option value="10000">10,000 lines/s</option>
+  </select>
+  <button id="live">▶ Simulate live stream</button>
+  <button id="big">Load 100k lines</button>
+  <label class="btn">📂 Open file<input id="file" type="file" hidden></label>
+</div>
+<logbuch-viewer id="viewer"></logbuch-viewer>
+
+<!-- Build first: pnpm install && pnpm build -->
+<script src="../../packages/web/dist/logbuch.iife.js"></script>
+<script>
+  const { customSource, BUILTIN_FORMATS } = Logbuch;
+  const viewer = document.getElementById('viewer');
+
+  // A custom format with its own levels and ID mappings – checked before all built-ins.
+  viewer.config = {
+    extraLevels: [{ id: 'SUCCESS', after: 'INFO', label: 'Success', color: '#46c37b', plain: 'OK', emoji: '✅' }],
+    formats: [{
+      id: 'demo-gateway', name: 'Demo gateway (custom)', variant: 'emoji',
+      patterns: ['^(?<level>[EWISD]) (?<host>[\\w-]+) (?<module>0x[0-9a-f]{2}) (?<time>\\S+) <(?<thread>[^>]+)> (?<file>[^\\s:]+):(?<line>\\d+) \\| (?<msg>.*)$'],
+      transform: { level: { map: { E: 'ERROR', W: 'WARN', I: 'INFO', S: 'SUCCESS', D: 'DEBUG' } } },
+      compose: { app: '{module}' },
+      mappings: {
+        plain: { app: { mode: 'append', values: { '0x10': 'storage', '0x11': 'net', '0x21': 'mqtt' } } },
+        emoji: { app: { mode: 'append', values: { '0x10': '💾 storage', '0x11': '🌐 net', '0x21': '📡 mqtt' } } },
+      },
+    }],
+    defaultFilters: { level: { exclude: ['DEBUG', 'TRACE'] } },
+  };
+
+  // Sample data: built-in samples plus the custom format, with fresh timestamps.
+  const samples = BUILTIN_FORMATS.flatMap((f) => f.samples ?? []);
+  let seq = 0;
+  function line() {
+    const r = Math.random();
+    if (r < 0.3) {
+      const lv = 'IISWED'[Math.floor(Math.random() * 6)];
+      const mod = ['0x10', '0x11', '0x21'][Math.floor(Math.random() * 3)];
+      return `${lv} gw-01 ${mod} ${new Date().toISOString()} <worker-${seq % 3}> src/net/client.c:${100 + (seq++ % 50)} | message ${seq}, took ${seq % 400} ms`;
+    }
+    return samples[Math.floor(Math.random() * samples.length)];
+  }
+  viewer.load(Array.from({ length: 2000 }, line));
+
+  // Simulated live stream using the generic customSource interface.
+  let stop = null;
+  document.getElementById('live').onclick = (ev) => {
+    if (stop) { stop(); stop = null; ev.target.textContent = '▶ Simulate live stream'; return; }
+    const src = customSource((sink) => {
+      const t = setInterval(() => {
+        const n = Math.round(+document.getElementById('rate').value / 10);
+        sink.lines(Array.from({ length: n }, line));
+      }, 100);
+      return () => clearInterval(t);
+    });
+    stop = viewer.connect(src);
+    ev.target.textContent = '⏸ Stop';
+  };
+  document.getElementById('big').onclick = () => viewer.load(Array.from({ length: 100000 }, line));
+  document.getElementById('file').onchange = async (ev) => { const f = ev.target.files[0]; if (f) viewer.load(await f.text()); };
+  viewer.addEventListener('logbuch:open-source', (ev) => alert(`Open ${ev.detail.file}:${ev.detail.line}`));
+</script>
+</body>
+</html>

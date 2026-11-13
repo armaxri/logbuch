@@ -1,0 +1,94 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Logbuch configuration",
+  "type": "object",
+  "definitions": {
+    "variant": { "enum": ["off", "plain", "emoji"] },
+    "mapMode": { "enum": ["append", "replace", "prefix"] },
+    "fieldMapping": {
+      "type": "object",
+      "properties": {
+        "mode": { "$ref": "#/definitions/mapMode" },
+        "values": {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "object", "required": ["text"], "properties": {
+                "text": { "type": "string" }, "mode": { "$ref": "#/definitions/mapMode" },
+                "badge": { "type": "string" }, "color": { "type": "string" } } }
+            ]
+          }
+        },
+        "patterns": {
+          "type": "array",
+          "items": { "type": "object", "required": ["regex", "replace"], "properties": {
+            "regex": { "type": "string" }, "flags": { "type": "string" }, "replace": { "type": "string" } } }
+        }
+      }
+    },
+    "mappingSet": { "type": "object", "additionalProperties": { "$ref": "#/definitions/fieldMapping" } },
+    "variantMappings": {
+      "type": "object",
+      "properties": {
+        "*": { "$ref": "#/definitions/mappingSet" },
+        "plain": { "$ref": "#/definitions/mappingSet" },
+        "emoji": { "$ref": "#/definitions/mappingSet" }
+      },
+      "additionalProperties": false
+    },
+    "format": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "kind": { "enum": ["regex", "json", "logfmt"], "default": "regex" },
+        "patterns": { "type": "array", "items": { "type": "string" }, "description": "Regex with named groups; groups become fields (time, level, host, app, pid, thread, file, line, msg, …)." },
+        "flags": { "type": "string" },
+        "fields": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } } },
+        "compose": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Templates like \"{method} {path}\"." },
+        "transform": { "type": "object", "additionalProperties": {
+          "oneOf": [ { "enum": ["upper", "lower", "trim", "levelAlias"] },
+                     { "type": "object", "required": ["map"], "properties": { "map": { "type": "object", "additionalProperties": { "type": "string" } } } } ] } },
+        "derive": { "type": "array", "items": { "type": "string", "examples": ["syslogPri", "httpStatusLevel"] } },
+        "continuation": { "type": "string", "description": "Lines matching this regex are attached to the previous entry." },
+        "block": { "type": "object", "required": ["start", "end"], "properties": {
+          "start": { "type": "string" }, "end": { "type": "string" }, "maxLines": { "type": "integer", "minimum": 1 }, "join": { "type": "string" } } },
+        "timeZone": { "type": "string", "description": "UTC, local or an IANA zone for timestamps without offset." },
+        "variant": { "$ref": "#/definitions/variant" },
+        "mappings": { "$ref": "#/definitions/variantMappings" },
+        "samples": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  },
+  "properties": {
+    "name": { "type": "string" },
+    "defaultVariant": { "$ref": "#/definitions/variant" },
+    "maxLines": { "type": "integer", "minimum": 1000, "default": 200000 },
+    "extraLevels": { "type": "array", "items": { "type": "object", "required": ["id", "label", "color", "plain", "emoji"], "properties": {
+      "id": { "type": "string" }, "label": { "type": "string" }, "color": { "type": "string" },
+      "plain": { "type": "string" }, "emoji": { "type": "string" }, "after": { "type": "string" } } } },
+    "formats": { "type": "array", "items": { "$ref": "#/definitions/format" } },
+    "builtins": { "type": "object", "additionalProperties": { "$ref": "#/definitions/variant" },
+      "propertyNames": { "examples": ["jsonl", "logfmt", "syslog5424", "syslog3164", "clf", "jvm", "python", "rust", "klog", "logcat", "generic"] } },
+    "mappings": { "$ref": "#/definitions/variantMappings" },
+    "facets": { "type": "array", "items": { "type": "object", "required": ["field"], "properties": {
+      "field": { "type": "string" }, "label": { "type": "string" }, "search": { "type": "boolean" } } } },
+    "columns": { "type": "array", "items": { "type": "object", "properties": {
+      "field": { "type": "string" }, "label": { "type": "string" },
+      "width": { "oneOf": [ { "type": "number" }, { "type": "string" } ] },
+      "render": { "enum": ["text", "badge", "tag", "time", "location"] },
+      "template": { "type": "string" }, "color": { "type": "string" },
+      "align": { "enum": ["left", "right", "center"] }, "mapped": { "type": "boolean" }, "visible": { "type": "boolean" } } } },
+    "highlights": { "type": "array", "items": { "type": "object", "required": ["field", "regex", "background"], "properties": {
+      "field": { "type": "string" }, "regex": { "type": "string" }, "flags": { "type": "string" }, "background": { "type": "string" } } } },
+    "defaultFilters": { "type": "object", "additionalProperties": { "type": "object", "properties": {
+      "exclude": { "type": "array", "items": { "type": "string" } } } } },
+    "time": { "type": "object", "properties": {
+      "display": { "type": "string", "description": "source, utc, local or an IANA zone" },
+      "sourceTimeZone": { "type": "string" },
+      "year": { "type": "integer" } } }
+  }
+}

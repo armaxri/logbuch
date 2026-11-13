@@ -1,0 +1,26 @@
+{
+  "name": "@logbuch/web",
+  "version": "0.1.0",
+  "description": "<logbuch-viewer> web component: a configurable log viewer for any web app.",
+  "license": "MIT",
+  "type": "module",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "unpkg": "./dist/logbuch.iife.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./iife": "./dist/logbuch.iife.js"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts --clean --external @logbuch/core --external @logbuch/formats && esbuild src/index.ts --bundle --format=iife --global-name=Logbuch --minify --target=es2022 --outfile=dist/logbuch.iife.js",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@logbuch/core": "workspace:*",
+    "@logbuch/formats": "workspace:*"
+  }
+}

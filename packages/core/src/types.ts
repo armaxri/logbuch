@@ -1,0 +1,240 @@
+/** How a format is shown: switched off, textual mappings only, or with emoji. */
+export type Variant = 'off' | 'plain' | 'emoji';
+
+/** How a mapped value is combined with the original value. */
+export type MapMode = 'append' | 'replace' | 'prefix';
+
+export interface MappingValue {
+  text: string;
+  mode?: MapMode;
+  /** Short text shown in a badge (used for levels). */
+  badge?: string;
+  /** CSS colour used for badges. */
+  color?: string;
+}
+
+export interface PatternMapping {
+  regex: string;
+  flags?: string;
+  /** Replacement string, supports `$1`, `$<name>` and `$&`. */
+  replace: string;
+}
+
+export interface FieldMapping {
+  mode?: MapMode;
+  values?: Record<string, string | MappingValue>;
+  patterns?: PatternMapping[];
+}
+
+/** field name → mapping */
+export type MappingSet = Record<string, FieldMapping>;
+
+/** Mappings per variant. `*` applies to both `plain` and `emoji`. */
+export interface VariantMappings {
+  '*'?: MappingSet;
+  plain?: MappingSet;
+  emoji?: MappingSet;
+}
+
+export type TransformName = 'upper' | 'lower' | 'trim' | 'levelAlias';
+export type Transform = TransformName | { map: Record<string, string> };
+
+export interface BlockDefinition {
+  /** A line matching `start` (and not `end`) opens a multi-line entry. */
+  start: string;
+  /** The entry is complete when a line matches `end`. */
+  end: string;
+  /** Safety limit; the block is closed after this many lines. Default 200. */
+  maxLines?: number;
+  /** Separator used to join the lines before matching. Default "\n". */
+  join?: string;
+}
+
+export interface FormatDefinition {
+  id: string;
+  name: string;
+  description?: string;
+  /** `regex` (default): named groups become fields. `json`: JSON Lines. `logfmt`: key=value pairs. */
+  kind?: 'regex' | 'json' | 'logfmt';
+  /** Regex sources for `kind: "regex"`; the first pattern that matches is used. */
+  patterns?: string[];
+  flags?: string;
+  /** For json/logfmt: canonical field → candidate keys, first present key wins. */
+  fields?: Record<string, string[]>;
+  /** Fill fields from templates such as `"{method} {path}"`; only sets fields that are still empty. */
+  compose?: Record<string, string>;
+  transform?: Record<string, Transform>;
+  /** Named derive rules, e.g. `syslogPri`, `httpStatusLevel`. */
+  derive?: string[];
+  /** Lines matching this regex are attached to the previous entry of this format (stack traces). */
+  continuation?: string;
+  /** Multi-line entries delimited by start/end markers. */
+  block?: BlockDefinition;
+  /** Time zone for timestamps without offset: `UTC`, `local` or an IANA name. */
+  timeZone?: string;
+  /** Only used for custom formats; built-ins are switched via `builtins`. */
+  variant?: Variant;
+  mappings?: VariantMappings;
+  /** Example lines, used by docs and tests. */
+  samples?: string[];
+}
+
+export interface LevelDefinition {
+  id: string;
+  label: string;
+  color: string;
+  plain: string;
+  emoji: string;
+  /** Insert after this level id (for `extraLevels`). */
+  after?: string;
+}
+
+export type ColumnRender = 'text' | 'badge' | 'tag' | 'time' | 'location';
+
+export interface ColumnDefinition {
+  field?: string;
+  label?: string;
+  /** Pixels or any CSS grid track size, e.g. `"1fr"`. */
+  width?: number | string;
+  render?: ColumnRender;
+  /** Build the cell from several fields, e.g. `"{file}:{line}"`. */
+  template?: string;
+  color?: string;
+  align?: 'left' | 'right' | 'center';
+  /** Show the raw value instead of the mapped one. Default true. */
+  mapped?: boolean;
+  /** Hidden columns are parsed and shown in the detail panel only. Default true. */
+  visible?: boolean;
+}
+
+export interface FacetDefinition {
+  field: string;
+  label?: string;
+  /** Show a text filter above the value list. */
+  search?: boolean;
+}
+
+export interface HighlightDefinition {
+  field: string;
+  regex: string;
+  flags?: string;
+  background: string;
+}
+
+export interface TimeOptions {
+  /**
+   * How timestamps are displayed: `source` (as written in the log),
+   * `utc`, `local` or an IANA zone such as `Europe/Berlin`.
+   */
+  display?: string;
+  /** Zone assumed for timestamps without offset (default `UTC`). Formats can override. */
+  sourceTimeZone?: string;
+  /** Year for formats without a year (syslog, logcat). Default: current year. */
+  year?: number;
+}
+
+export interface LogbuchConfig {
+  name?: string;
+  /** Variant for built-ins (and custom formats) without an explicit setting. Default `emoji`. */
+  defaultVariant?: Variant;
+  /** Ring buffer size. Oldest entries are dropped beyond this. Default 200000. */
+  maxLines?: number;
+  extraLevels?: LevelDefinition[];
+  /** Custom formats, tried before the built-ins in this order. */
+  formats?: FormatDefinition[];
+  /** Built-in format id → variant. */
+  builtins?: Record<string, Variant>;
+  mappings?: VariantMappings;
+  facets?: FacetDefinition[];
+  columns?: ColumnDefinition[];
+  highlights?: HighlightDefinition[];
+  /** Values that are parsed but hidden initially, e.g. `{ "level": { "exclude": ["DEBUG"] } }`. */
+  defaultFilters?: Record<string, { exclude?: string[] }>;
+  time?: TimeOptions;
+}
+
+export interface CompiledMapping {
+  mode: MapMode;
+  values: Record<string, string | MappingValue>;
+  patterns: { re: RegExp; rep: string }[];
+}
+
+export interface CompiledFormat {
+  id: string;
+  name: string;
+  custom: boolean;
+  variant: Exclude<Variant, 'off'>;
+  kind: 'regex' | 'json' | 'logfmt';
+  res: RegExp[];
+  fields: Record<string, string[]>;
+  compose: [string, string][];
+  transform: [string, Transform][];
+  derive: ((f: Record<string, string>) => void)[];
+  continuation: RegExp | null;
+  block: { start: RegExp; end: RegExp; maxLines: number; join: string } | null;
+  timeZone: string;
+  maps: Record<string, CompiledMapping>;
+  cache: Map<string, string>;
+}
+
+export interface LogEntry {
+  /** Monotonic id, stable across ring-buffer trimming. */
+  id: number;
+  raw: string;
+  /** Matched format; undefined for unparsed lines. */
+  format?: CompiledFormat;
+  fields: Record<string, string>;
+  /** Epoch milliseconds if the timestamp could be resolved. */
+  ts: number | null;
+  /** Milliseconds since midnight as written; fallback for relative times. */
+  tod: number | null;
+  /** Continuation lines attached to this entry. */
+  extra?: string[];
+  unparsed?: boolean;
+}
+
+export interface SearchOptions {
+  query: string;
+  caseSensitive?: boolean;
+  wholeWord?: boolean;
+  regex?: boolean;
+}
+
+export interface QueryState {
+  /** field → values that are filtered out */
+  excluded?: Record<string, Set<string>>;
+  search?: SearchOptions;
+  /** Only keep entries matching the search. */
+  onlyMatches?: boolean;
+  showUnparsed?: boolean;
+}
+
+export interface FacetValue {
+  value: string;
+  label: string;
+  /** Count with all other filters applied. */
+  count: number;
+  excluded: boolean;
+  badge?: string;
+  color?: string;
+}
+
+export interface FacetResult {
+  field: string;
+  label: string;
+  search: boolean;
+  values: FacetValue[];
+}
+
+export interface QueryResult {
+  view: LogEntry[];
+  /** Indices into `view` that match the search. */
+  matches: number[];
+  facets: FacetResult[];
+  /** format id → number of entries */
+  formatCounts: Map<string, number>;
+  searchRegex: RegExp | null;
+  searchError?: string;
+  total: number;
+  unparsed: number;
+}

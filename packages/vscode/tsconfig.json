@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node", "vscode"],
+    "paths": {
+      "@logbuch/core": ["../core/src/index.ts"],
+      "@logbuch/formats": ["../formats/src/index.ts"],
+      "@logbuch/web": ["../web/src/index.ts"]
+    }
+  },
+  "include": ["src"]
+}

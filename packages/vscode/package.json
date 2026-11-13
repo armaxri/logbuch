@@ -1,0 +1,128 @@
+{
+  "name": "logbuch-vscode",
+  "displayName": "Logbuch – Log Viewer",
+  "description": "Configurable log viewer for .log files: built-in formats, custom regex formats, filters, mappings and live tail.",
+  "version": "0.1.0",
+  "publisher": "armaxri",
+  "license": "MIT",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/armaxri/logbuch"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "log",
+    "log viewer",
+    "syslog",
+    "logfmt",
+    "tail"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "logbuch.viewer",
+        "displayName": "Logbuch",
+        "selector": [
+          {
+            "filenamePattern": "*.log"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
+    "commands": [
+      {
+        "command": "logbuch.open",
+        "title": "Open with Logbuch",
+        "category": "Logbuch"
+      },
+      {
+        "command": "logbuch.reopenAsText",
+        "title": "Reopen as Text",
+        "category": "Logbuch",
+        "icon": "$(file-text)"
+      },
+      {
+        "command": "logbuch.setDefault",
+        "title": "Use Logbuch as default editor for .log files",
+        "category": "Logbuch"
+      },
+      {
+        "command": "logbuch.unsetDefault",
+        "title": "Stop using Logbuch as default editor for .log files",
+        "category": "Logbuch"
+      },
+      {
+        "command": "logbuch.openConfig",
+        "title": "Open workspace configuration",
+        "category": "Logbuch"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "logbuch.reopenAsText",
+          "when": "activeCustomEditorId == logbuch.viewer",
+          "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "logbuch.open",
+          "when": "resourceExtname == .log || resourceExtname == .txt",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Logbuch",
+      "properties": {
+        "logbuch.config": {
+          "type": "object",
+          "default": {},
+          "markdownDescription": "Logbuch configuration (formats, builtins, mappings, columns, …). A `logbuch.config.json` in the workspace root or `.vscode/logbuch.json` is merged on top."
+        },
+        "logbuch.follow": {
+          "type": "boolean",
+          "default": true,
+          "description": "Watch opened files and append new lines (tail -f)."
+        },
+        "logbuch.timeZone": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Override how times are shown: `source`, `utc`, `local` or an IANA zone like `Europe/Berlin`. Empty uses the configuration."
+        }
+      }
+    },
+    "jsonValidation": [
+      {
+        "fileMatch": [
+          "logbuch.config.json",
+          ".vscode/logbuch.json",
+          "*.logbuch.json"
+        ],
+        "url": "./schema/logbuch.schema.json"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "package": "vsce package --no-dependencies --allow-missing-repository"
+  },
+  "devDependencies": {
+    "@logbuch/core": "workspace:*",
+    "@logbuch/web": "workspace:*",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^3.2.1"
+  }
+}

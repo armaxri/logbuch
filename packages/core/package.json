@@ -1,0 +1,24 @@
+{
+  "name": "@logbuch/core",
+  "version": "0.1.0",
+  "description": "Framework-free engine of Logbuch: configurable log parsing, filtering, mapping and streaming.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": ["dist"],
+  "sideEffects": false,
+  "keywords": ["log", "log-viewer", "logfmt", "syslog", "regex"],
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --dts --clean",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

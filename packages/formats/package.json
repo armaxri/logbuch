@@ -1,0 +1,26 @@
+{
+  "name": "@logbuch/formats",
+  "version": "0.1.0",
+  "description": "Built-in log format presets for Logbuch (JSON Lines, logfmt, syslog, access logs, JVM, Python, Rust, klog, logcat).",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": ["dist"],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --dts --clean --external @logbuch/core",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@logbuch/core": "workspace:*"
+  }
+}

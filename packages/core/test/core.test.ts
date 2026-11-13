@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import {
+  LineSplitter, LogStore, connectSource, customSource, formatTimestamp, resolveTimestamp,
+  type LogbuchConfig,
+} from '../src';
+
+const R = String.raw;
+
+const custom: LogbuchConfig = {
+  extraLevels: [{ id: 'SUCCESS', after: 'INFO', label: 'Success', color: '#46c37b', plain: 'OK', emoji: '✅' }],
+  formats: [{
+    id: 'demo', name: 'Demo', variant: 'emoji',
+    patterns: [R`^(?<level>[EWISD]) (?<module>0x[0-9a-f]{2}) (?<time>\S+) (?<msg>.*)$`],
+    transform: { level: { map: { E: 'ERROR', W: 'WARN', I: 'INFO', S: 'SUCCESS', D: 'DEBUG' } } },
+    compose: { app: '{module}' },
+    continuation: R`^\s+at `,
+    mappings: {
+      plain: { app: { mode: 'append', values: { '0x21': 'mqtt' } } },
+      emoji: { app: { mode: 'append', values: { '0x21': '📡 mqtt' } }, msg: { patterns: [{ regex: 'retry (\\d+)', replace: '🔁 $1' }] } },
+    },
+  }],
+  facets: [{ field: 'level' }, { field: 'app' }],
+  defaultFilters: { level: { exclude: ['DEBUG'] } },
+};
+
+describe('matching and mapping', () => {
+  it('parses, transforms, composes and maps', () => {
+    const s = new LogStore(custom);
+    s.load('S 0x21 2026-11-13T09:00:00.000Z retry 2');
+    const e = s.entries[0];
+    expect(e.fields.level).toBe('SUCCESS');
+    expect(e.fields.app).toBe('0x21');
+    expect(s.display(e, 'app')).toBe('0x21 · 📡 mqtt');
+    expect(s.display(e, 'msg')).toBe('🔁 2');
+    expect(s.meta(e, 'level')?.badge).toBe('✅');
+  });
+
+  it('switches variants and turns formats off', () => {
+    const s = new LogStore(custom);
+    s.load('W 0x21 2026-11-13T09:00:00.000Z hello');
+    s.setVariant('demo', 'plain');
+    expect(s.display(s.entries[0], 'app')).toBe('0x21 · mqtt');
+    expect(s.meta(s.entries[0], 'level')?.badge).toBe('WRN');
+    s.setVariant('demo', 'off');
+    expect(s.entries[0].unparsed).toBe(true);
+  });
+
+  it('attaches continuation lines', () => {
+    const s = new LogStore(custom);
+    s.load(['E 0x21 2026-11-13T09:00:00.000Z boom', '    at foo()', '    at bar()', 'I 0x21 2026-11-13T09:00:01.000Z ok']);
+    expect(s.entries).toHaveLength(2);
+    expect(s.entries[0].extra).toHaveLength(2);
+  });
+
+  it('joins multi-line blocks before matching', () => {
+    const s = new LogStore({
+      formats: [{
+        id: 'block', name: 'Block', block: { start: '^BEGIN', end: 'END$' },
+        patterns: [R`^BEGIN (?<level>\w+)\n(?<msg>[\s\S]*?)\s*END$`],
+        transform: { level: 'levelAlias' },
+      }],
+    });
+    s.load(['BEGIN warn', 'first', 'second END', 'BEGIN info single END']);
+    expect(s.entries).toHaveLength(2);
+    expect(s.entries[0].fields.msg).toBe('first\nsecond');
+    expect(s.entries[0].fields.level).toBe('WARN');
+    expect(s.entries[1].unparsed).toBe(true); // single-line BEGIN…END does not match this pattern
+  });
+
+  it('first matching format wins, custom before built-in', () => {
+    const builtin = { id: 'any', name: 'Any', patterns: ['^(?<msg>.*)$'] };
+    const s = new LogStore(custom, { builtins: [builtin] });
+    s.load(['I 0x21 2026-11-13T09:00:00.000Z x', 'whatever']);
+    expect(s.entries.map((e) => e.format?.id)).toEqual(['demo', 'any']);
+  });
+
+  it('rejects invalid config with a clear message', () => {
+    expect(() => new LogStore({ formats: [{ id: 'x', name: 'x', patterns: ['('] }] })).toThrow(/invalid regex/);
+    expect(() => new LogStore({ formats: [{ id: 'x', name: 'x', patterns: ['a'], derive: ['nope'] }] })).toThrow(/derive/);
+  });
+});
+
+describe('query', () => {
+  const lines = ['I 0x21 2026-11-13T09:00:00.000Z a', 'D 0x21 2026-11-13T09:00:01.000Z b', 'E 0x10 2026-11-13T09:00:02.000Z c', 'garbage'];
+
+  it('applies default filters and counts facets', () => {
+    const s = new LogStore(custom);
+    s.load(lines);
+    const r = s.query({ excluded: s.defaultExcluded() });
+    expect(r.view.map((e) => e.raw)).toEqual([lines[0], lines[2], lines[3]]);
+    const level = r.facets.find((f) => f.field === 'level')!;
+    expect(level.values.map((v) => [v.value, v.count, v.excluded])).toEqual([
+      ['DEBUG', 1, true], ['INFO', 1, false], ['ERROR', 1, false],
+    ]);
+    expect(r.unparsed).toBe(1);
+  });
+
+  it('searches and filters by search', () => {
+    const s = new LogStore(custom);
+    s.load(lines);
+    const r = s.query({ search: { query: '0x10' }, onlyMatches: true, showUnparsed: false });
+    expect(r.view).toHaveLength(1);
+    expect(r.matches).toEqual([0]);
+    expect(s.query({ search: { query: '(', regex: true } }).searchError).toBeTruthy();
+  });
+
+  it('ring buffer drops oldest entries', () => {
+    const s = new LogStore({ ...custom, maxLines: 100 });
+    s.append(Array.from({ length: 200 }, (_, i) => `I 0x21 2026-11-13T09:00:00.000Z n${i}`));
+    expect(s.entries.length).toBeLessThanOrEqual(110);
+    expect(s.dropped).toBeGreaterThan(0);
+    expect(s.entries.at(-1)!.fields.msg).toBe('n199');
+  });
+});
+
+describe('time', () => {
+  const opts = { zone: 'UTC', year: 2026 };
+  it('resolves common timestamp styles', () => {
+    const base = Date.UTC(2026, 10, 13, 11, 19, 18, 677);
+    expect(resolveTimestamp({ time: '2026-11-13T11:19:18.677+00:00' }, opts)).toBe(base);
+    expect(resolveTimestamp({ time: '2026-11-13T12:19:18.677+01:00' }, opts)).toBe(base);
+    expect(resolveTimestamp({ time: '2026-11-13 11:19:18,677' }, opts)).toBe(base);
+    expect(resolveTimestamp({ time: '13/Nov/2026:11:19:18 +0000' }, opts)).toBe(base - 677);
+    expect(resolveTimestamp({ time: 'Nov 13 11:19:18' }, opts)).toBe(base - 677);
+    expect(resolveTimestamp({ time: '11:19:18.677', date: '11-13' }, opts)).toBe(base);
+    expect(resolveTimestamp({ time: '11:19:18.677123', date: '1113' }, opts)).toBe(base);
+    expect(resolveTimestamp({ time: String(base) }, opts)).toBe(base);
+  });
+  it('honours the source time zone for zone-less stamps', () => {
+    const t = resolveTimestamp({ time: '2026-11-13 12:19:18,677' }, { zone: 'Europe/Berlin', year: 2026 });
+    expect(t).toBe(Date.UTC(2026, 10, 13, 11, 19, 18, 677));
+  });
+  it('formats in UTC and IANA zones', () => {
+    const t = Date.UTC(2026, 10, 13, 11, 19, 18, 677);
+    expect(formatTimestamp(t, 'utc')).toBe('2026-11-13 11:19:18.677Z');
+    expect(formatTimestamp(t, 'Europe/Berlin')).toBe('2026-11-13 12:19:18.677');
+    expect(formatTimestamp(t, 'America/New_York')).toBe('2026-11-13 06:19:18.677');
+  });
+});
+
+describe('streaming', () => {
+  it('reassembles partial lines', () => {
+    const sp = new LineSplitter();
+    expect(sp.push('a\nb')).toEqual(['a']);
+    expect(sp.push('c\r\nd\n')).toEqual(['bc', 'd']);
+    expect(sp.flush()).toEqual([]);
+  });
+
+  it('batches lines from a custom source', async () => {
+    const got: string[][] = [];
+    let push!: (s: string) => void;
+    const src = customSource((sink) => { push = (s) => sink.text(s); });
+    const stop = connectSource(src, (l) => got.push(l), { intervalMs: 10 });
+    push('one\ntw'); push('o\nthree');
+    await new Promise((r) => setTimeout(r, 30));
+    expect(got.flat()).toEqual(['one', 'two']);
+    stop();
+    expect(got.flat()).toEqual(['one', 'two', 'three']);
+  });
+});
