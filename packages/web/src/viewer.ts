@@ -12,7 +12,7 @@ import { Charts } from './charts';
 import { StateLanes } from './states';
 import { openFormatStudio } from './studio';
 import { htmlReport, markdownReport, type ReportData, type ReportLine } from './report';
-import { cleanMenu, copyText, download, esc, fmtN, hue, menuHtml, onActivate, onPress, plural, short, valueFilterLabel, type MenuItem } from './util';
+import { cleanMenu, copyText, download, esc, fmtN, hue, menuHtml, onActivate, onPress, plainError, plural, short, valueFilterLabel, type MenuItem } from './util';
 
 const ROW_H = 22;
 const ROW_H_WRAP = 52;
@@ -705,7 +705,7 @@ export class LogbuchViewer extends HTMLElement {
         const re = new RegExp(get('regex').value, 'i');
         const n = this.store.entries.reduce((c, e) => c + ((get('field').value ? e.fields[get('field').value] : e.raw)?.match(re) ? 1 : 0), 0);
         get('test').textContent = get('regex').value ? `Matches ${fmtN(n)} of ${fmtN(this.store.entries.length)} lines so far.` : '';
-      } catch (err) { get('test').textContent = `Invalid regex: ${(err as Error).message}`; }
+      } catch (err) { get('test').textContent = plainError((err as Error).message); }
     };
     get('regex').addEventListener('input', test); get('field').addEventListener('change', test); test();
     this.bindHelp(body, (k, v) => { const el = get(k); if (el) el.value = v; }, test);
@@ -717,8 +717,8 @@ export class LogbuchViewer extends HTMLElement {
       const notifyVal: boolean | 'system' = nv === 'system' ? 'system' : nv === 'app';
       if (nv === 'system' && typeof Notification !== 'undefined' && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch { /* ignore */ } }
       const regex = get('regex').value.trim();
-      if (!regex) { get('test').textContent = 'Please enter a regular expression or text.'; return; }
-      try { new RegExp(regex, 'i'); } catch (err) { get('test').textContent = `Invalid regex: ${(err as Error).message}`; return; }
+      if (!regex) { get('test').textContent = 'Please enter a word or pattern to look for.'; return; }
+      try { new RegExp(regex, 'i'); } catch (err) { get('test').textContent = plainError((err as Error).message); return; }
       const thr = parseInt(get('threshold').value, 10);
       const def: WatchDefinition = { name: get('name').value.trim() || short(regex, 24), regex, field: get('field').value || undefined, color, notify: notifyVal || undefined, threshold: thr > 0 ? thr : undefined };
       if (isConfig) { this.store.setWatchHidden(existing!.name, true); delete this.watchNotify[existing!.name]; this.addWatch(def); }
@@ -726,6 +726,7 @@ export class LogbuchViewer extends HTMLElement {
       else this.addWatch(def);
       this.dialogs.dismiss();
       this.stateChanged();
+      this.toast(`Watch “${esc(def.name)}” ${existing ? 'saved' : 'added'} – ${plural(this.store.watchStatus().find((x) => x.name === def.name)?.count ?? 0, 'line')} so far`);
     });
   }
 
@@ -1950,11 +1951,17 @@ export class LogbuchViewer extends HTMLElement {
       };
     };
     const showMode = () => body.querySelectorAll<HTMLElement>('[data-only]').forEach((el) => { el.style.display = el.dataset.only === get('mode').value ? '' : 'none'; });
+    // no complaints before the user typed anything
+    let touched = false;
+    body.addEventListener('input', () => { touched = true; }, true);
+    body.addEventListener('change', () => { touched = true; }, true);
+    const problem = (msg: string) => { const t = get('test'); t.classList.toggle('bad', touched); t.textContent = touched ? plainError(msg) : ''; };
     const test = () => {
       showMode();
+      get('test').classList.remove('bad');
       try {
         const def = read();
-        if (def.events?.some((ev) => !ev.state)) { get('test').textContent = 'Every rule needs a state after “=>”.'; return; }
+        if (def.events?.some((ev) => !ev.state)) { problem('Every rule needs a state after “=>”, e.g. “connected => ONLINE”.'); return; }
         const cm = compileMachine(def);
         const counts = new Map<string, number>();
         for (const e of this.store.entries) { const st = stateOf(cm, e); if (st) counts.set(st.state, (counts.get(st.state) ?? 0) + 1); }
@@ -1963,7 +1970,7 @@ export class LogbuchViewer extends HTMLElement {
         get('test').innerHTML = counts.size
           ? `${r.instances.length} ${r.instances.length === 1 ? 'lane' : 'lanes'}${def.key ? ` (${esc(r.instances.map((i) => i.key || '–').slice(0, 8).join(', '))})` : ''} · states: ${[...counts].map(([k, n]) => `<b>${esc(k)}</b> ${fmtN(n)}×`).join(', ')} · ${fmtN(tr)} transitions${r.violations ? ` · <span style="color:#ff6b6b">${fmtN(r.violations)} not allowed</span>` : ''}`
           : 'No line sets a state yet.';
-      } catch (err) { get('test').textContent = (err as Error).message; }
+      } catch (err) { problem((err as Error).message); }
     };
     for (const k of ['mode', 'field', 'key']) get(k).addEventListener('change', test);
     for (const k of ['rules', 'regex', 'trans']) get(k).addEventListener('input', test);
@@ -1972,12 +1979,27 @@ export class LogbuchViewer extends HTMLElement {
     // a fresh rule from the context menu: put the cursor where the state name goes
     if (preset.events?.some((ev) => !ev.state)) setTimeout(() => { const ta = get('rules') as HTMLTextAreaElement; ta.focus(); ta.selectionStart = ta.selectionEnd = ta.value.length; ta.value += ''; });
     this.dialogs.el.querySelector('[data-save]')!.addEventListener('click', () => {
+      touched = true;
       const def = read();
-      if (def.events?.some((ev) => !ev.state)) { get('test').textContent = 'Every rule needs a state after “=>”.'; return; }
-      try { compileMachine(def); } catch (err) { get('test').textContent = (err as Error).message; return; }
+      if (def.events?.some((ev) => !ev.state)) { problem('Every rule needs a state after “=>”, e.g. “connected => ONLINE”.'); return; }
+      if (def.regex !== undefined && !def.regex.trim()) { problem('Enter a regular expression whose first group is the state, e.g. state=(\\w+).'); return; }
+      try { compileMachine(def); } catch (err) { problem((err as Error).message); return; }
       if (existing && existing.name !== def.name) this.runtimeMachines = this.runtimeMachines.filter((x) => x.name !== existing.name);
       this.dialogs.dismiss();
       this.addMachine(def);
+      this.revealPanel(`.smachine[data-machine="${CSS.escape(def.name)}"]`, `State machine “${esc(def.name)}” ${existing ? 'saved' : 'added'}`, 'no line sets a state yet');
+    });
+  }
+
+  /** After saving a chart or state machine: confirm and scroll it into view in the charts area. */
+  private revealPanel(selector: string, done: string, missing: string) {
+    requestAnimationFrame(() => {
+      const el = this.els.panels.querySelector<HTMLElement>(selector);
+      if (el && el.getClientRects().length) {
+        el.scrollIntoView({ block: 'nearest' });
+        el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200);
+        this.toast(done);
+      } else this.toast(`${done} – ${missing}`);
     });
   }
 
@@ -2099,7 +2121,12 @@ export class LogbuchViewer extends HTMLElement {
       ...(get('unit').value.trim() ? { unit: get('unit').value.trim() } : {}),
       ...(get('chart').value.trim() ? { chart: get('chart').value.trim() } : {}),
     });
+    let touched = false;
+    body.addEventListener('input', () => { touched = true; }, true);
+    body.addEventListener('change', () => { touched = true; }, true);
+    const problem = (msg: string) => { const t = get('test'); t.classList.toggle('bad', touched); t.textContent = touched ? plainError(msg) : ''; };
     const test = () => {
+      get('test').classList.remove('bad');
       try {
         const def = read();
         if (!def.regex) { get('test').textContent = ''; return; }
@@ -2109,17 +2136,20 @@ export class LogbuchViewer extends HTMLElement {
         get('test').textContent = n
           ? `${fmtN(n)} values${series.length > 1 ? ` in ${series.length} lines (${series.map((x) => x.key || '–').join(', ')})` : ''}${series[0].kind === 'value' ? `, from ${Math.min(...vals)} to ${Math.max(...vals)}` : ' (counted)'}.`
           : 'No line matches yet.';
-      } catch (err) { get('test').textContent = (err as Error).message; }
+      } catch (err) { problem((err as Error).message); }
     };
     for (const k of ['regex', 'field', 'by']) get(k).addEventListener(k === 'regex' ? 'input' : 'change', test);
     test();
     this.bindHelp(body, (k, v) => { const el = get(k); if (el) el.value = v; }, test);
     this.dialogs.el.querySelector('[data-save]')!.addEventListener('click', () => {
+      touched = true;
       const def = read();
-      try { compileMetric(def); } catch (err) { get('test').textContent = (err as Error).message; return; }
+      if (!def.regex.trim()) { problem('Enter a pattern – the part in ( ) is the number, e.g. took (\\d+) ms.'); return; }
+      try { compileMetric(def); } catch (err) { problem((err as Error).message); return; }
       if (existing && existing.name !== def.name) this.runtimeMetrics = this.runtimeMetrics.filter((x) => x.name !== existing.name);
       this.dialogs.dismiss();
       this.addMetric(def);
+      this.revealPanel(`.chart[data-chart="${CSS.escape(def.chart ?? def.name)}"]`, `Chart “${esc(def.name)}” ${existing ? 'saved' : 'added'}`, 'no visible line matches yet');
     });
   }
 

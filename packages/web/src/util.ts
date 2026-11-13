@@ -141,3 +141,13 @@ export function friendlyRegexError(message: string): string {
   for (const [re, text] of known) if (re.test(why)) return text;
   return why;
 }
+
+/** Plain-language text for errors of the chart and state machine editors (developer messages from the compilers). */
+export function plainError(message: string): string {
+  if (/needs "regex" or "events"/.test(message)) return 'Add at least one rule like “connected => ONLINE”, or choose “The line contains the state as a value”.';
+  if (/Invalid regular expression/.test(message)) {
+    const rule = /event (\d+)/.exec(message);
+    return `${rule ? `Rule ${rule[1]} is` : 'The pattern is'} not a valid regular expression: ${friendlyRegexError(message)}.`;
+  }
+  return message;
+}

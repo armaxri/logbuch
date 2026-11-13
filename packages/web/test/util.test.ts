@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { friendlyRegexError, plural, valueFilterLabel } from '../src/util';
+import { friendlyRegexError, plainError, plural, valueFilterLabel } from '../src/util';
 
 describe('valueFilterLabel', () => {
   const all = ['ERROR', 'WARN', 'INFO', 'DEBUG'];
@@ -36,5 +36,13 @@ describe('friendlyRegexError', () => {
   });
   it('passes other messages through', () => {
     expect(friendlyRegexError('Every rule needs a state')).toBe('Every rule needs a state');
+  });
+});
+
+describe('plainError', () => {
+  it('turns compiler messages into plain language', () => {
+    expect(plainError('state machine "x" event 2: Invalid regular expression: /a(/i: Unterminated group')).toBe('Rule 2 is not a valid regular expression: a “(” has no matching “)”.');
+    expect(plainError('metric "t": Invalid regular expression: /(/: Unterminated group')).toMatch(/^The pattern is not a valid/);
+    expect(plainError('state machine "x": needs "regex" or "events"')).toMatch(/Add at least one rule/);
   });
 });
