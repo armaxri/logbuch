@@ -181,6 +181,29 @@ export interface MetricDefinition {
   chart?: string;
 }
 
+/**
+ * A state machine read from the log. Several machines can be defined, and each runs once per value of
+ * `key` (e.g. per host), so separate machines and instances never mix.
+ * The new state comes either from `regex` (group `state` or the first group) or from `events`.
+ */
+export interface StateMachineDefinition {
+  name: string;
+  /** Field to search (default `msg`); `raw` searches the whole line. */
+  field?: string;
+  /** Regex whose group `state` (or first group) is the new state, e.g. `state=(\w+)`. */
+  regex?: string;
+  /** Lines matching `match` (regex) switch to `state`. Tried in order; the first match wins. */
+  events?: { match: string; state: string }[];
+  /** One instance per value of this field, e.g. `host`; or a regex group named `key`. */
+  key?: string;
+  /** Known states in display order; others are added as they appear. */
+  states?: string[];
+  /** Allowed transitions such as `"RUNNING->DEGRADED"`; when set, all others are reported. `*` matches any state. */
+  transitions?: string[];
+  /** Colour per state. */
+  colors?: Record<string, string>;
+}
+
 /** A saved view: filters and layout that can be applied with one click. */
 export interface ViewDefinition {
   name: string;
@@ -237,6 +260,8 @@ export interface LogbuchConfig {
   views?: ViewDefinition[];
   /** Values to chart over time (see `MetricDefinition`). */
   metrics?: MetricDefinition[];
+  /** State machines shown as lanes over time (see `StateMachineDefinition`). */
+  stateMachines?: StateMachineDefinition[];
   /**
    * VS Code: paths (relative to the workspace folder) of ES modules whose default export is an `InputDecoder`,
    * for your own storage formats. Loaded only in trusted workspaces. In the browser call `registerDecoder()`.

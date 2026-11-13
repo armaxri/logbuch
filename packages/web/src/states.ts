@@ -1,0 +1,212 @@
+import type { MachineResult, StateSegment, StateTransition } from '@logbuch/core';
+import { esc } from './util';
+
+export interface StateLanesCallbacks {
+  onJump(id: number): void;
+  onCursor(t: number | null): void;
+  formatTime(key: number): string;
+}
+
+const LANE = 18;
+const PALETTE = ['#5aa9ff', '#c084fc', '#7fc8c2', '#e879f9', '#a3e635', '#94a3b8'];
+
+/** Colour by meaning of the state name, then by palette. */
+function stateColor(state: string, i: number, colors?: Record<string, string>): string {
+  if (colors?.[state]) return colors[state];
+  const s = state.toLowerCase();
+  if (/(^|_)(run|running|online|up|ok|ready|connected|active|idle|done|success)/.test(s)) return '#46c37b';
+  if (/reconnect|retry|recover|resync/.test(s)) return '#c084fc';
+  if (/degrad|warn|slow|busy|pending|wait/.test(s)) return '#f5a524';
+  if (/off|down|fail|error|crash|stop|dead|lost|fault|abort/.test(s)) return '#ff6b6b';
+  if (/init|boot|start|load|connect/.test(s)) return '#5aa9ff';
+  return PALETTE[i % PALETTE.length];
+}
+
+const dur = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : ms < 3_600_000 ? `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s` : `${(ms / 3_600_000).toFixed(1)} h`);
+
+interface Block {
+  r: MachineResult;
+  box: HTMLDivElement;
+  head: HTMLDivElement;
+  canvas: HTMLCanvasElement;
+  base: HTMLCanvasElement;
+  colors: Map<string, string>;
+}
+
+/**
+ * State machines as lanes on the shared time axis: one block per machine, one lane per instance (key),
+ * coloured segments per state and red marks for transitions that are not allowed.
+ */
+export class StateLanes {
+  readonly el: HTMLDivElement;
+  private blocks: Block[] = [];
+  private min = 0;
+  private max = 1;
+  private cursor: number | null = null;
+  private marker: number | null = null;
+  private hover: { b: Block; lane: number; seg: StateSegment } | null = null;
+  private violationIdx = new Map<string, number>();
+  private defColors: Record<string, Record<string, string> | undefined> = {};
+
+  constructor(private readonly cb: StateLanesCallbacks) {
+    this.el = document.createElement('div');
+    this.el.className = 'states';
+    this.el.addEventListener('mousemove', (ev) => {
+      const hit = this.hit(ev);
+      this.setHover(hit && hit.seg ? { b: hit.b, lane: hit.lane, seg: hit.seg } : null);
+      this.cb.onCursor(hit ? hit.t : null);
+    });
+    this.el.addEventListener('mouseleave', () => { this.setHover(null); this.cb.onCursor(null); });
+    this.el.addEventListener('click', (ev) => {
+      const v = (ev.target as HTMLElement).closest<HTMLElement>('[data-viol]');
+      if (v) { this.nextViolation(v.dataset.viol!); return; }
+      const hit = this.hit(ev);
+      if (!hit) return;
+      // a click near a transition jumps to it, otherwise to the start of the state
+      const inst = hit.b.r.instances[hit.lane];
+      const near = inst?.transitions.reduce<StateTransition | null>((best, x) => (Math.abs(x.t - hit.t) < (best ? Math.abs(best.t - hit.t) : Infinity) ? x : best), null);
+      const px = (this.max - this.min) / Math.max(1, hit.b.canvas.clientWidth);
+      if (near && Math.abs(near.t - hit.t) < 4 * px) this.cb.onJump(near.id);
+      else if (hit.seg) this.cb.onJump(hit.seg.id);
+    });
+  }
+
+  get size() { return this.blocks.length; }
+
+  /** Update the headers only when the hovered segment changes (keeps their buttons clickable). */
+  private setHover(h: { b: Block; lane: number; seg: StateSegment } | null) {
+    if (h?.seg === this.hover?.seg && h?.b === this.hover?.b) return;
+    const before = this.hover?.b;
+    this.hover = h;
+    for (const b of new Set([before, h?.b])) if (b) this.renderHead(b);
+  }
+
+  private hit(ev: MouseEvent): { b: Block; lane: number; t: number; seg: StateSegment | null } | null {
+    const canvas = (ev.target as HTMLElement).closest('canvas');
+    const b = this.blocks.find((x) => x.canvas === canvas);
+    if (!b) return null;
+    const r = b.canvas.getBoundingClientRect();
+    const t = this.min + ((ev.clientX - r.left) / Math.max(1, r.width)) * (this.max - this.min);
+    const lane = Math.floor((ev.clientY - r.top) / LANE);
+    const inst = b.r.instances[lane];
+    const seg = inst?.segments.find((s) => t >= s.from && t <= s.to) ?? null;
+    return { b, lane, t, seg };
+  }
+
+  private nextViolation(name: string) {
+    const b = this.blocks.find((x) => x.r.name === name);
+    if (!b) return;
+    const all = b.r.instances.flatMap((i) => i.transitions.filter((x) => !x.allowed)).sort((a, z) => a.t - z.t);
+    if (!all.length) return;
+    const i = ((this.violationIdx.get(name) ?? -1) + 1) % all.length;
+    this.violationIdx.set(name, i);
+    this.cb.onJump(all[i].id);
+  }
+
+  update(results: MachineResult[], min: number, max: number, colors: Record<string, Record<string, string> | undefined>) {
+    this.min = min; this.max = max > min ? max : min + 1;
+    this.defColors = colors;
+    const names = results.map((r) => `${r.name}\u0000${r.instances.length}`).join('\u0001');
+    if (names !== this.blocks.map((b) => `${b.r.name}\u0000${b.r.instances.length}`).join('\u0001')) {
+      this.el.innerHTML = '';
+      this.blocks = results.map((r) => {
+        const box = document.createElement('div');
+        box.className = 'smachine';
+        const head = document.createElement('div');
+        head.className = 'legend shead';
+        const canvas = document.createElement('canvas');
+        box.append(head, canvas);
+        this.el.appendChild(box);
+        return { r, box, head, canvas, base: document.createElement('canvas'), colors: new Map() };
+      });
+    }
+    this.blocks.forEach((b, i) => {
+      b.r = results[i];
+      b.colors = new Map(b.r.states.map((s, k) => [s, stateColor(s, k, this.defColors[b.r.name])]));
+      this.drawBase(b);
+      this.renderHead(b);
+    });
+    this.drawOverlays();
+  }
+
+  setCursor(t: number | null) { this.cursor = t; this.drawOverlays(); }
+  setMarker(t: number | null) { this.marker = t; this.drawOverlays(); }
+
+  private renderHead(b: Block) {
+    const h = this.hover && this.hover.b === b ? this.hover : null;
+    const info = h
+      ? `<span class="when">${esc(b.r.instances[h.lane]?.key || b.r.name)} · <b>${esc(h.seg.state)}</b> · ${esc(this.cb.formatTime(h.seg.from))} → ${esc(this.cb.formatTime(h.seg.to))} (${esc(dur(h.seg.to - h.seg.from))})</span>`
+      : `${b.r.states.map((s) => `<span class="li"><i style="background:${esc(b.colors.get(s)!)}"></i>${esc(s)}</span>`).join('')}`;
+    const viol = b.r.violations ? `<button class="viol" data-viol="${esc(b.r.name)}" title="Jump to the next transition that is not allowed">⚠ ${b.r.violations} unexpected</button>` : '';
+    b.head.innerHTML = `<span class="cn">${esc(b.r.name)} <span class="u">(${b.r.instances.length} ${b.r.instances.length === 1 ? 'instance' : 'instances'})</span></span>${info}<span class="sp"></span>${viol}`;
+  }
+
+  private drawBase(b: Block) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(50, b.canvas.clientWidth || this.el.clientWidth || 600);
+    const lanes = Math.max(1, b.r.instances.length);
+    const W = Math.round(w * dpr), H = Math.round(lanes * LANE * dpr);
+    b.canvas.style.height = `${lanes * LANE}px`;
+    b.canvas.width = W; b.canvas.height = H;
+    b.base.width = W; b.base.height = H;
+    const g = b.base.getContext('2d')!;
+    g.clearRect(0, 0, W, H);
+    const x = (t: number) => ((t - this.min) / (this.max - this.min)) * W;
+    const cs = getComputedStyle(this.el);
+    const fg = cs.getPropertyValue('--lb-fg').trim() || '#d6dde8';
+    const bg = cs.getPropertyValue('--lb-panel').trim() || '#151a21';
+    g.font = `${11 * dpr}px ${cs.getPropertyValue('--lb-font-ui').trim() || 'system-ui, sans-serif'}`;
+    g.textBaseline = 'middle';
+    b.r.instances.forEach((inst, lane) => {
+      const y = lane * LANE * dpr, h = (LANE - 4) * dpr, top = y + 2 * dpr;
+      const labelW = inst.key ? g.measureText(inst.key).width + 8 * dpr : 0;
+      for (const s of inst.segments) {
+        const x0 = Math.max(0, x(s.from)), x1 = Math.min(W, x(s.to));
+        if (x1 < 0 || x0 > W) continue;
+        const wSeg = Math.max(1, x1 - x0);
+        g.fillStyle = b.colors.get(s.state)!;
+        g.globalAlpha = 0.8;
+        g.fillRect(x0, top, wSeg, h);
+        g.globalAlpha = 1;
+        const tx = Math.max(x0, labelW) + 4 * dpr; // keep state names clear of the lane label
+        if (x1 - tx > g.measureText(s.state).width + 4 * dpr) {
+          g.fillStyle = '#0b0e12';
+          g.fillText(s.state, tx, top + h / 2);
+        }
+      }
+      for (const tr of inst.transitions) if (!tr.allowed) {
+        const xx = x(tr.t);
+        g.fillStyle = '#ff3b3b';
+        g.beginPath(); g.moveTo(xx - 4 * dpr, top); g.lineTo(xx + 4 * dpr, top); g.lineTo(xx, top + 6 * dpr); g.closePath(); g.fill();
+        g.fillRect(xx - 0.75 * dpr, top, 1.5 * dpr, h);
+      }
+      // instance label on the left
+      if (inst.key) {
+        const label = inst.key;
+        const tw = g.measureText(label).width + 8 * dpr;
+        g.fillStyle = bg; g.globalAlpha = 0.85; g.fillRect(0, top, tw, h); g.globalAlpha = 1;
+        g.fillStyle = fg; g.fillText(label, 4 * dpr, top + h / 2);
+      }
+    });
+  }
+
+  private drawOverlays() {
+    const dpr = window.devicePixelRatio || 1;
+    const cs = getComputedStyle(this.el);
+    const accent = cs.getPropertyValue('--lb-accent').trim() || '#5aa9ff';
+    const muted = cs.getPropertyValue('--lb-muted').trim() || '#8592a6';
+    for (const b of this.blocks) {
+      const g = b.canvas.getContext('2d')!;
+      const W = b.canvas.width, H = b.canvas.height;
+      g.clearRect(0, 0, W, H);
+      g.drawImage(b.base, 0, 0);
+      const line = (t: number, dash: number[], color: string) => {
+        const xx = Math.round(((t - this.min) / (this.max - this.min)) * (W - 1)) + 0.5;
+        g.save(); g.strokeStyle = color; g.lineWidth = dpr; g.setLineDash(dash.map((d) => d * dpr));
+        g.beginPath(); g.moveTo(xx, 0); g.lineTo(xx, H); g.stroke(); g.restore();
+      };
+      if (this.marker != null) line(this.marker, [3, 3], muted);
+      if (this.cursor != null) line(this.cursor, [], accent);
+    }
+  }
+}

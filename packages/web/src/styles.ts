@@ -278,6 +278,13 @@ mark{background:var(--lb-hl);color:#000;border-radius:2px;padding:0 1px}
 .st-prev td{padding:2px 6px;border-top:1px solid var(--lb-line);white-space:nowrap;max-width:360px;overflow:hidden;text-overflow:ellipsis}
 .st-prev tr.un td{color:#ff6b6b}.st-prev tr.oth td{color:var(--lb-muted)}.st-prev tr.out td{opacity:.35}
 .root.filedrop::after{content:'Drop log files – .log, .gz, .zip, .tar, rotated parts …';position:absolute;inset:8px;border:2px dashed var(--lb-accent);border-radius:10px;background:color-mix(in srgb,var(--lb-accent) 10%,transparent);display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--lb-fg);z-index:30;pointer-events:none}
+.states{flex:none;max-height:20%;overflow:auto;border-bottom:1px solid var(--lb-line);background:var(--lb-panel)}
+.states.off{display:none}
+.smachine{padding:2px 0 4px;border-top:1px solid var(--lb-line)}
+.smachine:first-child{border-top:0}
+.smachine canvas{display:block;width:100%;cursor:crosshair}
+.shead{padding:0 8px;min-height:20px}
+.shead .viol{color:#ff6b6b!important;font-weight:600}
 .row.synced{animation:lbSync .9s ease-out}
 @keyframes lbSync{from{background:color-mix(in srgb,var(--lb-accent) 45%,transparent)}to{background:transparent}}
 `;

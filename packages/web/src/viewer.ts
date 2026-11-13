@@ -1,5 +1,5 @@
 import {
-  LogStore, collectMetrics, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
+  LogStore, collectMetrics, collectStates, compileMachine, type CompiledMachine, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
   type CompiledMetric, type MetricDefinition,
   type ColumnDefinition, type FormatDefinition, type LogEntry, type LogSource, type LogSourceText, type LogbuchConfig,
   type DisplayMode, type PatternDiff, type QueryResult, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition,
@@ -9,6 +9,7 @@ import { STYLES } from './styles';
 import { Dialogs } from './dialog';
 import { Timeline } from './timeline';
 import { Charts } from './charts';
+import { StateLanes } from './states';
 import { openFormatStudio } from './studio';
 import { htmlReport, markdownReport, type ReportData, type ReportLine } from './report';
 import { cleanMenu, copyText, download, esc, fmtN, hue, menuHtml, short, type MenuItem } from './util';
@@ -86,6 +87,8 @@ export interface ViewerState {
   hiddenMetrics?: string[];
   /** `false` hides the chart panel. */
   charts?: boolean;
+  /** `false` hides the state machine lanes. */
+  states?: boolean;
 }
 
 /**
@@ -200,6 +203,9 @@ export class LogbuchViewer extends HTMLElement {
   private compiledMetrics: { key: string; list: CompiledMetric[] } = { key: '', list: [] };
   private chartTimer: ReturnType<typeof setTimeout> | undefined;
   private chartLast = 0;
+  private lanes!: StateLanes;
+  private showStates = true;
+  private compiledMachines: { key: string; list: CompiledMachine[] } = { key: '', list: [] };
   private dialogs!: Dialogs;
 
   constructor() {
@@ -417,6 +423,7 @@ export class LogbuchViewer extends HTMLElement {
       metrics: this.runtimeMetrics.length ? this.runtimeMetrics.map((m) => ({ ...m })) : undefined,
       hiddenMetrics: this.hiddenMetrics.size ? [...this.hiddenMetrics] : undefined,
       charts: this.showCharts ? undefined : false,
+      states: this.showStates ? undefined : false,
       details: { height: this.dockHeight, collapsed: this.dockCollapsed || undefined, hidden: this.dockClosedByUser || undefined },
     };
   }
@@ -453,6 +460,7 @@ export class LogbuchViewer extends HTMLElement {
     this.runtimeMetrics = (st.metrics ?? []).map((m) => ({ ...m }));
     this.hiddenMetrics = new Set(st.hiddenMetrics ?? []);
     this.showCharts = st.charts !== false;
+    this.showStates = st.states !== false;
     if (st.details?.height) this.dockHeight = st.details.height;
     this.dockCollapsed = !!st.details?.collapsed;
     if (!this.hasAttribute('detail')) { this.dockClosedByUser = !!st.details?.hidden; this.detailMode = this.dockClosedByUser ? 'none' : 'panel'; }
@@ -974,6 +982,7 @@ export class LogbuchViewer extends HTMLElement {
     <div class="chips" data-k="chips"></div>
     <div data-k="tlHost"></div>
     <div data-k="chHost"></div>
+    <div data-k="smHost"></div>
     <div class="scroller" data-k="scroller" part="table" tabindex="0"><div class="progress" data-k="progress" style="width:0"></div><div class="grid hdr" data-k="hdr"></div><div class="spacer" data-k="spacer"></div></div>
     <div class="dock" data-k="dock" part="detail">
       <div class="dock-rz" data-k="dockRz" title="Drag to resize"></div>
@@ -999,12 +1008,18 @@ export class LogbuchViewer extends HTMLElement {
     this.els.tlHost.replaceWith(this.timeline.el);
     this.charts = new Charts({
       onJump: (id) => { const e = this.store.entries.find((x) => x.id === id); if (e) { this.follow = false; this.syncFollow(); this.selectEntry(e); } },
-      onCursor: (t) => this.charts.setCursor(t),
+      onCursor: (t) => { this.charts.setCursor(t); this.lanes.setCursor(t); },
       onEdit: (name) => { const m = this.runtimeMetrics.find((x) => x.name === name); if (m) this.editMetric(m); },
       onRemove: (name) => this.removeMetric(name),
       formatTime: (k) => this.formatKey(k),
     });
     this.els.chHost.replaceWith(this.charts.el);
+    this.lanes = new StateLanes({
+      onJump: (id) => { const e = this.store.entries.find((x) => x.id === id); if (e) { this.follow = false; this.syncFollow(); this.selectEntry(e); } },
+      onCursor: (t) => { this.charts.setCursor(t); this.lanes.setCursor(t); },
+      formatTime: (k) => this.formatKey(k),
+    });
+    this.els.smHost.replaceWith(this.lanes.el);
     this.dialogs = new Dialogs();
     this.els.root.appendChild(this.dialogs.el);
     this.bind();
@@ -1443,14 +1458,32 @@ export class LogbuchViewer extends HTMLElement {
     const on = this.showCharts && this.compiledMetrics.list.length > 0;
     this.charts.el.classList.toggle('off', !on);
     this.charts.configured = new Set((this.store.config.metrics ?? []).map((m) => m.name));
-    if (!on) return;
     const view = this.result.view;
     let min = Infinity, max = -Infinity;
     for (const e of view) { const k = this.store.timeKey(e); if (k == null) continue; if (k < min) min = k; if (k > max) max = k; }
+    this.renderStates(min, max);
+    if (!on) return;
     if (!isFinite(min)) { this.charts.el.classList.add('off'); return; }
     const series = collectMetrics(view, this.compiledMetrics.list, (e) => this.store.timeKey(e));
     this.charts.update(series, min, max);
     if (this.lastDetail) this.charts.setMarker(this.store.timeKey(this.lastDetail));
+  }
+
+  /** State machines from `config.stateMachines` as lanes on the same time axis as charts and timeline. */
+  private renderStates(min: number, max: number) {
+    const defs = this.store.config.stateMachines ?? [];
+    const key = JSON.stringify(defs);
+    if (key !== this.compiledMachines.key) {
+      const list: CompiledMachine[] = [];
+      for (const d of defs) { try { list.push(compileMachine(d)); } catch (err) { this.toast((err as Error).message); } }
+      this.compiledMachines = { key, list };
+    }
+    const on = this.showStates && this.compiledMachines.list.length > 0 && isFinite(min);
+    this.lanes.el.classList.toggle('off', !on);
+    if (!on) return;
+    const results = collectStates(this.result!.view, this.compiledMachines.list, (e) => this.store.timeKey(e), max);
+    this.lanes.update(results.filter((r) => r.instances.length), min, max, Object.fromEntries(defs.map((d) => [d.name, d.colors])));
+    if (this.lastDetail) this.lanes.setMarker(this.store.timeKey(this.lastDetail));
   }
 
   /** Fields that make sense to split a chart by: origin (several sources) and facets with few values. */
@@ -2391,6 +2424,7 @@ export class LogbuchViewer extends HTMLElement {
       { label: 'Theme: dark', checked: this.themeMode === 'dark', action: () => { this.theme = 'dark'; } },
       { label: 'Show timeline', checked: this.showTimeline, action: () => { this.showTimeline = !this.showTimeline; this.renderTimeline(); this.stateChanged(); } },
       { label: 'Show charts', checked: this.showCharts && this.metrics().length > 0, disabled: !this.metrics().length, action: () => { this.showCharts = !this.showCharts; this.renderCharts(); this.stateChanged(); } },
+      { label: 'Show state machines', checked: this.showStates && !!this.store.config.stateMachines?.length, disabled: !this.store.config.stateMachines?.length, action: () => { this.showStates = !this.showStates; this.renderCharts(); this.stateChanged(); } },
       { label: 'Add chart…', action: () => this.editMetric(undefined, { by: this.defaultSplit() }) },
       ...(this.hiddenMetrics.size ? [{ label: `Show hidden charts (${this.hiddenMetrics.size})`, action: () => { this.hiddenMetrics.clear(); this.showCharts = true; this.renderCharts(); this.stateChanged(); } }] : []),
       { label: 'Wrap long messages (3 lines)', checked: this.wrap, action: () => { this.setWrap(!this.wrap); this.stateChanged(); } },
@@ -2493,6 +2527,7 @@ export class LogbuchViewer extends HTMLElement {
 
   private renderDetail(e: LogEntry, quiet = false) {
     this.charts?.setMarker(this.store.timeKey(e));
+    this.lanes?.setMarker(this.store.timeKey(e));
     if (!quiet) this.dispatchEvent(new CustomEvent('logbuch:detail', { detail: this.describe(e), bubbles: true, composed: true }));
     this.lastDetail = e;
     if (this.detailMode === 'none') return;

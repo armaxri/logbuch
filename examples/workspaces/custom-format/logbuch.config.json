@@ -272,5 +272,57 @@
       "regex": "HTTP 503",
       "by": "host"
     }
+  ],
+  "stateMachines": [
+    {
+      "name": "service state",
+      "regex": "state=(\\w+)",
+      "key": "app",
+      "states": [
+        "RUNNING",
+        "DEGRADED"
+      ],
+      "transitions": [
+        "RUNNING->DEGRADED",
+        "DEGRADED->RUNNING"
+      ]
+    },
+    {
+      "name": "uplink",
+      "key": "host",
+      "events": [
+        {
+          "match": "connected to broker|sync complete|uploaded batch",
+          "state": "ONLINE"
+        },
+        {
+          "match": "HTTP 503",
+          "state": "DEGRADED"
+        },
+        {
+          "match": "peer reset connection",
+          "state": "RECONNECTING"
+        },
+        {
+          "match": "connect to upstream timed out",
+          "state": "OFFLINE"
+        }
+      ],
+      "states": [
+        "ONLINE",
+        "DEGRADED",
+        "RECONNECTING",
+        "OFFLINE"
+      ],
+      "transitions": [
+        "ONLINE->DEGRADED",
+        "DEGRADED->ONLINE",
+        "ONLINE->RECONNECTING",
+        "DEGRADED->RECONNECTING",
+        "RECONNECTING->ONLINE",
+        "RECONNECTING->OFFLINE",
+        "OFFLINE->RECONNECTING"
+      ]
+    }
   ]
 }

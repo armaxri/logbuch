@@ -33,6 +33,15 @@ export function createGenerator(seed = 42, startMs = Date.UTC(2026, 10, 13, 9, 1
     took: () => Math.round((seq % 53 === 0 ? 1400 : 180) + 140 * Math.abs(wave(15)) + 60 * noise()),
     queue: () => Math.max(0, Math.round(250 + 220 * wave(45) + 30 * noise())),
   };
+  // uplink of each gateway runs through a 40 s cycle; gw-02 comes back from OFFLINE without reconnecting first
+  const uplink = (k) => {
+    const ph = (secs() + 13 * k) % 40;
+    if (ph < 25) return 'ONLINE';
+    if (ph < 29) return 'DEGRADED';
+    if (ph < 32) return 'RECONNECTING';
+    if (ph < 36) return 'OFFLINE';
+    return k ? 'ONLINE' : 'RECONNECTING';
+  };
 
   const gen = {
     jsonl: () => [rnd() < 0.6
@@ -66,9 +75,10 @@ export function createGenerator(seed = 42, startMs = Date.UTC(2026, 10, 13, 9, 1
     // custom format of the custom-format workspace: <verbosity> <level> <node> <module> <time> <thread> <file>:<line> | <msg>
     gateway: () => {
       if (rnd() < 0.04) {
-        const head = `DUMP BEGIN ${iso()} ${pick(['0x10', '0x21'])}`, state = pick(['RUNNING', 'DEGRADED']);
-        num(0, 512); // was the queue depth; keeps the sequence of the sample files
-        return [head, `  state=${state} queue=${values.queue()}`, `  peers=${num(1, 9)} uptime=${num(100, 9999)}s`, 'DUMP END'];
+        const head = `DUMP BEGIN ${iso()} ${pick(['0x10', '0x21'])}`;
+        pick(['RUNNING', 'DEGRADED']); num(0, 512); // keep the random sequence of the sample files
+        const queue = values.queue();
+        return [head, `  state=${queue > 420 ? 'DEGRADED' : 'RUNNING'} queue=${queue}`, `  peers=${num(1, 9)} uptime=${num(100, 9999)}s`, 'DUMP END'];
       }
       const [mod, thread, file] = pick([
         ['0x10', 'io-worker', 'src/storage/cache.c'], ['0x11', 'net-io', 'src/net/socket.c'],
@@ -83,7 +93,13 @@ export function createGenerator(seed = 42, startMs = Date.UTC(2026, 10, 13, 9, 1
       }[mod]);
       const verb = pick(['D', 'I', 'I']), level = pick(['S', 'I', 'I', 'I', 'W', 'E', 'D']), picked = pick(['gw-01', 'gw-02']);
       const host = options.host ?? picked, k = hostNo(host);
-      const text = msg.replace('{T}', values.temperature(k)).replace('{H}', values.humidity(k)).replace('{MS}', values.took());
+      const up = uplink(k);
+      const phaseMsg = {
+        '0x11': { ONLINE: 'listening on 0.0.0.0:8443', DEGRADED: 'listening on 0.0.0.0:8443', RECONNECTING: 'peer reset connection, retry 1/5', OFFLINE: 'connect to upstream timed out' },
+        '0x21': { DEGRADED: '[mqtt] subscribe home/+/temperature', RECONNECTING: '[mqtt] subscribe home/+/temperature', OFFLINE: '[mqtt] subscribe home/+/temperature' },
+        '0x40': { DEGRADED: 'upload rejected: HTTP 503, retry 2/5', RECONNECTING: 'upload queued, waiting for uplink', OFFLINE: 'upload queued, waiting for uplink' },
+      }[mod]?.[up];
+      const text = (phaseMsg ?? (mod === '0x40' && msg.includes('HTTP 503') ? 'sync complete' : msg)).replace('{T}', values.temperature(k)).replace('{H}', values.humidity(k)).replace('{MS}', values.took());
       return [`${verb} ${level} ${host} ${mod} ${iso()} <${thread}> ${file}:${num(5, 60)} | ${text}`];
     },
   };

@@ -658,6 +658,72 @@
         "type": "string"
       },
       "description": "Paths (relative to the workspace folder) of ES modules whose default export is an input decoder for your own storage format. Loaded only in trusted workspaces."
+    },
+    "stateMachines": {
+      "type": "array",
+      "description": "State machines shown as lanes over time. Several machines, each with one instance per value of `key`.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string",
+            "description": "Field to search (default msg); raw = whole line."
+          },
+          "regex": {
+            "type": "string",
+            "description": "Group `state` (or the first group) is the new state, e.g. \"state=(\\\\w+)\"."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "match",
+                "state"
+              ],
+              "properties": {
+                "match": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "key": {
+            "type": "string",
+            "description": "One instance per value of this field, e.g. host."
+          },
+          "states": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "transitions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Allowed transitions like \"RUNNING->DEGRADED\"; * matches any state. Others are reported."
+          },
+          "colors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
     }
   }
 }

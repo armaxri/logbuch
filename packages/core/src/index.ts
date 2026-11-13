@@ -17,6 +17,8 @@ export {
   bytesToText, looksBinary, inflate, gzipDecoder, zipDecoder, tarDecoder,
 } from './inputs';
 export type { InputDecoder, InputFile, DecodedLog, DecodeContext } from './inputs';
+export { compileMachine, collectStates, stateOf } from './states';
+export type { CompiledMachine, MachineResult, MachineInstance, StateSegment, StateTransition } from './states';
 export { compileMetric, collectMetrics, parseMetricValue, suggestMetrics } from './metrics';
 export type { CompiledMetric, MetricSeries } from './metrics';
 export { resolveTimestamp, formatTimestamp, timeOfDay, wallToEpoch, zoneOffset, isValidZone } from './time';

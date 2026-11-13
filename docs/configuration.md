@@ -228,3 +228,35 @@ registerDecoder({
 ```
 
 VS Code opens `.log`, `.log.*`, `.gz`, `.zip`, `.tgz` and `.tar` with Logbuch on request (*Open With…*). **Logbuch: Open file(s)…** opens any file, e.g. your own `.lrec`. **Open with rotated parts** (explorer context menu on a `.log`) joins `app.log` with its rotated siblings and follows the current file.
+
+## State machines
+
+`stateMachines` turns log lines into states over time. Every machine is shown as a block of lanes on the time axis of the timeline – one lane per instance (`key`), so several separate machines and several instances of each never mix.
+
+```json
+"stateMachines": [
+  { "name": "service state", "regex": "state=(\\w+)", "key": "app",
+    "transitions": ["RUNNING->DEGRADED", "DEGRADED->RUNNING"] },
+  { "name": "uplink", "key": "host",
+    "events": [
+      { "match": "connected to broker|sync complete", "state": "ONLINE" },
+      { "match": "HTTP 503", "state": "DEGRADED" },
+      { "match": "peer reset connection", "state": "RECONNECTING" },
+      { "match": "timed out", "state": "OFFLINE" }
+    ],
+    "states": ["ONLINE", "DEGRADED", "RECONNECTING", "OFFLINE"],
+    "transitions": ["ONLINE->DEGRADED", "DEGRADED->ONLINE", "ONLINE->RECONNECTING", "RECONNECTING->ONLINE", "RECONNECTING->OFFLINE", "OFFLINE->RECONNECTING"] }
+]
+```
+
+| Key | Meaning |
+| --- | --- |
+| `regex` | Group `state` (or the first group) is the new state; a group `key` names the instance. |
+| `events` | Alternatively: lines matching `match` switch to `state` (first match wins). |
+| `field` | Field to search, default `msg`; `raw` = the whole line. |
+| `key` | One instance (lane) per value of this field, e.g. `host`. |
+| `states` | Order of the legend; other states are added as they appear. |
+| `transitions` | Allowed changes (`A->B`, `*` = any). Others are marked red and counted (**⚠ n unexpected** jumps through them). |
+| `colors` | Colour per state; otherwise chosen by name (RUNNING/ONLINE green, DEGRADED amber, RECONNECTING violet, OFFLINE/ERROR red …). |
+
+Repeating the current state is not a transition. Lanes follow the filters; hover shows state, start, end and duration; click jumps to the line that started the state (or to a nearby transition). **⋯ → Show state machines** hides the lanes.
