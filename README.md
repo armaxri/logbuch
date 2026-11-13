@@ -52,7 +52,7 @@ viewer.connect(customSource((sink) => {
 
 Events: `logbuch:select`, `logbuch:detail` (serializable line details), `logbuch:open-source` (`{ file, line }`), `logbuch:config-change`, `logbuch:status`, `logbuch:export` (cancelable – call `preventDefault()` to save the content yourself instead of downloading).
 
-Useful attributes: `theme="auto|light|dark"`, `formats="jsonl,my-format"` (only these formats exist), `persist-key="…"` (remember UI state), `config-src="…/logbuch.config.json"` (also resolves `valuesFrom` files), `detail="none"`.
+Useful attributes: `theme="auto|light|dark"`, `sidebar="left|right|hidden"`, `formats="jsonl,my-format"` (only these formats exist), `persist-key="…"` (remember UI state), `config-src="…/logbuch.config.json"` (also resolves `valuesFrom` files), `detail="none"`.
 
 More API: `loadSources([{ name, text }])`, `connect(source, { origin, keepOthers: true })`, `compareWith(text)`, `addWatch({ name, regex })`, `saveView(name)`, `applyView(view)`, `getState()` / `setState(state)`, `loadConfig(url)`.
 

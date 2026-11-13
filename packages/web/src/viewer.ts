@@ -53,7 +53,7 @@ export interface ViewerState {
   watches?: WatchDefinition[];
   views?: ViewDefinition[];
   theme?: 'auto' | 'light' | 'dark';
-  sidebar?: { width?: number; hidden?: boolean };
+  sidebar?: { width?: number; hidden?: boolean; side?: 'left' | 'right' };
   details?: { height?: number; collapsed?: boolean; hidden?: boolean };
   /** Display override per field and for all fields (alias/original). */
   displayModes?: Record<string, DisplayMode>;
@@ -79,7 +79,7 @@ export interface ViewerState {
  * `logbuch:state` (UI state changed), `logbuch:save-view`.
  */
 export class LogbuchViewer extends HTMLElement {
-  static get observedAttributes() { return ['src', 'ws', 'detail', 'config-src', 'formats', 'theme']; }
+  static get observedAttributes() { return ['src', 'ws', 'detail', 'config-src', 'formats', 'theme', 'sidebar']; }
 
   readonly store: LogStore;
   private userConfig: LogbuchConfig = {};
@@ -132,6 +132,9 @@ export class LogbuchViewer extends HTMLElement {
   private dockCollapsed = false;
   private dockClosedByUser = false;
   private lastDetail: LogEntry | null = null;
+  private lastFacetHtml = '';
+  private lastFmtHtml = '';
+  private sideRight = false;
   private longPress: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | null = null;
   private mql = typeof matchMedia !== 'undefined' ? matchMedia('(prefers-color-scheme: light)') : null;
   private context = 0;
@@ -336,7 +339,7 @@ export class LogbuchViewer extends HTMLElement {
       theme: this.themeMode === 'auto' ? undefined : this.themeMode,
       displayModes: Object.keys(this.displayModes).length ? { ...this.displayModes } : undefined,
       displayAll: this.displayAll,
-      sidebar: { width: this.sideWidth, hidden: this.sideHidden || undefined },
+      sidebar: { width: this.sideWidth, hidden: this.sideHidden || undefined, side: this.sideRight ? 'right' : undefined },
       details: { height: this.dockHeight, collapsed: this.dockCollapsed || undefined, hidden: this.dockClosedByUser || undefined },
     };
   }
@@ -368,6 +371,7 @@ export class LogbuchViewer extends HTMLElement {
     this.displayAll = st.displayAll;
     if (st.sidebar?.width) this.sideWidth = st.sidebar.width;
     this.sideHidden = !!st.sidebar?.hidden;
+    this.sideRight = st.sidebar?.side === 'right';
     if (st.details?.height) this.dockHeight = st.details.height;
     this.dockCollapsed = !!st.details?.collapsed;
     if (!this.hasAttribute('detail')) { this.dockClosedByUser = !!st.details?.hidden; this.detailMode = this.dockClosedByUser ? 'none' : 'panel'; }
@@ -474,7 +478,9 @@ export class LogbuchViewer extends HTMLElement {
     dock.style.setProperty('--dock-h', `${this.dockHeight}px`);
     dock.classList.toggle('hidden', this.detailMode === 'none');
     dock.classList.toggle('collapsed', this.dockCollapsed);
-    this.els.dockFold.textContent = this.dockCollapsed ? '▴' : '▾';
+    this.els.dockFold.textContent = this.dockCollapsed ? '▴ Expand' : '▾ Collapse';
+    root.classList.toggle('side-right', this.sideRight);
+    this.els.sideTab.textContent = this.sideRight ? '‹ Filters' : 'Filters ›';
     this.els.dockFold.title = this.dockCollapsed ? 'Expand' : 'Collapse';
     this.renderStatus();
     this.renderRows();
@@ -520,6 +526,8 @@ export class LogbuchViewer extends HTMLElement {
     this.resizeObs.observe(this);
     document.addEventListener('mousedown', this.outsideClick, true);
     if (this.hasAttribute('detail')) this.detail = this.getAttribute('detail') as 'panel' | 'none';
+    const sb = this.getAttribute('sidebar');
+    if (sb) { this.sideRight = sb === 'right'; this.sideHidden = sb === 'hidden'; this.applyLayout(); }
     const key = this.getAttribute('persist-key');
     if (key) try { const raw = localStorage.getItem(`logbuch:${key}`); if (raw) this.setState(JSON.parse(raw)); } catch { /* ignore */ }
     const cfgSrc = this.getAttribute('config-src');
@@ -533,6 +541,7 @@ export class LogbuchViewer extends HTMLElement {
   attributeChangedCallback(name: string, old: string | null, val: string | null) {
     if (name === 'detail') { this.detail = (val ?? 'panel') as 'panel' | 'none'; return; }
     if (name === 'formats') { this.setConfig(this.userConfig); return; }
+    if (name === 'sidebar') { this.sideRight = val === 'right'; this.sideHidden = val === 'hidden'; this.applyLayout(); return; }
     if (name === 'theme') { this.theme = (val ?? 'auto') as 'auto' | 'light' | 'dark'; return; }
     if (!this.isConnected || old === val || !val) return;
     if (name === 'src') this.fetchSrc(val);
@@ -567,6 +576,9 @@ export class LogbuchViewer extends HTMLElement {
     this.shadow.innerHTML = `<style>${STYLES}</style>
 <div class="root" part="root">
   <div class="side-wrap"><aside part="sidebar">
+    <div class="side-head"><span class="t">Filters</span>
+      <button class="ib" data-k="sideSwap" title="Move the sidebar to the other side">⇄ Side</button>
+      <button class="ib" data-k="sideHide" title="Hide the sidebar (☰ in the toolbar or the tab at the edge brings it back)">✕ Hide</button></div>
     <label class="chk"><input type="checkbox" data-k="unparsed" checked> Show unparsed lines</label>
     <div data-k="facets"></div>
     <details class="fmtbox" data-k="fmtBox"><summary data-k="fmtSum">Formats</summary>
@@ -574,10 +586,11 @@ export class LogbuchViewer extends HTMLElement {
       <div class="hint">First match wins: custom formats are tried first, then built-ins. Aa = plain, 😀 = emoji.</div>
     </details>
   </aside><div class="side-rz" data-k="sideRz" title="Drag to resize · double-click to hide"></div></div>
+  <button class="side-tab" data-k="sideTab" title="Show filters">Filters</button>
   <main>
     <div data-k="banner"></div>
     <div class="toolbar" part="toolbar">
-      <button class="btn side-btn on" data-k="sideBtn" title="Hide filters sidebar">☰</button>
+      <button class="btn side-btn on" data-k="sideBtn" title="Hide filters sidebar">☰ Filters</button>
       <div class="search" data-k="searchBox">
         <input data-k="q" placeholder="Search or filter: level:error -module:mqtt &quot;text&quot; /regex/ (Enter: next match)" spellcheck="false" autocomplete="off">
         <span class="cnt" data-k="qcnt"></span>
@@ -602,7 +615,7 @@ export class LogbuchViewer extends HTMLElement {
     <div class="dock" data-k="dock" part="detail">
       <div class="dock-rz" data-k="dockRz" title="Drag to resize"></div>
       <div class="dock-head"><span class="t" data-k="dockTitle">Line details</span>
-        <button data-k="dockFold" title="Collapse">▾</button><button data-k="dockClose" title="Hide line details">✕</button></div>
+        <button class="ib" data-k="dockFold" title="Collapse">▾ Collapse</button><button class="ib" data-k="dockClose" title="Hide line details (bring back via the status bar or the ⋯ menu)">✕ Hide</button></div>
       <div class="detail" data-k="detail"><div class="empty">Select a line to see its fields, mapped values and the raw text.</div></div>
     </div>
     <div class="status" data-k="status" part="status"></div>
@@ -653,7 +666,11 @@ export class LogbuchViewer extends HTMLElement {
     });
     let sideW0 = 0;
     this.els.sideRz.addEventListener('mousedown', () => { sideW0 = this.sideWidth; }, true);
-    this.dragResize(this.els.sideRz, (dx) => { this.sideWidth = Math.max(180, Math.min(700, sideW0 + dx)); this.els.root.style.setProperty('--side-w', `${this.sideWidth}px`); });
+    this.dragResize(this.els.sideRz, (dx) => { this.sideWidth = Math.max(180, Math.min(700, sideW0 + (this.sideRight ? -dx : dx))); this.els.root.style.setProperty('--side-w', `${this.sideWidth}px`); });
+    const toggleSide = (hidden: boolean) => { this.sideHidden = hidden; this.applyLayout(); this.renderTimeline(); this.stateChanged(); };
+    this.els.sideHide.addEventListener('click', () => toggleSide(true));
+    this.els.sideTab.addEventListener('click', () => toggleSide(false));
+    this.els.sideSwap.addEventListener('click', () => { this.sideRight = !this.sideRight; this.applyLayout(); this.stateChanged(); });
     this.els.sideRz.addEventListener('dblclick', () => { this.sideHidden = true; this.applyLayout(); this.stateChanged(); });
     let dockH0 = 0;
     this.els.dockRz.addEventListener('mousedown', () => { dockH0 = this.dockHeight; }, true);
@@ -789,7 +806,11 @@ export class LogbuchViewer extends HTMLElement {
     this.addEventListener('keydown', (ev) => this.onKey(ev));
 
     // sidebar
-    facets.addEventListener('click', (ev) => {
+    // Act on mousedown: with live data the list is re-rendered often, and a click whose
+    // mousedown and mouseup land on different (re-rendered) elements would be lost.
+    facets.addEventListener('click', (ev) => { if ((ev.target as HTMLElement).closest('li[data-f], button[data-a]')) ev.preventDefault(); });
+    facets.addEventListener('mousedown', (ev) => {
+      if (ev.button !== 0) return;
       const t = ev.target as HTMLElement;
       const li = t.closest<HTMLElement>('li[data-f]');
       if (li) {
@@ -811,9 +832,11 @@ export class LogbuchViewer extends HTMLElement {
       this.facetQ[t.dataset.fq] = t.value;
       this.renderFacets();
     });
-    fmts.addEventListener('click', (ev) => {
+    fmts.addEventListener('mousedown', (ev) => {
+      if (ev.button !== 0) return;
       const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-var]');
       if (!b) return;
+      ev.preventDefault();
       this.setFormatVariant(b.closest<HTMLElement>('[data-fid]')!.dataset.fid!, b.dataset.var as Variant);
     });
   }
@@ -1009,12 +1032,13 @@ export class LogbuchViewer extends HTMLElement {
     const on = slots.filter((x) => x.variant !== 'off').length;
     this.els.fmtBox.style.display = this.store.config.showFormatSelector === false || slots.length < 2 ? 'none' : '';
     this.els.fmtSum.textContent = `Formats · ${on} of ${slots.length} active`;
-    this.els.fmts.innerHTML = this.store.compiled.slots.map((s, i) => {
+    const fmtHtml = this.store.compiled.slots.map((s, i) => {
       const c = counts.get(s.def.id) ?? 0;
       return `<div class="fmt ${s.variant === 'off' ? 'off' : ''}" data-fid="${esc(s.def.id)}"><span class="p">${i + 1}</span>
         <span class="nm" title="${esc(s.def.name)}">${esc(s.def.name)}${s.custom ? '<i>CUSTOM</i>' : ''}</span><span class="c">${c ? fmtN(c) : ''}</span>
         <span class="seg">${(['off', 'plain', 'emoji'] as const).map((v) => `<button data-var="${v}" class="${s.variant === v ? 'on' : ''}" title="${v}">${v === 'off' ? 'Off' : v === 'plain' ? 'Aa' : '😀'}</button>`).join('')}</span></div>`;
     }).join('');
+    if (fmtHtml !== this.lastFmtHtml) { this.lastFmtHtml = fmtHtml; this.els.fmts.innerHTML = fmtHtml; }
   }
 
   private renderFacets() {
@@ -1041,6 +1065,8 @@ export class LogbuchViewer extends HTMLElement {
       if (hidden) html += `<li class="more">+${hidden} more – use the filter</li>`;
       html += '</ul></div>';
     }
+    if (html === this.lastFacetHtml) return;
+    this.lastFacetHtml = html;
     host.innerHTML = html;
     host.querySelectorAll<HTMLElement>('ul[data-ul]').forEach((u) => { u.scrollTop = scroll[u.dataset.ul!] ?? 0; });
     if (focused) {
@@ -1692,6 +1718,7 @@ export class LogbuchViewer extends HTMLElement {
       { label: 'Query syntax in search box', checked: this.querySyntax, action: () => { this.querySyntax = !this.querySyntax; this.refresh(); } },
       { label: 'Show line details panel', checked: this.detailMode === 'panel', action: () => { this.dockClosedByUser = this.detailMode === 'panel'; this.detail = this.detailMode === 'panel' ? 'none' : 'panel'; if (this.lastDetail) this.renderDetail(this.lastDetail); this.stateChanged(); } },
       { label: 'Show filters sidebar', checked: !this.sideHidden, action: () => { this.sideHidden = !this.sideHidden; this.applyLayout(); this.stateChanged(); } },
+      { label: this.sideRight ? 'Move sidebar to the left' : 'Move sidebar to the right', action: () => { this.sideRight = !this.sideRight; this.applyLayout(); this.stateChanged(); } },
       { label: 'Keyboard shortcuts', hint: '?', action: () => this.showHelp() },
     ];
   }
