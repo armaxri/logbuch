@@ -26,7 +26,8 @@
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
-    "onView:logbuch.details"
+    "onView:logbuch.details",
+    "onCommand:logbuch.openMerged"
   ],
   "contributes": {
     "customEditors": [
@@ -67,6 +68,16 @@
         "command": "logbuch.openConfig",
         "title": "Open workspace configuration",
         "category": "Logbuch"
+      },
+      {
+        "command": "logbuch.openMerged",
+        "title": "Open logs merged by time…",
+        "category": "Logbuch"
+      },
+      {
+        "command": "logbuch.resetState",
+        "title": "Forget remembered filters, columns and bookmarks",
+        "category": "Logbuch"
       }
     ],
     "menus": {
@@ -81,6 +92,11 @@
         {
           "command": "logbuch.open",
           "when": "resourceExtname == .log || resourceExtname == .txt",
+          "group": "navigation"
+        },
+        {
+          "command": "logbuch.openMerged",
+          "when": "listMultiSelection && (resourceExtname == .log || resourceExtname == .txt)",
           "group": "navigation"
         }
       ]
@@ -117,6 +133,11 @@
             "Do not show line details."
           ],
           "description": "Where to show the details of the selected log line."
+        },
+        "logbuch.notifyWatches": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Show a notification for every watch hit in live logs (otherwise only for watches with `\"notify\": true`)."
         }
       }
     },

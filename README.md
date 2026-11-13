@@ -9,6 +9,10 @@ A configurable log viewer – as a TypeScript library, a framework-free web comp
 - **Live data:** WebSocket, Server-Sent Events, `ReadableStream` or your own transport; partial lines are reassembled; updates are batched (10,000 lines/s stays smooth).
 - **Right-click everywhere:** filter by / exclude a value, hide lines containing a text selection, hide lines before/after a line, remove older lines, show in context, copy line / as shown / as JSON, bookmarks, time anchors, export (.log, .tsv, JSON) of visible, selected or all lines, pause live input, clear filters or log.
 - **Keyboard:** `Ctrl/⌘ F` search · `↑ ↓ PgUp PgDn` move (⇧ extends) · `Ctrl/⌘ C` copy lines · `Ctrl/⌘ A` select all · `M` bookmark · `F2` next bookmark · `P` pause · `Home/End` · `?` all shortcuts. Alt+click a value filters by it; double-click a time sets an anchor, double-click a location opens the source.
+- **Query language in the search box:** `level:error,warn -module:mqtt thread:worker-* -"queue full" file:/client\.c$/ timeout` – field filters, exclusions, wildcards, regex; free text is highlighted.
+- **Analysis:** context lines around every hit (±N, like `grep -C`), a timeline of errors/warnings over time (click to jump, drag to filter a time range), pause markers between lines, durations between start/end lines (`spans`), message patterns that group similar lines (numbers, ids, addresses masked), comparing two logs by pattern (new / gone / more / fewer), watches that mark, count and notify.
+- **Several sources:** load or stream several logs merged by timestamp, each line tagged with its `origin`.
+- **Comfort:** saved views (config or UI), colour marks for values, resizable and reorderable columns, wrap mode, light/dark/automatic theme, remembered UI state (filters, columns, bookmarks), value decoders (`hex2dec`, `hexAscii`, `bytes`, …) and lookup tables from CSV/JSON (`valuesFrom`), time-sliced loading with progress for very large files.
 - **Time zones:** shows times as logged, in UTC, local time or any IANA zone; understands ISO 8601, syslog, CLF, logcat, klog, epoch and more.
 
 > Status: early (0.1). APIs may still change.
@@ -48,11 +52,15 @@ viewer.connect(customSource((sink) => {
 
 Events: `logbuch:select`, `logbuch:detail` (serializable line details), `logbuch:open-source` (`{ file, line }`), `logbuch:config-change`, `logbuch:status`, `logbuch:export` (cancelable – call `preventDefault()` to save the content yourself instead of downloading).
 
+Useful attributes: `theme="auto|light|dark"`, `formats="jsonl,my-format"` (only these formats exist), `persist-key="…"` (remember UI state), `config-src="…/logbuch.config.json"` (also resolves `valuesFrom` files), `detail="none"`.
+
+More API: `loadSources([{ name, text }])`, `connect(source, { origin, keepOthers: true })`, `compareWith(text)`, `addWatch({ name, regex })`, `saveView(name)`, `applyView(view)`, `getState()` / `setState(state)`, `loadConfig(url)`.
+
 Show line details somewhere else: set `viewer.detail = 'none'` (or `<logbuch-viewer detail="none">`) and listen to `logbuch:detail`.
 
 ## Quick start (VS Code)
 
-Build the extension (`pnpm package:vscode`) and install the `.vsix`. Open a `.log` file with **Open With… → Logbuch**, or run **Logbuch: Use Logbuch as default editor for .log files**. Line details appear in the **Logbuch → Line details** view in the bottom panel next to the terminal (setting `logbuch.details`: `panel`, `editor` or `off`). Exports open a save dialog. Configuration comes from the `logbuch.config` setting plus `logbuch.config.json` (or `.vscode/logbuch.json`) in the workspace, with autocomplete from the bundled JSON schema.
+Build the extension (`pnpm package:vscode`) and install the `.vsix`. Open a `.log` file with **Open With… → Logbuch**, or run **Logbuch: Use Logbuch as default editor for .log files**. Select several `.log` files in the explorer and choose **Open logs merged by time…** to view them interleaved. Filters, columns and bookmarks are remembered per file (**Logbuch: Forget remembered …** resets them); saved views can be written to `logbuch.config.json` for the team; watches with `"notify": true` show notifications. Logbuch follows the VS Code colour theme. Line details appear in the **Logbuch → Line details** view in the bottom panel next to the terminal (setting `logbuch.details`: `panel`, `editor` or `off`). Exports open a save dialog. Configuration comes from the `logbuch.config` setting plus `logbuch.config.json` (or `.vscode/logbuch.json`) in the workspace, with autocomplete from the bundled JSON schema.
 
 ## Configuration
 

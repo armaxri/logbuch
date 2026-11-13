@@ -20,10 +20,17 @@ export interface PatternMapping {
   replace: string;
 }
 
+/** Built-in value decoders, applied before `values` and `patterns`. */
+export type DecoderName = 'hex2dec' | 'dec2hex' | 'hexAscii' | 'bytes' | 'durationMs' | 'epoch';
+
 export interface FieldMapping {
   mode?: MapMode;
   values?: Record<string, string | MappingValue>;
+  /** Load more `values` from a CSV (`key,value`) or JSON object file; resolved by `resolveExternalMappings`. */
+  valuesFrom?: string;
   patterns?: PatternMapping[];
+  /** Decode the raw value, e.g. `0x1F` → `31`. Combined with the value like a mapping (`mode`). */
+  decode?: DecoderName;
 }
 
 /** field name → mapping */
@@ -121,6 +128,45 @@ export interface HighlightDefinition {
   background: string;
 }
 
+export interface MatchRule {
+  /** Field to test; default `msg`. */
+  field?: string;
+  regex: string;
+  flags?: string;
+}
+
+/** Measure the time between a start and an end line, e.g. boot phases or request/response. */
+export interface SpanDefinition {
+  name: string;
+  start: MatchRule;
+  end: MatchRule;
+  /** Pair start and end only when this field has the same value (e.g. a request id). */
+  key?: string;
+}
+
+/** Lines to watch: highlighted, counted, and reported via `logbuch:watch`. */
+export interface WatchDefinition {
+  name: string;
+  field?: string;
+  regex: string;
+  flags?: string;
+  color?: string;
+  /** Ask the host to notify when new lines match (VS Code shows a message). */
+  notify?: boolean;
+}
+
+/** A saved view: filters and layout that can be applied with one click. */
+export interface ViewDefinition {
+  name: string;
+  query?: string;
+  exclude?: Record<string, string[]>;
+  include?: Record<string, string[]>;
+  excludeText?: string[];
+  hiddenColumns?: string[];
+  timeZone?: string;
+  context?: number;
+}
+
 export interface TimeOptions {
   /**
    * How timestamps are displayed: `source` (as written in the log),
@@ -131,6 +177,8 @@ export interface TimeOptions {
   sourceTimeZone?: string;
   /** Year for formats without a year (syslog, logcat). Default: current year. */
   year?: number;
+  /** Mark pauses longer than this between consecutive lines (ms). Default 2000, 0 disables. */
+  gapMs?: number;
 }
 
 export interface LogbuchConfig {
@@ -144,6 +192,13 @@ export interface LogbuchConfig {
   formats?: FormatDefinition[];
   /** Built-in format id → variant. */
   builtins?: Record<string, Variant>;
+  /**
+   * Only these format ids (custom or built-in) exist; all others are hidden completely,
+   * including from the format selector. Matching order still follows custom → built-in.
+   */
+  availableFormats?: string[];
+  /** Show the format selector in the sidebar (default true). */
+  showFormatSelector?: boolean;
   mappings?: VariantMappings;
   facets?: FacetDefinition[];
   columns?: ColumnDefinition[];
@@ -151,12 +206,16 @@ export interface LogbuchConfig {
   /** Values that are parsed but hidden initially, e.g. `{ "level": { "exclude": ["DEBUG"] } }`. */
   defaultFilters?: Record<string, { exclude?: string[] }>;
   time?: TimeOptions;
+  spans?: SpanDefinition[];
+  watches?: WatchDefinition[];
+  views?: ViewDefinition[];
 }
 
 export interface CompiledMapping {
   mode: MapMode;
   values: Record<string, string | MappingValue>;
   patterns: { re: RegExp; rep: string }[];
+  decode?: (value: string) => string | null;
 }
 
 export interface CompiledFormat {
@@ -192,6 +251,10 @@ export interface LogEntry {
   extra?: string[];
   /** Global number of the entry's first raw line (stable across trimming). */
   line: number;
+  /** Normalised message pattern (numbers, ids … replaced); computed lazily. */
+  pattern?: string;
+  /** Index of the first matching watch, if any. */
+  watch?: number;
   unparsed?: boolean;
 }
 
@@ -209,13 +272,30 @@ export interface QueryState {
   included?: Record<string, Set<string>>;
   /** Hide entries whose raw text contains any of these strings. */
   excludeText?: string[];
-  /** Keep only entries with `fromId <= id <= toId`. */
+  /** Keep only entries from `fromId` to `toId` (inclusive, in display order). */
   fromId?: number;
   toId?: number;
+  /** Keep only entries whose time key (see `timeKey`) is in this range. */
+  fromTime?: number;
+  toTime?: number;
+  /** Parsed query-language terms (see `parseQuery`). */
+  terms?: QueryTerm[];
+  /** Also show this many lines before and after every kept entry (like grep -C). */
+  context?: number;
   search?: SearchOptions;
   /** Only keep entries matching the search. */
   onlyMatches?: boolean;
   showUnparsed?: boolean;
+}
+
+export interface QueryTerm {
+  /** Field filter (`level:error`); absent for text terms. */
+  field?: string;
+  values?: string[];
+  /** Plain text that must (not) be contained in the line. */
+  text?: string;
+  regex?: RegExp;
+  negate: boolean;
 }
 
 export interface FacetValue {
@@ -244,6 +324,8 @@ export interface QueryResult {
   formatCounts: Map<string, number>;
   searchRegex: RegExp | null;
   searchError?: string;
+  /** Ids of entries that are only shown as context lines. */
+  contextIds: Set<number>;
   total: number;
   unparsed: number;
 }

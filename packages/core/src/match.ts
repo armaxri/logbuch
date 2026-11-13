@@ -96,8 +96,9 @@ export function displayValue(entry: LogEntry, field: string, value: string | und
   let out = value;
   if (m) {
     const v = m.values[value];
-    if (v != null) {
-      const o: MappingValue = typeof v === 'string' ? { text: v } : v;
+    const decoded = v == null && m.decode ? m.decode(value) : null;
+    if (v != null || decoded != null) {
+      const o: MappingValue = v == null ? { text: decoded! } : typeof v === 'string' ? { text: v } : v;
       const mode = o.mode ?? m.mode;
       out = mode === 'replace' ? o.text : mode === 'prefix' ? `${o.text} ${value}` : `${value} · ${o.text}`;
     }

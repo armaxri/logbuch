@@ -141,8 +141,9 @@ export const DEFAULT_CONFIG: LogbuchConfig = {
   defaultVariant: 'emoji',
   maxLines: 200_000,
   builtins: { generic: 'plain' },
-  time: { display: 'source', sourceTimeZone: 'UTC' },
+  time: { display: 'source', sourceTimeZone: 'UTC', gapMs: 2000 },
   mappings: {
+    '*': { duration: { decode: 'durationMs', mode: 'replace' } },
     emoji: { msg: { patterns: [
       { regex: R`\btook (\d+(?:\.\d+)?) ?ms\b`, replace: 'took ⏱️ $1 ms' },
       { regex: R`\bretry (\d+)\/(\d+)`, replace: '🔁 retry $1/$2' },
@@ -156,14 +157,19 @@ export const DEFAULT_CONFIG: LogbuchConfig = {
     { field: 'host', label: 'Host', search: true },
     { field: 'thread', label: 'Thread', search: true },
     { field: 'file', label: 'File', search: true },
+    { field: 'origin', label: 'Origin' },
+    { field: 'span', label: 'Span' },
+    { field: 'pattern', label: 'Message patterns', search: true },
   ],
   columns: [
     { field: 'time', label: 'Time', width: 190, render: 'time' },
     { field: 'level', label: 'Level', width: 56, render: 'badge' },
+    { field: 'origin', label: 'Origin', width: 100, render: 'tag', visible: false },
     { field: 'fmt', label: 'Format', width: 92, render: 'tag' },
     { field: 'app', label: 'Source', width: 170, color: '#c39bff' },
     { field: 'thread', label: 'Thread', width: 110, color: '#8fb3d9' },
     { label: 'Location', template: '{file}:{line}', width: 170, render: 'location', color: '#7fc8c2' },
+    { field: 'duration', label: 'Duration', width: 90, align: 'right', visible: false },
     { field: 'msg', label: 'Message', width: '1fr' },
   ],
   highlights: [{ field: 'level', regex: '^(ERROR|FATAL)$', background: 'rgba(255,107,107,.08)' }],
@@ -177,6 +183,17 @@ export function withDefaults(config: LogbuchConfig = {}, defaults: LogbuchConfig
   const out: LogbuchConfig = { ...structuredClone(defaults), ...config };
   out.builtins = { ...defaults.builtins, ...config.builtins };
   out.time = { ...defaults.time, ...config.time };
+  // facets/columns given by the user replace the defaults, but keep the generic extras available
+  if (config.facets) for (const f of defaults.facets ?? []) if (['origin', 'span', 'pattern'].includes(f.field) && !config.facets.some((x) => x.field === f.field)) out.facets = [...out.facets!, f];
+  if (config.columns) {
+    const extra = (defaults.columns ?? []).filter((c) => ['origin', 'duration'].includes(c.field ?? '') && !config.columns!.some((x) => x.field === c.field));
+    if (extra.length) {
+      const cols = [...out.columns!];
+      const mi = cols.findIndex((c) => c.field === 'msg');
+      cols.splice(mi < 0 ? cols.length : mi, 0, ...extra);
+      out.columns = cols;
+    }
+  }
   if (config.mappings) {
     const m = structuredClone(defaults.mappings ?? {});
     for (const k of ['*', 'plain', 'emoji'] as const) {

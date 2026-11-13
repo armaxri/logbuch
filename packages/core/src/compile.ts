@@ -35,6 +35,25 @@ export const TRANSFORMS: Record<string, (v: string) => string> = {
   levelAlias,
 };
 
+const fmtBytes = (n: number) => { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; } return `${n.toFixed(i ? 1 : 0)} ${u[i]}`; };
+const fmtDuration = (ms: number) => ms < 1000 ? `${ms} ms` : ms < 60000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.floor(ms / 60000)} min ${Math.round((ms % 60000) / 1000)} s`;
+
+/** Value decoders for `mappings.<field>.decode`. Return null when the value cannot be decoded. */
+export const DECODERS: Record<string, (v: string) => string | null> = {
+  hex2dec: (v) => (/^(0x)?[0-9a-f]+$/i.test(v) ? String(parseInt(v.replace(/^0x/i, ''), 16)) : null),
+  dec2hex: (v) => (/^\d+$/.test(v) ? `0x${Number(v).toString(16).toUpperCase()}` : null),
+  hexAscii: (v) => {
+    const h = v.replace(/^0x/i, '').replace(/[\s:]/g, '');
+    if (!/^([0-9a-f]{2})+$/i.test(h)) return null;
+    let out = '';
+    for (let i = 0; i < h.length; i += 2) { const c = parseInt(h.slice(i, i + 2), 16); out += c >= 32 && c < 127 ? String.fromCharCode(c) : '.'; }
+    return `"${out}"`;
+  },
+  bytes: (v) => (/^\d+$/.test(v) ? fmtBytes(+v) : null),
+  durationMs: (v) => (/^\d+(\.\d+)?$/.test(v) ? fmtDuration(Math.round(+v)) : null),
+  epoch: (v) => (/^\d{10}(\d{3})?$/.test(v) ? new Date(v.length === 10 ? +v * 1000 : +v).toISOString() : null),
+};
+
 function compileMappings(layers: (MappingSet | undefined)[]): Record<string, CompiledMapping> {
   const out: Record<string, CompiledMapping & { modeSet?: boolean }> = {};
   for (const layer of layers) {
@@ -42,6 +61,11 @@ function compileMappings(layers: (MappingSet | undefined)[]): Record<string, Com
     for (const [field, m] of Object.entries(layer)) {
       const o = (out[field] ??= { mode: 'append', values: {}, patterns: [] });
       if (!o.modeSet && m.mode) { o.mode = m.mode; o.modeSet = true; }
+      if (!o.decode && m.decode) {
+        const d = DECODERS[m.decode];
+        if (!d) throw new Error(`Unknown decoder "${m.decode}" for field "${field}".`);
+        o.decode = d;
+      }
       for (const [k, v] of Object.entries(m.values ?? {})) if (!(k in o.values)) o.values[k] = v;
       for (const p of m.patterns ?? []) {
         o.patterns.push({ re: new RegExp(p.regex, (p.flags ?? '').replace(/g/g, '') + 'g'), rep: p.replace });
@@ -143,6 +167,12 @@ export function compileConfig(config: LogbuchConfig, builtins: FormatDefinition[
     ...(config.formats ?? []).map((f, i) => ({ def: f, custom: true, index: i, variant: f.variant ?? def })),
     ...builtins.map((f, i) => ({ def: f, custom: false, index: i, variant: config.builtins?.[f.id] ?? def })),
   ];
+  if (config.availableFormats) {
+    const allowed = new Set(config.availableFormats);
+    const unknown = config.availableFormats.filter((id) => !slots.some((s) => s.def.id === id));
+    if (unknown.length) throw new Error(`availableFormats: unknown format id(s) ${unknown.join(', ')}`);
+    for (let i = slots.length - 1; i >= 0; i--) if (!allowed.has(slots[i].def.id)) slots.splice(i, 1);
+  }
   const seen = new Set<string>();
   for (const s of slots) {
     validateFormat(s.def, s.custom);

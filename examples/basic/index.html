@@ -20,7 +20,7 @@
   <b>⚓ Logbuch</b>
   <select id="ws" title="Prepared example logs (needs npm run dev)"><option value="">Example log…</option></select>
   <button id="big" title="Generate 100,000 lines">Load 100k</button>
-  <label class="btn">📂 Open file<input id="file" type="file" hidden></label>
+  <label class="btn" title="Several files are merged by time">📂 Open files<input id="file" type="file" multiple hidden></label>
   <span class="sep"></span>
   <select id="source" title="Live source">
     <option value="sim">Simulated (in page)</option>
@@ -38,7 +38,7 @@
   </select>
   <button id="live">▶ Connect</button>
 </div>
-<logbuch-viewer id="viewer"></logbuch-viewer>
+<logbuch-viewer id="viewer" persist-key="basic-example"></logbuch-viewer>
 
 <!-- Build first (npm run dev does this automatically) -->
 <script src="../../packages/web/dist/logbuch.iife.js"></script>
@@ -51,18 +51,24 @@
 
   async function useConfig(workspace) {
     if (!served) return;
-    viewer.config = await fetch(`../workspaces/${workspace}/logbuch.config.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+    const url = `../workspaces/${workspace}/logbuch.config.json`;
+    const exists = await fetch(url, { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
+    if (exists) await viewer.loadConfig(url); else viewer.config = {};
   }
 
   // ---- prepared example logs ----
   fetch('../workspaces/manifest.json').then((r) => r.json()).then((list) => {
-    for (const item of list) $('ws').add(new Option(item.label, `${item.workspace}/${item.file}`));
+    for (const item of list) $('ws').add(new Option(item.label, item.files ? `${item.workspace}/${item.files.join('|')}` : `${item.workspace}/${item.file}`));
   }).catch(() => { $('ws').disabled = true; $('ws').title = 'Run npm run dev to load the example logs'; });
   async function loadExample(value) {
     disconnect();
     $('ws').value = value;
-    await useConfig(value.split('/')[0]);
-    viewer.load(await (await fetch(`../workspaces/${value}`)).text());
+    const ws = value.split('/')[0];
+    await useConfig(ws);
+    const files = value.slice(ws.length + 1).split('|');
+    if (files.length > 1) {
+      viewer.loadSources(await Promise.all(files.map(async (f) => ({ name: f.split('/').pop(), text: await (await fetch(`../workspaces/${ws}/${f}`)).text() }))));
+    } else viewer.load(await (await fetch(`../workspaces/${value}`)).text());
   }
   $('ws').onchange = () => { if ($('ws').value) loadExample($('ws').value); };
 
@@ -70,7 +76,13 @@
   const samples = BUILTIN_FORMATS.flatMap((f) => f.samples ?? []);
   const simLine = () => samples[Math.floor(Math.random() * samples.length)];
   $('big').onclick = () => { disconnect(); $('ws').value = ''; viewer.config = {}; viewer.load(Array.from({ length: 100000 }, simLine)); };
-  $('file').onchange = async (ev) => { const f = ev.target.files[0]; if (f) { disconnect(); viewer.load(await f.text()); } };
+  $('file').onchange = async (ev) => {
+    const files = [...ev.target.files];
+    if (!files.length) return;
+    disconnect();
+    if (files.length === 1) viewer.load(await files[0].text());
+    else viewer.loadSources(await Promise.all(files.map(async (f) => ({ name: f.name, text: await f.text() }))));
+  };
 
   // ---- live sources ----
   if (fakeBase) {
@@ -108,6 +120,7 @@
   for (const id of ['source', 'kind', 'rate']) $(id).addEventListener('change', () => { if (stop) connect(); });
 
   viewer.addEventListener('logbuch:open-source', (ev) => console.info(`open ${ev.detail.file}:${ev.detail.line}`));
+  viewer.addEventListener('logbuch:watch', (ev) => console.info(`watch ${ev.detail.watch.name}: ${ev.detail.line}`));
 
   // start: prepared custom example when served by npm run dev, generated data otherwise
   if (served) loadExample('custom-format/gateway.log');

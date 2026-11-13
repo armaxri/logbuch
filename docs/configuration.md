@@ -44,7 +44,12 @@ Any other group becomes an extra field (shown in the detail panel, usable in fac
 | `columns` | `Column[]` | Table columns (see below). |
 | `highlights` | `{ field, regex, flags?, background }[]` | Row background when a field matches. |
 | `maxLines` | number | Ring buffer size (default 200,000). |
-| `time` | `{ display?, sourceTimeZone?, year? }` | `display`: `source`, `utc`, `local` or an IANA zone. `sourceTimeZone`: zone for timestamps without offset (default `UTC`). |
+| `availableFormats` | `string[]` | Only these format ids exist; all others are hidden completely (also via the `formats` attribute). |
+| `showFormatSelector` | boolean | Show the format selector in the sidebar (default `true`). |
+| `spans` | `{ name, start: {field?, regex}, end: {field?, regex}, key? }[]` | Duration between a start and an end line; the end line gets `span` and `duration` fields. |
+| `watches` | `{ name, regex, field?, flags?, color?, notify? }[]` | Mark, count and report matching lines (`logbuch:watch`). |
+| `views` | `{ name, query?, exclude?, include?, excludeText?, hiddenColumns?, timeZone?, context? }[]` | Saved views shown in the *Views* menu. |
+| `time` | `{ display?, sourceTimeZone?, year?, gapMs? }` | `display`: `source`, `utc`, `local` or an IANA zone. `sourceTimeZone`: zone for timestamps without offset (default `UTC`). |
 
 ## Format
 
@@ -77,6 +82,8 @@ Any other group becomes an extra field (shown in the detail panel, usable in fac
 
 - `append`: `0x21 · 📡 mqtt` · `replace`: `📡 mqtt` · `prefix`: `📡 mqtt 0x21`
 - `patterns` run after `values`, in order; `$1`, `$<name>` and `$&` work.
+- `decode`: `hex2dec`, `dec2hex`, `hexAscii`, `bytes`, `durationMs`, `epoch` – used when no `values` entry matches, combined like a value (`0x1F · 31`).
+- `valuesFrom`: a CSV (`key,value`) or JSON object file, relative to the config file; inline `values` win.
 - Order of precedence: format/variant → format/`*` → global/variant → global/`*`.
 
 ## Column
@@ -90,3 +97,29 @@ Any other group becomes an extra field (shown in the detail panel, usable in fac
 | `mapped` | `false` shows the raw value. |
 | `visible` | `false` hides the column initially (still parsed; toggle in the Columns menu). |
 | `color`, `align`, `label` | Presentation. |
+
+## Query language
+
+Type into the search box (can be switched off in the ⋯ menu):
+
+| Input | Meaning |
+| --- | --- |
+| `level:error` | field equals (case-insensitive; mapped text works too, e.g. `module:mqtt` for `0x21 · 📡 mqtt`) |
+| `level:error,warn` | any of the values |
+| `thread:worker-*` | wildcard |
+| `file:/client\.c$/` | regex on a field |
+| `-module:net` | exclude |
+| `-"queue full"` | hide lines containing the text |
+| `timeout`, `"two words"` | free text – highlighted, combine with ⏷ to show only matches |
+| `/time(out|d out)/` | free regex |
+
+Field names are the facet/column field names or their labels without spaces (`module`, `level`, `thread`, `file`, `origin`, `pattern`, …).
+
+## Virtual fields
+
+| Field | Meaning |
+| --- | --- |
+| `fmt` | id of the format that matched |
+| `origin` | source name when several logs are merged |
+| `pattern` | the message with numbers, ids, addresses and times masked – groups similar lines |
+| `span`, `duration` | set on the end line of a span |

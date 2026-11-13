@@ -1,13 +1,16 @@
 import '@logbuch/web';
-import type { LogbuchConfig } from '@logbuch/core';
-import type { EntryDetail, ExportDetail, LogbuchViewer, OpenSourceDetail } from '@logbuch/web';
+import type { LogbuchConfig, WatchDefinition } from '@logbuch/core';
+import type { EntryDetail, ExportDetail, LogbuchViewer, OpenSourceDetail, ViewerState } from '@logbuch/web';
 
-declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
+declare function acquireVsCodeApi(): { postMessage(msg: unknown): void; getState(): unknown; setState(s: unknown): void };
 
 type HostMessage =
-  | { type: 'config'; config: LogbuchConfig; timeZone?: string; details?: 'panel' | 'editor' | 'off' }
+  | { type: 'config'; config: LogbuchConfig; timeZone?: string; details?: 'panel' | 'editor' | 'off'; errors?: string[] }
+  | { type: 'state'; state: ViewerState | null }
   | { type: 'load'; lines: string[]; done: boolean; first: boolean }
-  | { type: 'append'; lines: string[] }
+  | { type: 'loadSources'; sources: { name: string; text: string }[] }
+  | { type: 'append'; lines: string[]; origin?: string }
+  | { type: 'compare'; name: string; text: string }
   | { type: 'error'; message: string };
 
 const vscode = acquireVsCodeApi();
@@ -15,6 +18,11 @@ const viewer = document.querySelector('logbuch-viewer') as LogbuchViewer;
 let buffer: string[] = [];
 let detailsMode: 'panel' | 'editor' | 'off' = 'panel';
 viewer.detail = 'none';
+// follow the VS Code theme (light, dark, high contrast); the toggle is hidden in VS Code
+viewer.setAttribute('no-theme-toggle', '');
+const syncTheme = () => viewer.setAttribute('theme', /vscode-(light|high-contrast-light)/.test(document.body.className) ? 'light' : 'dark');
+syncTheme();
+new MutationObserver(syncTheme).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
 window.addEventListener('message', (ev: MessageEvent<HostMessage>) => {
   const m = ev.data;
@@ -24,19 +32,29 @@ window.addEventListener('message', (ev: MessageEvent<HostMessage>) => {
       if (m.timeZone) viewer.setTimeZone(m.timeZone);
       detailsMode = m.details ?? 'panel';
       viewer.detail = detailsMode === 'editor' ? 'panel' : 'none';
-      if (err) vscode.postMessage({ type: 'configError', message: err });
+      const problems = [err, ...(m.errors ?? [])].filter(Boolean);
+      if (problems.length) vscode.postMessage({ type: 'configError', message: problems.join('; ') });
       break;
     }
+    case 'state':
+      if (m.state) viewer.setState(m.state);
+      break;
     case 'load':
       if (m.first) buffer = [];
       buffer.push(...m.lines);
-      if (m.done) { viewer.load(buffer); buffer = []; }
+      if (m.done) { void viewer.load(buffer); buffer = []; }
+      break;
+    case 'loadSources':
+      viewer.loadSources(m.sources);
       break;
     case 'append':
-      viewer.appendLines(m.lines);
+      viewer.appendLines(m.lines, m.origin);
+      break;
+    case 'compare':
+      void viewer.compareWith(m.text, m.name);
       break;
     case 'error':
-      viewer.load([`Logbuch: ${m.message}`]);
+      void viewer.load([`Logbuch: ${m.message}`]);
       break;
   }
 });
@@ -45,17 +63,22 @@ viewer.addEventListener('logbuch:open-source', (ev) => {
   const d = (ev as CustomEvent<OpenSourceDetail>).detail;
   vscode.postMessage({ type: 'openSource', file: d.file, line: d.line });
 });
-
 viewer.addEventListener('logbuch:detail', (ev) => {
   if (detailsMode !== 'panel') return;
   vscode.postMessage({ type: 'detail', detail: (ev as CustomEvent<EntryDetail>).detail });
 });
-
-// Downloads do not work inside webviews: let the extension show a save dialog instead.
+// Downloads and file inputs do not work inside webviews: the extension shows native dialogs.
 viewer.addEventListener('logbuch:export', (ev) => {
   ev.preventDefault();
   const d = (ev as CustomEvent<ExportDetail>).detail;
   vscode.postMessage({ type: 'export', filename: d.filename, content: d.content, lines: d.lines });
+});
+viewer.addEventListener('logbuch:pick-compare', (ev) => { ev.preventDefault(); vscode.postMessage({ type: 'pickCompare' }); });
+viewer.addEventListener('logbuch:state', (ev) => vscode.postMessage({ type: 'state', state: (ev as CustomEvent<ViewerState>).detail }));
+viewer.addEventListener('logbuch:save-view', (ev) => vscode.postMessage({ type: 'saveView', view: (ev as CustomEvent).detail.view }));
+viewer.addEventListener('logbuch:watch', (ev) => {
+  const d = (ev as CustomEvent<{ watch: WatchDefinition; line: string }>).detail;
+  vscode.postMessage({ type: 'watch', name: d.watch.name, notify: !!d.watch.notify, line: d.line });
 });
 
 vscode.postMessage({ type: 'ready' });

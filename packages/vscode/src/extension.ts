@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { promises as fs, watch, type FSWatcher } from 'node:fs';
 import * as path from 'node:path';
-import type { LogbuchConfig } from '@logbuch/core';
+import { resolveExternalMappings, type LogbuchConfig, type ViewDefinition } from '@logbuch/core';
 import type { EntryDetail } from '@logbuch/web';
 import { DetailsViewProvider } from './details';
 
@@ -14,26 +14,39 @@ class LogDocument implements vscode.CustomDocument {
   dispose() {}
 }
 
+let details: DetailsViewProvider;
+let activeUris: vscode.Uri[] | undefined;
+
 export function activate(context: vscode.ExtensionContext) {
-  const details = new DetailsViewProvider((file, line) => openSource(file, line));
-  const provider = new LogbuchEditorProvider(context, details);
+  details = new DetailsViewProvider((file, line) => openSource(file, line));
+  const provider = new LogbuchEditorProvider(context);
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(DetailsViewProvider.id, details),
     vscode.window.registerCustomEditorProvider(VIEW_TYPE, provider, {
       webviewOptions: { retainContextWhenHidden: true },
       supportsMultipleEditorsPerDocument: true,
     }),
-    vscode.commands.registerCommand('logbuch.open', (uri?: vscode.Uri) => {
+    vscode.commands.registerCommand('logbuch.open', (uri?: vscode.Uri, uris?: vscode.Uri[]) => {
+      if (uris && uris.length > 1) { openMerged(context, uris); return; }
       const target = uri ?? vscode.window.activeTextEditor?.document.uri;
       if (target) vscode.commands.executeCommand('vscode.openWith', target, VIEW_TYPE);
     }),
+    vscode.commands.registerCommand('logbuch.openMerged', async (uri?: vscode.Uri, uris?: vscode.Uri[]) => {
+      let picked = uris && uris.length > 1 ? uris : undefined;
+      picked ??= await vscode.window.showOpenDialog({ canSelectMany: true, openLabel: 'Merge', title: 'Logbuch: choose log files to merge by time', filters: { Logs: ['log', 'txt'], All: ['*'] } });
+      if (picked?.length) openMerged(context, picked);
+    }),
     vscode.commands.registerCommand('logbuch.reopenAsText', () => {
-      const uri = provider.activeUri;
+      const uri = activeUris?.[0];
       if (uri) vscode.commands.executeCommand('vscode.openWith', uri, 'default');
     }),
     vscode.commands.registerCommand('logbuch.setDefault', () => setDefault(true)),
     vscode.commands.registerCommand('logbuch.unsetDefault', () => setDefault(false)),
-    vscode.commands.registerCommand('logbuch.openConfig', openWorkspaceConfig),
+    vscode.commands.registerCommand('logbuch.openConfig', () => openWorkspaceConfig()),
+    vscode.commands.registerCommand('logbuch.resetState', async () => {
+      for (const k of context.workspaceState.keys()) if (k.startsWith('logbuch.state:')) await context.workspaceState.update(k, undefined);
+      vscode.window.showInformationMessage('Logbuch: remembered filters, columns and bookmarks were reset. Reopen the log to start fresh.');
+    }),
   );
 }
 
@@ -47,8 +60,12 @@ async function setDefault(on: boolean) {
   vscode.window.showInformationMessage(on ? 'Logbuch now opens .log files by default.' : '.log files open as text again.');
 }
 
-async function openWorkspaceConfig() {
-  const folder = vscode.workspace.workspaceFolders?.[0];
+function configFolder(doc?: vscode.Uri): vscode.WorkspaceFolder | undefined {
+  return (doc && vscode.workspace.getWorkspaceFolder(doc)) ?? vscode.workspace.workspaceFolders?.[0];
+}
+
+async function openWorkspaceConfig(doc?: vscode.Uri) {
+  const folder = configFolder(doc);
   if (!folder) { vscode.window.showWarningMessage('Open a folder first.'); return; }
   const uri = vscode.Uri.joinPath(folder.uri, 'logbuch.config.json');
   try { await vscode.workspace.fs.stat(uri); } catch {
@@ -60,122 +77,193 @@ async function openWorkspaceConfig() {
 
 /**
  * Settings first, then the config files of the workspace folder that contains the log
- * (in a multi-root workspace each folder keeps its own configuration).
+ * (in a multi-root workspace each folder keeps its own configuration). `valuesFrom` files
+ * are loaded relative to the config file that references them.
  */
-async function resolveConfig(doc?: vscode.Uri): Promise<LogbuchConfig> {
-  let config: LogbuchConfig = vscode.workspace.getConfiguration('logbuch', doc).get<LogbuchConfig>('config') ?? {};
-  const own = doc && vscode.workspace.getWorkspaceFolder(doc);
-  const folders = own ? [own] : (vscode.workspace.workspaceFolders ?? []).slice(0, 1);
-  for (const folder of folders) {
+async function resolveConfig(doc?: vscode.Uri): Promise<{ config: LogbuchConfig; errors: string[]; files: vscode.Uri[] }> {
+  const errors: string[] = [];
+  const files: vscode.Uri[] = [];
+  const settings = vscode.workspace.getConfiguration('logbuch', doc).get<LogbuchConfig>('config') ?? {};
+  const base = configFolder(doc)?.uri;
+  let config = (await resolveExternalMappings(settings, (p) => readText(base ? vscode.Uri.joinPath(base, p) : vscode.Uri.file(p)))).config;
+  const folder = configFolder(doc);
+  if (folder) {
     for (const rel of WORKSPACE_CONFIG_FILES) {
+      const uri = vscode.Uri.joinPath(folder.uri, rel);
+      let raw: string;
+      try { raw = await readText(uri); } catch { continue; }
+      files.push(uri);
       try {
-        const raw = await vscode.workspace.fs.readFile(vscode.Uri.joinPath(folder.uri, rel));
-        config = { ...config, ...JSON.parse(Buffer.from(raw).toString('utf8')) };
-      } catch { /* not present or invalid JSON – the JSON schema reports problems */ }
+        const parsed = JSON.parse(raw) as LogbuchConfig;
+        const dir = vscode.Uri.joinPath(uri, '..');
+        const r = await resolveExternalMappings(parsed, (p) => readText(path.isAbsolute(p) ? vscode.Uri.file(p) : vscode.Uri.joinPath(dir, p)));
+        errors.push(...r.errors.map((e) => `${rel}: ${e}`));
+        config = { ...config, ...r.config };
+      } catch (e) {
+        errors.push(`${rel}: ${(e as Error).message}`);
+      }
     }
   }
-  return config;
+  return { config, errors, files };
+}
+
+async function readText(uri: vscode.Uri): Promise<string> {
+  return Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8');
+}
+
+/** Store a saved view in the workspace's logbuch.config.json (created if needed). */
+async function persistView(doc: vscode.Uri, view: ViewDefinition) {
+  const folder = configFolder(doc);
+  if (!folder) return;
+  const uri = vscode.Uri.joinPath(folder.uri, 'logbuch.config.json');
+  let cfg: LogbuchConfig = {};
+  try { cfg = JSON.parse(await readText(uri)); } catch { /* new file */ }
+  const answer = await vscode.window.showInformationMessage(`Save view “${view.name}” to ${vscode.workspace.asRelativePath(uri)} so it is shared with your team?`, 'Save to config', 'Only for me');
+  if (answer !== 'Save to config') return;
+  cfg.views = [...(cfg.views ?? []).filter((v) => v.name !== view.name), view];
+  await vscode.workspace.fs.writeFile(uri, Buffer.from(JSON.stringify(cfg, null, 2) + '\n'));
 }
 
 class LogbuchEditorProvider implements vscode.CustomReadonlyEditorProvider<LogDocument> {
-  activeUri: vscode.Uri | undefined;
-  constructor(private readonly context: vscode.ExtensionContext, private readonly details: DetailsViewProvider) {}
-
+  constructor(private readonly context: vscode.ExtensionContext) {}
   openCustomDocument(uri: vscode.Uri): LogDocument { return new LogDocument(uri); }
-
   async resolveCustomEditor(doc: LogDocument, panel: vscode.WebviewPanel): Promise<void> {
-    const webview = panel.webview;
-    const dist = vscode.Uri.joinPath(this.context.extensionUri, 'dist');
-    webview.options = { enableScripts: true, localResourceRoots: [dist] };
-    webview.html = this.html(webview, vscode.Uri.joinPath(dist, 'webview.js'));
-    this.activeUri = doc.uri;
-    panel.onDidChangeViewState(() => { if (panel.active) this.activeUri = doc.uri; });
+    attachViewer(this.context, panel, [doc.uri]);
+  }
+}
 
-    const disposables: vscode.Disposable[] = [];
-    let watcher: FSWatcher | undefined;
-    let offset = 0;
-    let partial = '';
+function openMerged(context: vscode.ExtensionContext, uris: vscode.Uri[]) {
+  const title = `⚓ ${uris.map((u) => path.basename(u.fsPath)).join(' + ')}`;
+  const panel = vscode.window.createWebviewPanel(VIEW_TYPE + '.merged', title, vscode.ViewColumn.Active, { retainContextWhenHidden: true });
+  attachViewer(context, panel, uris);
+}
 
-    const post = (msg: unknown) => webview.postMessage(msg);
-    const sendConfig = async () => {
-      const settings = vscode.workspace.getConfiguration('logbuch', doc.uri);
-      const tz = settings.get<string>('timeZone') || undefined;
-      post({ type: 'config', config: await resolveConfig(doc.uri), timeZone: tz, details: settings.get<string>('details', 'panel') });
-    };
+/** Wire a webview panel to one log (custom editor) or several logs merged by time. */
+function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPanel, uris: vscode.Uri[]) {
+  const webview = panel.webview;
+  const dist = vscode.Uri.joinPath(context.extensionUri, 'dist');
+  webview.options = { enableScripts: true, localResourceRoots: [dist] };
+  webview.html = html(webview, vscode.Uri.joinPath(dist, 'webview.js'));
+  const first = uris[0];
+  const merged = uris.length > 1;
+  const stateKey = `logbuch.state:${uris.map((u) => u.toString()).join('|')}`;
+  activeUris = uris;
+  panel.onDidChangeViewState(() => { if (panel.active) activeUris = uris; });
 
-    const loadAll = async () => {
-      try {
-        if (doc.uri.scheme === 'file') {
-          const buf = await fs.readFile(doc.uri.fsPath);
-          offset = buf.length;
-          sendLines(buf.toString('utf8'));
-        } else {
-          const buf = await vscode.workspace.fs.readFile(doc.uri);
-          sendLines(Buffer.from(buf).toString('utf8'));
-        }
-      } catch (e) {
-        post({ type: 'error', message: `Cannot read ${doc.uri.fsPath}: ${(e as Error).message}` });
+  const disposables: vscode.Disposable[] = [];
+  const watchers: FSWatcher[] = [];
+  const tails = new Map<string, { offset: number; partial: string }>();
+  const lastNotice = new Map<string, number>();
+  const post = (msg: unknown) => webview.postMessage(msg);
+
+  const sendConfig = async () => {
+    const settings = vscode.workspace.getConfiguration('logbuch', first);
+    const { config, errors } = await resolveConfig(first);
+    post({ type: 'config', config, errors, timeZone: settings.get<string>('timeZone') || undefined, details: settings.get<string>('details', 'panel') });
+  };
+
+  const readAll = async (uri: vscode.Uri) => {
+    if (uri.scheme === 'file') {
+      const buf = await fs.readFile(uri.fsPath);
+      const text = buf.toString('utf8');
+      const partial = text.endsWith('\n') ? '' : text.slice(text.lastIndexOf('\n') + 1);
+      tails.set(uri.fsPath, { offset: buf.length, partial: '' });
+      return { text, partial };
+    }
+    return { text: await readText(uri), partial: '' };
+  };
+
+  const loadAll = async () => {
+    try {
+      if (merged) {
+        const sources = await Promise.all(uris.map(async (u) => ({ name: path.basename(u.fsPath), text: (await readAll(u)).text })));
+        post({ type: 'loadSources', sources });
+        return;
       }
-    };
-    const sendLines = (text: string) => {
+      const { text } = await readAll(first);
       const lines = text.replace(/\r/g, '').split('\n');
-      partial = text.endsWith('\n') ? '' : lines.pop() ?? '';
-      if (lines.length && lines[lines.length - 1] === '' && partial === '') lines.pop();
-      if (!lines.length && !partial) { post({ type: 'load', lines: [], first: true, done: true }); return; }
-      if (partial) { lines.push(partial); partial = ''; }
-      for (let i = 0; i < lines.length || i === 0; i += CHUNK_LINES) {
+      if (lines.length && lines[lines.length - 1] === '') lines.pop();
+      if (!lines.length) { post({ type: 'load', lines: [], first: true, done: true }); return; }
+      for (let i = 0; i < lines.length; i += CHUNK_LINES) {
         post({ type: 'load', lines: lines.slice(i, i + CHUNK_LINES), first: i === 0, done: i + CHUNK_LINES >= lines.length });
       }
-    };
+    } catch (e) {
+      post({ type: 'error', message: `Cannot read ${first.fsPath}: ${(e as Error).message}` });
+    }
+  };
 
-    const tail = async () => {
-      try {
-        const stat = await fs.stat(doc.uri.fsPath);
-        if (stat.size < offset) { await loadAll(); return; } // truncated or rotated
-        if (stat.size === offset) return;
-        const fh = await fs.open(doc.uri.fsPath, 'r');
-        const len = stat.size - offset;
-        const buf = Buffer.alloc(len);
-        await fh.read(buf, 0, len, offset);
-        await fh.close();
-        offset = stat.size;
-        const text = partial + buf.toString('utf8');
-        const lines = text.replace(/\r/g, '').split('\n');
-        partial = lines.pop() ?? '';
-        if (lines.length) post({ type: 'append', lines });
-      } catch { /* file vanished – keep what we have */ }
-    };
+  const tail = async (uri: vscode.Uri) => {
+    const t = tails.get(uri.fsPath);
+    if (!t) return;
+    try {
+      const stat = await fs.stat(uri.fsPath);
+      if (stat.size < t.offset) { await loadAll(); return; } // truncated or rotated
+      if (stat.size === t.offset) return;
+      const fh = await fs.open(uri.fsPath, 'r');
+      const len = stat.size - t.offset;
+      const buf = Buffer.alloc(len);
+      await fh.read(buf, 0, len, t.offset);
+      await fh.close();
+      t.offset = stat.size;
+      const lines = (t.partial + buf.toString('utf8')).replace(/\r/g, '').split('\n');
+      t.partial = lines.pop() ?? '';
+      if (lines.length) post({ type: 'append', lines, origin: merged ? path.basename(uri.fsPath) : undefined });
+    } catch { /* file vanished – keep what we have */ }
+  };
 
-    disposables.push(webview.onDidReceiveMessage(async (m: { type: string; file?: string; line?: number; message?: string; detail?: EntryDetail; filename?: string; content?: string; lines?: number }) => {
-      if (m.type === 'detail' && m.detail) { this.details.show(m.detail); return; }
-      if (m.type === 'export' && m.content != null) { await saveExport(doc.uri, m.filename ?? 'logbuch-export.log', m.content, m.lines ?? 0); return; }
-      if (m.type === 'ready') {
+  disposables.push(webview.onDidReceiveMessage(async (m: {
+    type: string; file?: string; line?: number | string; message?: string; detail?: EntryDetail; filename?: string;
+    content?: string; lines?: number; state?: unknown; view?: ViewDefinition; name?: string; notify?: boolean;
+  }) => {
+    switch (m.type) {
+      case 'ready': {
         await sendConfig();
+        post({ type: 'state', state: context.workspaceState.get(stateKey) ?? null });
         await loadAll();
-        if (doc.uri.scheme === 'file' && vscode.workspace.getConfiguration('logbuch').get<boolean>('follow', true)) {
-          let timer: NodeJS.Timeout | undefined;
-          watcher = watch(doc.uri.fsPath, () => { clearTimeout(timer); timer = setTimeout(tail, 100); });
+        if (vscode.workspace.getConfiguration('logbuch', first).get<boolean>('follow', true)) {
+          for (const u of uris) {
+            if (u.scheme !== 'file') continue;
+            let timer: NodeJS.Timeout | undefined;
+            watchers.push(watch(u.fsPath, () => { clearTimeout(timer); timer = setTimeout(() => tail(u), 100); }));
+          }
         }
-      } else if (m.type === 'openSource' && m.file) {
-        await openSource(m.file, m.line, vscode.workspace.getWorkspaceFolder(doc.uri));
-      } else if (m.type === 'configError') {
-        vscode.window.showErrorMessage(`Logbuch configuration: ${m.message}`);
+        break;
       }
-    }));
+      case 'state': await context.workspaceState.update(stateKey, m.state); break;
+      case 'detail': if (m.detail) details.show(m.detail); break;
+      case 'export': if (m.content != null) await saveExport(first, m.filename ?? 'logbuch-export.log', m.content, m.lines ?? 0); break;
+      case 'openSource': if (m.file) await openSource(m.file, m.line ? +m.line : undefined, vscode.workspace.getWorkspaceFolder(first)); break;
+      case 'configError': vscode.window.showErrorMessage(`Logbuch configuration: ${m.message}`, 'Open config').then((a) => a && openWorkspaceConfig(first)); break;
+      case 'saveView': if (m.view) await persistView(first, m.view); break;
+      case 'pickCompare': {
+        const picked = await vscode.window.showOpenDialog({ canSelectMany: false, openLabel: 'Compare', title: 'Compare with log (A = picked file, B = this log)', defaultUri: vscode.Uri.joinPath(first, '..') });
+        if (picked?.[0]) post({ type: 'compare', name: path.basename(picked[0].fsPath), text: await readText(picked[0]) });
+        break;
+      }
+      case 'watch': {
+        const always = vscode.workspace.getConfiguration('logbuch', first).get<boolean>('notifyWatches', false);
+        if (!m.notify && !always) break;
+        const last = lastNotice.get(m.name!) ?? 0;
+        if (Date.now() - last < 10_000) break; // at most one notification per watch every 10 s
+        lastNotice.set(m.name!, Date.now());
+        vscode.window.showWarningMessage(`Logbuch watch “${m.name}”: ${String(m.line).slice(0, 200)}`);
+        break;
+      }
+    }
+  }));
 
-    const docFolder = vscode.workspace.getWorkspaceFolder(doc.uri);
-    const cfgWatchers = (docFolder ? [docFolder] : vscode.workspace.workspaceFolders ?? []).flatMap((f) =>
-      WORKSPACE_CONFIG_FILES.map((rel) => vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(f, rel))));
-    for (const w of cfgWatchers) { w.onDidChange(sendConfig); w.onDidCreate(sendConfig); w.onDidDelete(sendConfig); disposables.push(w); }
-    disposables.push(vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration('logbuch')) sendConfig(); }));
+  const folder = vscode.workspace.getWorkspaceFolder(first);
+  const cfgWatchers = (folder ? [folder] : vscode.workspace.workspaceFolders ?? []).flatMap((f) =>
+    WORKSPACE_CONFIG_FILES.map((rel) => vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(f, rel))));
+  for (const w of cfgWatchers) { w.onDidChange(sendConfig); w.onDidCreate(sendConfig); w.onDidDelete(sendConfig); disposables.push(w); }
+  disposables.push(vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration('logbuch')) sendConfig(); }));
+  panel.onDidDispose(() => { watchers.forEach((w) => w.close()); disposables.forEach((d) => d.dispose()); });
+}
 
-    panel.onDidDispose(() => { watcher?.close(); disposables.forEach((d) => d.dispose()); });
-  }
-
-  private html(webview: vscode.Webview, script: vscode.Uri): string {
-    const nonce = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
-    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';">
+function html(webview: vscode.Webview, script: vscode.Uri): string {
+  const nonce = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; img-src data:;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 html,body{margin:0;padding:0;height:100%;overflow:hidden}
@@ -189,7 +277,6 @@ logbuch-viewer{height:100vh;
   --logbuch-font-mono:var(--vscode-editor-font-family); --logbuch-font-ui:var(--vscode-font-family);
 }
 </style></head><body><logbuch-viewer></logbuch-viewer><script nonce="${nonce}" src="${webview.asWebviewUri(script)}"></script></body></html>`;
-  }
 }
 
 async function saveExport(source: vscode.Uri, filename: string, content: string, lines: number) {
@@ -208,8 +295,8 @@ async function openSource(file: string, line?: number, folder?: vscode.Workspace
   const hits = await vscode.workspace.findFiles(include, '**/{node_modules,.git,dist,out,build}/**', 200);
   const norm = file.replace(/\\/g, '/');
   const score = (u: vscode.Uri) => {
-    const p = u.path; let s = 0;
-    const parts = norm.split('/').reverse(), pp = p.split('/').reverse();
+    const parts = norm.split('/').reverse(), pp = u.path.split('/').reverse();
+    let s = 0;
     while (s < parts.length && parts[s] === pp[s]) s++;
     return s;
   };

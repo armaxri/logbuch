@@ -1,9 +1,12 @@
 import { compileConfig, type CompiledConfig } from './compile';
+import { levelAlias } from './levels';
 import { displayValue, tryFormat, valueMeta } from './match';
+import { patternOf } from './patterns';
+import { termMatches } from './query';
 import { formatTimestamp, resolveTimestamp, timeOfDay } from './time';
 import type {
   CompiledFormat, FacetResult, FacetValue, FormatDefinition, LogbuchConfig, LogEntry,
-  QueryResult, QueryState, Variant,
+  QueryResult, QueryState, QueryTerm, Variant, WatchDefinition,
 } from './types';
 
 export interface LogStoreOptions {
@@ -11,7 +14,24 @@ export interface LogStoreOptions {
   builtins?: FormatDefinition[];
 }
 
+export interface LogSourceText {
+  /** Shown in the `origin` field/column, e.g. a file name or processor id. */
+  name: string;
+  text: string | string[];
+}
+
+export interface WatchStatus extends WatchDefinition { count: number }
+
 type Listener = () => void;
+type WatchListener = (watch: WatchDefinition, entry: LogEntry) => void;
+
+interface CompiledSpan { name: string; start: { field: string; re: RegExp }; end: { field: string; re: RegExp }; key?: string }
+interface CompiledWatch { def: WatchDefinition; field?: string; re: RegExp; count: number }
+interface OriginState { last: LogEntry | null; block: { fc: CompiledFormat; lines: string[]; start: number } | null }
+
+const VIRTUAL_FIELDS: Record<string, (e: LogEntry) => string | undefined> = {
+  pattern: (e) => patternOf(e),
+};
 
 /**
  * Holds parsed entries. Feed it lines with `append`, read it with `query`.
@@ -24,17 +44,23 @@ export class LogStore {
   dropped = 0;
   /** Duration of the last `load`/`reparse` in ms. */
   lastLoadMs = 0;
+  /** Names of all origins seen (see `loadSources` / `append(lines, origin)`). */
+  origins = new Set<string>();
 
   private builtins: FormatDefinition[];
   private lines: string[] = [];
-  /** Global line number of lines[0]. */
-  private linesBase = 0;
+  private lineOrigins: (string | undefined)[] = [];
   private lineNo = 0;
   private nextId = 0;
-  private last: LogEntry | null = null;
-  private block: { fc: CompiledFormat; lines: string[]; start: number } | null = null;
+  private originState = new Map<string, OriginState>();
   private blockFormats: CompiledFormat[] = [];
+  private spans: CompiledSpan[] = [];
+  private openSpans = new Map<string, LogEntry>();
+  private watches: CompiledWatch[] = [];
+  private extraWatches: WatchDefinition[] = [];
+  private notifyWatches = false;
   private listeners = new Set<Listener>();
+  private watchListeners = new Set<WatchListener>();
 
   constructor(config: LogbuchConfig = {}, options: LogStoreOptions = {}) {
     this.builtins = options.builtins ?? [];
@@ -42,10 +68,20 @@ export class LogStore {
   }
 
   get config(): LogbuchConfig { return this.compiled.config; }
+  get builtinFormats(): FormatDefinition[] { return this.builtins; }
+
+  /* ---------------- configuration ---------------- */
 
   /** Replace the configuration and re-parse everything. Throws on invalid config. */
   setConfig(config: LogbuchConfig, reparse = true): void {
-    this.compiled = compileConfig(config, this.builtins);
+    const compiled = compileConfig(config, this.builtins);
+    const rule = (r: { field?: string; regex: string; flags?: string }, what: string) => {
+      try { return { field: r.field ?? 'msg', re: new RegExp(r.regex, r.flags ?? '') }; } catch (e) { throw new Error(`${what}: ${(e as Error).message}`); }
+    };
+    const spans = (config.spans ?? []).map((s) => ({ name: s.name, key: s.key, start: rule(s.start, `span "${s.name}" start`), end: rule(s.end, `span "${s.name}" end`) }));
+    this.compiled = compiled;
+    this.spans = spans;
+    this.compileWatches();
     this.blockFormats = this.compiled.formats.filter((f) => f.block);
     if (reparse) this.reparse();
   }
@@ -65,28 +101,62 @@ export class LogStore {
     this.setConfig(cfg);
   }
 
-  onChange(fn: Listener): () => void {
-    this.listeners.add(fn);
-    return () => this.listeners.delete(fn);
-  }
-
+  onChange(fn: Listener): () => void { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  /** Called for every appended (live) entry that matches a watch. */
+  onWatch(fn: WatchListener): () => void { this.watchListeners.add(fn); return () => this.watchListeners.delete(fn); }
   private emit() { for (const fn of this.listeners) fn(); }
 
+  /* ---------------- input ---------------- */
+
   /** Replace all content. */
-  load(text: string | string[]): void {
-    const lines = typeof text === 'string' ? text.replace(/\r/g, '').split('\n') : text;
-    if (lines.length && lines[lines.length - 1] === '') lines.pop();
+  load(text: string | string[], origin?: string): void {
     const t0 = now();
     this.reset();
-    this.ingestAll(lines);
-    this.lastLoadMs = now() - t0;
-    this.emit();
+    this.ingestAll(splitLines(text), origin);
+    this.finishLoad(t0);
   }
 
-  /** Append complete lines (a live stream). */
-  append(lines: string[]): void {
+  /** Replace all content with several logs, merged by timestamp. */
+  loadSources(sources: LogSourceText[]): void {
+    const t0 = now();
+    this.reset();
+    for (const s of sources) this.ingestAll(splitLines(s.text), s.name, false);
+    this.closeBlocks();
+    this.finishLoad(t0);
+  }
+
+  /**
+   * Like `load`, but parses in time slices so the UI stays responsive for very large logs.
+   * Calls `onProgress(done, total)` between slices.
+   */
+  async loadAsync(text: string | string[], options: { origin?: string; sliceMs?: number; onProgress?: (done: number, total: number) => void } = {}): Promise<void> {
+    const lines = splitLines(text);
+    const t0 = now();
+    this.reset();
+    const slice = options.sliceMs ?? 25;
+    let i = 0;
+    while (i < lines.length) {
+      const start = now();
+      const prev = this.notifyWatches; this.notifyWatches = false;
+      while (i < lines.length && now() - start < slice) {
+        const end = Math.min(lines.length, i + 2000);
+        for (; i < end; i++) { this.lines.push(lines[i]); this.lineOrigins.push(options.origin); this.ingest(lines[i], this.lineNo++, options.origin); }
+      }
+      this.notifyWatches = prev;
+      options.onProgress?.(i, lines.length);
+      if (i < lines.length) await new Promise((r) => setTimeout(r, 0));
+    }
+    this.closeBlocks();
+    this.finishLoad(t0);
+  }
+
+  /** Append complete lines (a live stream). With `origin`, entries are tagged and merged by time. */
+  append(lines: string[], origin?: string): void {
     if (!lines.length) return;
-    this.ingestAll(lines);
+    this.notifyWatches = true;
+    this.ingestAll(lines, origin, true);
+    this.notifyWatches = false;
+    this.trim();
     this.emit();
   }
 
@@ -94,65 +164,90 @@ export class LogStore {
 
   /** Re-parse the retained raw lines with the current configuration. */
   reparse(): void {
-    const lines = this.lines, base = this.linesBase;
-    this.load(lines);
-    // keep global line numbers stable so removeBefore keeps working after a reparse
-    if (base) { this.linesBase = base; this.lineNo += base; for (const e of this.entries) e.line += base; }
+    const lines = this.lines, origins = this.lineOrigins;
+    const t0 = now();
+    this.reset();
+    for (let i = 0; i < lines.length; i++) { this.lines.push(lines[i]); this.lineOrigins.push(origins[i]); this.ingest(lines[i], this.lineNo++, origins[i]); }
+    this.closeBlocks();
+    this.finishLoad(t0);
   }
 
-  /** Close an open multi-line block (e.g. at end of stream). */
-  flush(): void { if (this.block) { this.closeBlock(); this.emit(); } }
-
-  private reset() {
-    this.lines = []; this.entries = []; this.nextId = 0; this.last = null; this.block = null; this.dropped = 0;
-    this.linesBase = 0; this.lineNo = 0;
-  }
+  /** Close open multi-line blocks (e.g. at end of stream). */
+  flush(): void { this.closeBlocks(); this.emit(); }
 
   /**
-   * Permanently remove all entries before `entry` (and their raw lines), e.g. "remove older logs".
+   * Permanently remove all entries before `entry`, e.g. "remove older logs".
    * Survives `reparse`. Returns the number of removed entries.
    */
   removeBefore(entry: LogEntry): number {
     const idx = this.entries.indexOf(entry);
     if (idx <= 0) return 0;
     this.entries.splice(0, idx);
-    const cut = Math.max(0, Math.min(this.lines.length, entry.line - this.linesBase));
-    this.lines.splice(0, cut);
-    this.linesBase += cut;
+    this.rebuildLines();
+    this.recountWatches();
     this.emit();
     return idx;
   }
 
-  private ingestAll(lines: string[]) {
-    for (const l of lines) { this.lines.push(l); this.ingest(l, this.lineNo++); }
+  private finishLoad(t0: number) {
+    if (this.origins.size > 1) this.sortByTime();
     this.trim();
+    this.lastLoadMs = now() - t0;
+    this.emit();
   }
 
-  private ingest(line: string, lineNo: number) {
-    if (this.block) {
-      this.block.lines.push(line);
-      if (this.block.fc.block!.end.test(line) || this.block.lines.length >= this.block.fc.block!.maxLines) this.closeBlock();
+  private reset() {
+    this.lines = []; this.lineOrigins = []; this.entries = []; this.nextId = 0; this.lineNo = 0; this.dropped = 0;
+    this.originState.clear(); this.openSpans.clear(); this.origins.clear(); this.epochKnown = null;
+    for (const w of this.watches) w.count = 0;
+  }
+
+  private rebuildLines() {
+    this.lines = []; this.lineOrigins = [];
+    for (const e of this.entries) for (const l of e.raw.split('\n')) { this.lines.push(l); this.lineOrigins.push(e.fields.origin); }
+  }
+
+  private ingestAll(lines: string[], origin?: string, live = false) {
+    for (const l of lines) { this.lines.push(l); this.lineOrigins.push(origin); this.ingest(l, this.lineNo++, origin, live); }
+    if (!live) this.trim();
+  }
+
+  private state(origin = ''): OriginState {
+    let s = this.originState.get(origin);
+    if (!s) { s = { last: null, block: null }; this.originState.set(origin, s); }
+    return s;
+  }
+
+  private ingest(line: string, lineNo: number, origin?: string, live = false) {
+    if (origin) this.origins.add(origin);
+    const st = this.state(origin);
+    if (st.block) {
+      st.block.lines.push(line);
+      if (st.block.fc.block!.end.test(line) || st.block.lines.length >= st.block.fc.block!.maxLines) this.closeBlock(st, origin, live);
       return;
     }
-    const last = this.last;
+    const last = st.last;
     if (last?.format?.continuation && last.format.continuation.test(line)) {
       (last.extra ??= []).push(line);
       last.raw += '\n' + line;
+      last.pattern = undefined;
       return;
     }
     for (const fc of this.blockFormats) {
       const b = fc.block!;
-      if (b.start.test(line) && !b.end.test(line)) { this.block = { fc, lines: [line], start: lineNo }; return; }
+      if (b.start.test(line) && !b.end.test(line)) { st.block = { fc, lines: [line], start: lineNo }; return; }
     }
-    this.push(line, this.match(line), lineNo);
+    this.push(st, line, this.match(line), lineNo, origin, live);
   }
 
-  private closeBlock() {
-    const { fc, lines, start } = this.block!;
-    this.block = null;
+  private closeBlocks() { for (const [origin, st] of this.originState) if (st.block) this.closeBlock(st, origin || undefined, false); }
+
+  private closeBlock(st: OriginState, origin: string | undefined, live: boolean) {
+    const { fc, lines, start } = st.block!;
+    st.block = null;
     const text = lines.join(fc.block!.join);
     const f = tryFormat(fc, text);
-    this.push(lines.join('\n'), f ? { fc, f } : this.match(text), start);
+    this.push(st, lines.join('\n'), f ? { fc, f } : this.match(text), start, origin, live);
   }
 
   private match(line: string): { fc: CompiledFormat; f: Record<string, string> } | null {
@@ -163,20 +258,129 @@ export class LogStore {
     return null;
   }
 
-  private push(raw: string, r: { fc: CompiledFormat; f: Record<string, string> } | null, line: number) {
+  private push(st: OriginState, raw: string, r: { fc: CompiledFormat; f: Record<string, string> } | null, line: number, origin: string | undefined, live: boolean) {
     let e: LogEntry;
     if (r) {
+      if (origin) r.f.origin = origin;
       e = {
         id: this.nextId++, line, raw, format: r.fc, fields: r.f,
         ts: resolveTimestamp(r.f, { zone: r.fc.timeZone, year: this.compiled.year }),
         tod: timeOfDay(r.f.time),
       };
-      this.last = e;
+      st.last = e;
     } else {
-      e = { id: this.nextId++, line, raw, fields: {}, ts: null, tod: null, unparsed: true };
-      this.last = null;
+      e = { id: this.nextId++, line, raw, fields: origin ? { origin } : {}, ts: null, tod: null, unparsed: true };
+      st.last = null;
     }
-    this.entries.push(e);
+    if (this.spans.length) this.applySpans(e);
+    if (this.watches.length) this.applyWatches(e);
+    if (live && origin && this.origins.size > 1) this.insertByTime(e);
+    else this.entries.push(e);
+  }
+
+  private applySpans(e: LogEntry) {
+    const key = (e.ts ?? e.tod);
+    for (const s of this.spans) {
+      const k = `${s.name}\u0000${s.key ? e.fields[s.key] ?? '' : ''}\u0000${e.fields.origin ?? ''}`;
+      const endVal = e.unparsed && s.end.field === 'msg' ? e.raw : e.fields[s.end.field];
+      if (endVal != null && s.end.re.test(endVal)) {
+        const start = this.openSpans.get(k);
+        if (start) {
+          const sk = start.ts ?? start.tod;
+          if (sk != null && key != null) { e.fields.span = s.name; e.fields.duration = String(Math.max(0, key - sk)); }
+          this.openSpans.delete(k);
+        }
+      }
+      const startVal = e.unparsed && s.start.field === 'msg' ? e.raw : e.fields[s.start.field];
+      if (startVal != null && s.start.re.test(startVal)) this.openSpans.set(k, e);
+    }
+  }
+
+  /* ---------------- watches ---------------- */
+
+  private compileWatches() {
+    const defs = [...(this.compiled.config.watches ?? []), ...this.extraWatches];
+    this.watches = defs.map((d) => {
+      try { return { def: d, field: d.field, re: new RegExp(d.regex, d.flags ?? 'i'), count: 0 }; }
+      catch (e) { throw new Error(`watch "${d.name}": ${(e as Error).message}`); }
+    });
+  }
+
+  private applyWatches(e: LogEntry) {
+    e.watch = undefined;
+    for (let i = 0; i < this.watches.length; i++) {
+      const w = this.watches[i];
+      const v = w.field ? e.fields[w.field] : e.raw;
+      if (v == null || !w.re.test(v)) continue;
+      w.count++;
+      if (e.watch === undefined) e.watch = i;
+      if (this.notifyWatches) for (const fn of this.watchListeners) fn(w.def, e);
+    }
+  }
+
+  private recountWatches() {
+    for (const w of this.watches) w.count = 0;
+    for (const e of this.entries) this.applyWatches(e);
+  }
+
+  /** Add a watch at runtime (not part of the config). */
+  addWatch(def: WatchDefinition): void {
+    this.extraWatches.push(def);
+    this.compileWatches();
+    this.recountWatches();
+    this.emit();
+  }
+
+  removeWatch(name: string): void {
+    this.extraWatches = this.extraWatches.filter((w) => w.name !== name);
+    this.compileWatches();
+    this.recountWatches();
+    this.emit();
+  }
+
+  watchStatus(): WatchStatus[] { return this.watches.map((w) => ({ ...w.def, count: w.count })); }
+  watchOf(e: LogEntry): WatchDefinition | undefined { return e.watch !== undefined ? this.watches[e.watch]?.def : undefined; }
+  get runtimeWatches(): WatchDefinition[] { return [...this.extraWatches]; }
+
+  /* ---------------- ordering & trimming ---------------- */
+
+  /** Time key used for ordering, ranges and the timeline: epoch ms, or ms-of-day if no dates are known. */
+  timeKey(e: LogEntry): number | null { return e.ts ?? (this.hasEpoch() ? null : e.tod); }
+
+  private epochKnown: boolean | null = null;
+  private hasEpoch(): boolean {
+    if (this.epochKnown === null || this.entries.length < 50) {
+      let found = false;
+      for (let i = 0; i < Math.min(this.entries.length, 2000); i++) if (this.entries[i].ts != null) { found = true; break; }
+      this.epochKnown = found;
+    }
+    return this.epochKnown;
+  }
+
+  /** Stable merge by time; entries without a time keep the time of their predecessor (same origin). */
+  private sortByTime() {
+    const carry = new Map<string, number>();
+    const keyed = this.entries.map((e, i) => {
+      const o = e.fields.origin ?? '';
+      let k = this.timeKey(e);
+      if (k == null) k = carry.get(o) ?? -Infinity; else carry.set(o, k);
+      return { e, k, i };
+    });
+    keyed.sort((a, b) => a.k - b.k || a.i - b.i);
+    this.entries = keyed.map((x) => x.e);
+  }
+
+  private insertByTime(e: LogEntry) {
+    const k = this.timeKey(e);
+    const n = this.entries.length;
+    if (k == null || !n) { this.entries.push(e); return; }
+    let i = n;
+    for (let steps = 0; i > 0 && steps < 20000; steps++) {
+      const pk = this.timeKey(this.entries[i - 1]);
+      if (pk == null || pk <= k) break;
+      i--;
+    }
+    if (i === n) this.entries.push(e); else this.entries.splice(i, 0, e);
   }
 
   private trim() {
@@ -185,12 +389,23 @@ export class LogStore {
       const cut = this.entries.length - max;
       this.entries.splice(0, cut);
       this.dropped += cut;
+      this.rebuildLines();
+      this.recountWatches();
+    } else if (this.lines.length > max * 1.5) {
+      this.rebuildLines();
     }
-    if (this.lines.length > max * 1.5) { const cut = this.lines.length - max; this.lines.splice(0, cut); this.linesBase += cut; }
+  }
+
+  /* ---------------- presentation helpers ---------------- */
+
+  /** Value of a field, including virtual fields such as `pattern`. */
+  value(e: LogEntry, field: string): string | undefined {
+    const v = VIRTUAL_FIELDS[field];
+    return v ? v(e) : e.fields[field];
   }
 
   /** Mapped display text of a field. */
-  display(entry: LogEntry, field: string, value = entry.fields[field]): string {
+  display(entry: LogEntry, field: string, value = this.value(entry, field)): string {
     return displayValue(entry, field, value);
   }
 
@@ -219,59 +434,106 @@ export class LogStore {
     return out;
   }
 
+  /** Lowercase aliases for the query language: field names and their labels. */
+  fieldAliases(): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const f of this.config.facets ?? []) { out[f.field.toLowerCase()] = f.field; if (f.label) out[f.label.toLowerCase().replace(/\s+/g, '')] = f.field; }
+    for (const c of this.config.columns ?? []) if (c.field && c.label) out[c.label.toLowerCase().replace(/\s+/g, '')] ??= c.field;
+    Object.assign(out, { lvl: 'level', severity: 'level', message: 'msg', format: 'fmt', source: 'app', module: 'app' });
+    for (const f of this.config.facets ?? []) out[f.field.toLowerCase()] = f.field;
+    return out;
+  }
+
+  /* ---------------- query ---------------- */
+
   /** Filter, search and count facets in one pass. */
   query(state: QueryState = {}): QueryResult {
     const facetsDef = this.config.facets ?? [];
     const nF = facetsDef.length;
+    const facetFieldsArr = facetsDef.map((f) => f.field);
     const excluded = facetsDef.map((f) => state.excluded?.[f.field]);
     const counts = facetsDef.map(() => new Map<string, number>());
     const firsts = facetsDef.map(() => new Map<string, LogEntry>());
     const formatCounts = new Map<string, number>();
-    const view: LogEntry[] = [];
     const { re, error } = buildSearch(state);
     const test = (e: LogEntry) => { re!.lastIndex = 0; return re!.test(e.raw); };
     const searchFilter = !!(state.onlyMatches && re);
     const showUnparsed = state.showUnparsed ?? true;
-    const facetFields = new Set(facetsDef.map((f) => f.field));
+    const facetFields = new Set(facetFieldsArr);
     const extraExcluded = Object.entries(state.excluded ?? {}).filter(([f, set]) => !facetFields.has(f) && set.size);
     const included = Object.entries(state.included ?? {}).filter(([, set]) => set.size);
     const excludeText = (state.excludeText ?? []).filter(Boolean);
-    const fromId = state.fromId ?? -Infinity, toId = state.toId ?? Infinity;
-    const otherFilters = (e: LogEntry) => {
-      if (e.id < fromId || e.id > toId) return false;
+    const terms = (state.terms ?? []).map((t): QueryTerm => (t.field === 'level' && t.values ? { ...t, values: t.values.map((v) => (v.includes('*') ? v : levelAlias(v))) } : t));
+    const entries = this.entries;
+    const fromPos = state.fromId !== undefined ? entries.findIndex((e) => e.id === state.fromId) : 0;
+    const toPos = state.toId !== undefined ? entries.findIndex((e) => e.id === state.toId) : entries.length - 1;
+    const fromTime = state.fromTime ?? -Infinity, toTime = state.toTime ?? Infinity;
+    const timeFilter = state.fromTime !== undefined || state.toTime !== undefined;
+    const context = Math.max(0, state.context ?? 0);
+
+    const otherFilters = (e: LogEntry, pos: number) => {
+      if (pos < fromPos || (toPos >= 0 && pos > toPos)) return false;
+      if (timeFilter) { const k = this.timeKey(e); if (k != null && (k < fromTime || k > toTime)) return false; }
       for (const t of excludeText) if (e.raw.includes(t)) return false;
+      for (const t of terms) {
+        let hit: boolean;
+        if (t.field) { const raw = this.value(e, t.field); hit = termMatches(t, raw, raw === undefined ? undefined : displayValue(e, t.field, raw)); }
+        else if (t.regex) { t.regex.lastIndex = 0; hit = t.regex.test(e.raw); }
+        else hit = e.raw.toLowerCase().includes((t.text ?? '').toLowerCase());
+        if (hit === t.negate) return false;
+      }
       if (e.unparsed) return !included.length && !extraExcluded.length;
-      for (const [f, set] of extraExcluded) { const v = e.fields[f]; if (v !== undefined && set.has(v)) return false; }
-      for (const [f, set] of included) { const v = e.fields[f]; if (v === undefined || !set.has(v)) return false; }
+      for (const [f, set] of extraExcluded) { const v = this.value(e, f); if (v !== undefined && set.has(v)) return false; }
+      for (const [f, set] of included) { const v = this.value(e, f); if (v === undefined || !set.has(v)) return false; }
       return true;
     };
-    let unparsed = 0;
 
-    for (const e of this.entries) {
+    const keep = new Uint8Array(entries.length);
+    let unparsed = 0, kept = 0;
+    for (let pos = 0; pos < entries.length; pos++) {
+      const e = entries[pos];
       if (e.unparsed) {
         unparsed++;
-        if (showUnparsed && otherFilters(e) && (!searchFilter || test(e))) view.push(e);
+        if (showUnparsed && otherFilters(e, pos) && (!searchFilter || test(e))) { keep[pos] = 1; kept++; }
         continue;
       }
       formatCounts.set(e.format!.id, (formatCounts.get(e.format!.id) ?? 0) + 1);
       let fails = 0, failIdx = -1;
+      const vals: (string | undefined)[] = new Array(nF);
       for (let i = 0; i < nF; i++) {
-        const v = e.fields[facetsDef[i].field];
+        const v = this.value(e, facetFieldsArr[i]);
+        vals[i] = v;
         if (v === undefined) continue;
         if (!firsts[i].has(v)) firsts[i].set(v, e);
         if (excluded[i]?.has(v)) { fails++; failIdx = i; }
       }
-      if (!otherFilters(e) || (searchFilter && !test(e))) continue;
+      if (!otherFilters(e, pos) || (searchFilter && !test(e))) continue;
       if (fails === 0) {
-        for (let i = 0; i < nF; i++) {
-          const v = e.fields[facetsDef[i].field];
-          if (v !== undefined) counts[i].set(v, (counts[i].get(v) ?? 0) + 1);
-        }
-        view.push(e);
+        for (let i = 0; i < nF; i++) { const v = vals[i]; if (v !== undefined) counts[i].set(v, (counts[i].get(v) ?? 0) + 1); }
+        keep[pos] = 1; kept++;
       } else if (fails === 1) {
-        const v = e.fields[facetsDef[failIdx].field];
+        const v = vals[failIdx]!;
         counts[failIdx].set(v, (counts[failIdx].get(v) ?? 0) + 1);
       }
+    }
+
+    const view: LogEntry[] = [];
+    const contextIds = new Set<number>();
+    if (context && kept < entries.length) {
+      let until = -1;
+      for (let pos = 0; pos < entries.length; pos++) {
+        if (keep[pos]) {
+          for (let b = Math.max(0, pos - context, until + 1); b < pos; b++) { view.push(entries[b]); contextIds.add(entries[b].id); }
+          view.push(entries[pos]);
+          until = Math.max(until, pos);
+          let a = pos + 1;
+          for (; a <= Math.min(entries.length - 1, pos + context) && !keep[a]; a++) { view.push(entries[a]); contextIds.add(entries[a].id); }
+          until = Math.max(until, a - 1);
+          pos = Math.max(pos, a - 1);
+        }
+      }
+    } else {
+      for (let pos = 0; pos < entries.length; pos++) if (keep[pos]) view.push(entries[pos]);
     }
 
     const matches: number[] = [];
@@ -289,7 +551,7 @@ export class LogStore {
       return { field: fd.field, label: fd.label ?? fd.field, search: !!fd.search, values };
     });
 
-    return { view, matches, facets, formatCounts, searchRegex: re, searchError: error, total: this.entries.length, unparsed };
+    return { view, matches, facets, formatCounts, searchRegex: re, searchError: error, total: entries.length, unparsed, contextIds };
   }
 
   private sortValues(field: string, values: string[]): string[] {
@@ -301,12 +563,23 @@ export class LogStore {
       const o = this.compiled.slots.map((s) => s.def.id);
       return values.sort((a, b) => rank(o, a) - rank(o, b));
     }
+    if (field === 'pattern') {
+      const c = new Map<string, number>();
+      for (const e of this.entries) { const p = patternOf(e); c.set(p, (c.get(p) ?? 0) + 1); }
+      return values.sort((a, b) => (c.get(b) ?? 0) - (c.get(a) ?? 0));
+    }
     return values.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   }
 }
 
 const rank = (order: string[], v: string) => { const i = order.indexOf(v); return i < 0 ? 1e6 : i; };
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+function splitLines(text: string | string[]): string[] {
+  const lines = typeof text === 'string' ? text.replace(/\r/g, '').split('\n') : [...text];
+  if (lines.length && lines[lines.length - 1] === '') lines.pop();
+  return lines;
+}
 
 export function buildSearch(state: QueryState): { re: RegExp | null; error?: string } {
   const s = state.search;

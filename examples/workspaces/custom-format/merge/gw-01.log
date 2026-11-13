@@ -1,0 +1,600 @@
+I E gw-01 0x21 2026-11-13T09:12:05.051Z <mqtt-client> src/mqtt/client.c:55 | [mqtt] connected to broker
+I I gw-01 0x21 2026-11-13T09:12:05.061Z <mqtt-client> src/mqtt/client.c:21 | [mqtt] connected to broker
+D I gw-01 0x10 2026-11-13T09:12:05.070Z <io-worker> src/storage/cache.c:31 | disk quota at 87%
+I D gw-01 0x40 2026-11-13T09:12:05.073Z <uploader> src/sync/upload.c:26 | uploaded batch of 64 records, took 312 ms
+I W gw-01 0x40 2026-11-13T09:12:05.084Z <uploader> src/sync/upload.c:40 | upload rejected: HTTP 503, retry 2/5
+I I gw-01 0x21 2026-11-13T09:12:05.088Z <mqtt-client> src/mqtt/client.c:53 | [mqtt] connected to broker
+D I gw-01 0x11 2026-11-13T09:12:05.090Z <net-io> src/net/socket.c:22 | connect to upstream timed out
+D D gw-01 0x21 2026-11-13T09:12:05.090Z <mqtt-client> src/mqtt/client.c:46 | [mqtt] subscribe home/+/temperature
+I D gw-01 0x40 2026-11-13T09:12:05.093Z <uploader> src/sync/upload.c:35 | sync complete
+I S gw-01 0x10 2026-11-13T09:12:05.096Z <io-worker> src/storage/cache.c:23 | cache warmed: 1532 entries
+I I gw-01 0x10 2026-11-13T09:12:05.104Z <io-worker> src/storage/cache.c:46 | cache warmed: 1532 entries
+I I gw-01 0x21 2026-11-13T09:12:05.114Z <mqtt-client> src/mqtt/client.c:28 | [mqtt] connected to broker
+D I gw-01 0x10 2026-11-13T09:12:05.118Z <io-worker> src/storage/cache.c:16 | disk quota at 87%
+I I gw-01 0x21 2026-11-13T09:12:05.119Z <mqtt-client> src/mqtt/client.c:60 | [mqtt] connected to broker
+I S gw-01 0x10 2026-11-13T09:12:05.124Z <io-worker> src/storage/cache.c:23 | journal replay complete
+I I gw-01 0x20 2026-11-13T09:12:05.132Z <poller> src/sensors/poll.c:14 | sensor calibrated
+I W gw-01 0x20 2026-11-13T09:12:05.627Z <poller> src/sensors/poll.c:55 | read temperature=21.4C humidity=48%
+D I gw-01 0x11 2026-11-13T09:12:05.639Z <net-io> src/net/socket.c:5 | connect to upstream timed out
+I I gw-01 0x11 2026-11-13T09:12:05.645Z <net-io> src/net/socket.c:42 | peer reset connection, retry 1/5
+I S gw-01 0x10 2026-11-13T09:12:05.652Z <io-worker> src/storage/cache.c:30 | journal replay complete
+I I gw-01 0x11 2026-11-13T09:12:05.656Z <net-io> src/net/socket.c:25 | listening on 0.0.0.0:8443
+D S gw-01 0x11 2026-11-13T09:12:05.666Z <net-io> src/net/socket.c:9 | connect to upstream timed out
+I S gw-01 0x11 2026-11-13T09:12:05.671Z <net-io> src/net/socket.c:43 | connect to upstream timed out
+I I gw-01 0x10 2026-11-13T09:12:05.677Z <io-worker> src/storage/cache.c:43 | disk quota at 87%
+I I gw-01 0x20 2026-11-13T09:12:05.681Z <poller> src/sensors/poll.c:58 | sensor calibrated
+I D gw-01 0x20 2026-11-13T09:12:05.691Z <poller> src/sensors/poll.c:47 | read temperature=21.4C humidity=48%
+I I gw-01 0x11 2026-11-13T09:12:05.698Z <net-io> src/net/socket.c:5 | peer reset connection, retry 1/5
+I W gw-01 0x40 2026-11-13T09:12:05.708Z <uploader> src/sync/upload.c:11 | sync complete
+D I gw-01 0x21 2026-11-13T09:12:05.714Z <mqtt-client> src/mqtt/client.c:10 | [mqtt] subscribe home/+/temperature
+I S gw-01 0x40 2026-11-13T09:12:05.718Z <uploader> src/sync/upload.c:23 | sync complete
+I I gw-01 0x20 2026-11-13T09:12:05.727Z <poller> src/sensors/poll.c:43 | sensor calibrated
+I I gw-01 0x20 2026-11-13T09:12:05.737Z <poller> src/sensors/poll.c:13 | i2c bus 1 addr 0x77 nack
+I I gw-01 0x11 2026-11-13T09:12:05.742Z <net-io> src/net/socket.c:18 | peer reset connection, retry 1/5
+I D gw-01 0x20 2026-11-13T09:12:05.745Z <poller> src/sensors/poll.c:45 | read temperature=21.4C humidity=48%
+I I gw-01 0x11 2026-11-13T09:12:05.754Z <net-io> src/net/socket.c:5 | connect to upstream timed out
+I S gw-01 0x21 2026-11-13T09:12:05.764Z <mqtt-client> src/mqtt/client.c:35 | [mqtt] connected to broker
+I I gw-01 0x21 2026-11-13T09:12:05.767Z <mqtt-client> src/mqtt/client.c:18 | [mqtt] subscribe home/+/temperature
+I I gw-01 0x20 2026-11-13T09:12:05.778Z <poller> src/sensors/poll.c:37 | i2c bus 1 addr 0x77 nack
+DUMP BEGIN 2026-11-13T09:12:06.720Z 0x10
+  state=DEGRADED queue=478
+  peers=4 uptime=5039s
+DUMP END
+I I gw-01 0x21 2026-11-13T09:12:06.723Z <mqtt-client> src/mqtt/client.c:59 | [mqtt] connected to broker
+I I gw-01 0x20 2026-11-13T09:12:06.733Z <poller> src/sensors/poll.c:56 | i2c bus 1 addr 0x77 nack
+I D gw-01 0x10 2026-11-13T09:12:06.735Z <io-worker> src/storage/cache.c:33 | cache warmed: 1532 entries
+D W gw-01 0x40 2026-11-13T09:12:06.740Z <uploader> src/sync/upload.c:15 | uploaded batch of 64 records, took 312 ms
+I I gw-01 0x21 2026-11-13T09:12:06.751Z <mqtt-client> src/mqtt/client.c:13 | [mqtt] outbound queue full, message dropped
+I I gw-01 0x21 2026-11-13T09:12:06.754Z <mqtt-client> src/mqtt/client.c:51 | [mqtt] connected to broker
+I S gw-01 0x10 2026-11-13T09:12:06.757Z <io-worker> src/storage/cache.c:24 | disk quota at 87%
+D S gw-01 0x20 2026-11-13T09:12:06.761Z <poller> src/sensors/poll.c:28 | read temperature=21.4C humidity=48%
+I E gw-01 0x40 2026-11-13T09:12:06.766Z <uploader> src/sync/upload.c:32 | upload rejected: HTTP 503, retry 2/5
+D I gw-01 0x11 2026-11-13T09:12:06.773Z <net-io> src/net/socket.c:16 | connect to upstream timed out
+D W gw-01 0x20 2026-11-13T09:12:06.773Z <poller> src/sensors/poll.c:26 | sensor calibrated
+D I gw-01 0x21 2026-11-13T09:12:06.782Z <mqtt-client> src/mqtt/client.c:35 | [mqtt] outbound queue full, message dropped
+I I gw-01 0x21 2026-11-13T09:12:06.794Z <mqtt-client> src/mqtt/client.c:27 | [mqtt] outbound queue full, message dropped
+I I gw-01 0x11 2026-11-13T09:12:06.802Z <net-io> src/net/socket.c:36 | peer reset connection, retry 1/5
+I I gw-01 0x20 2026-11-13T09:12:06.813Z <poller> src/sensors/poll.c:32 | sensor calibrated
+I I gw-01 0x11 2026-11-13T09:12:06.820Z <net-io> src/net/socket.c:50 | connect to upstream timed out
+I D gw-01 0x21 2026-11-13T09:12:06.825Z <mqtt-client> src/mqtt/client.c:27 | [mqtt] outbound queue full, message dropped
+I D gw-01 0x40 2026-11-13T09:12:06.833Z <uploader> src/sync/upload.c:11 | upload rejected: HTTP 503, retry 2/5
+D I gw-01 0x21 2026-11-13T09:12:06.833Z <mqtt-client> src/mqtt/client.c:40 | [mqtt] connected to broker
+I W gw-01 0x20 2026-11-13T09:12:06.833Z <poller> src/sensors/poll.c:29 | read temperature=21.4C humidity=48%
+I I gw-01 0x11 2026-11-13T09:12:07.509Z <net-io> src/net/socket.c:10 | listening on 0.0.0.0:8443
+I I gw-01 0x20 2026-11-13T09:12:07.511Z <poller> src/sensors/poll.c:28 | sensor calibrated
+I I gw-01 0x40 2026-11-13T09:12:07.517Z <uploader> src/sync/upload.c:50 | uploaded batch of 64 records, took 312 ms
+D D gw-01 0x10 2026-11-13T09:12:07.519Z <io-worker> src/storage/cache.c:47 | disk quota at 87%
+I I gw-01 0x10 2026-11-13T09:12:07.524Z <io-worker> src/storage/cache.c:6 | journal replay complete
+I I gw-01 0x11 2026-11-13T09:12:07.526Z <net-io> src/net/socket.c:19 | listening on 0.0.0.0:8443
+DUMP BEGIN 2026-11-13T09:12:08.884Z 0x21
+  state=DEGRADED queue=458
+  peers=8 uptime=1800s
+DUMP END
+I I gw-01 0x21 2026-11-13T09:12:08.893Z <mqtt-client> src/mqtt/client.c:33 | [mqtt] outbound queue full, message dropped
+D W gw-01 0x11 2026-11-13T09:12:08.896Z <net-io> src/net/socket.c:40 | listening on 0.0.0.0:8443
+D E gw-01 0x21 2026-11-13T09:12:08.906Z <mqtt-client> src/mqtt/client.c:52 | [mqtt] connected to broker
+D D gw-01 0x21 2026-11-13T09:12:08.907Z <mqtt-client> src/mqtt/client.c:32 | [mqtt] outbound queue full, message dropped
+I S gw-01 0x10 2026-11-13T09:12:08.914Z <io-worker> src/storage/cache.c:5 | cache warmed: 1532 entries
+I I gw-01 0x20 2026-11-13T09:12:08.914Z <poller> src/sensors/poll.c:13 | read temperature=21.4C humidity=48%
+I D gw-01 0x10 2026-11-13T09:12:08.915Z <io-worker> src/storage/cache.c:12 | journal replay complete
+I E gw-01 0x10 2026-11-13T09:12:08.924Z <io-worker> src/storage/cache.c:9 | journal replay complete
+D I gw-01 0x21 2026-11-13T09:12:08.930Z <mqtt-client> src/mqtt/client.c:45 | [mqtt] subscribe home/+/temperature
+I S gw-01 0x11 2026-11-13T09:12:08.934Z <net-io> src/net/socket.c:50 | connect to upstream timed out
+D I gw-01 0x40 2026-11-13T09:12:08.945Z <uploader> src/sync/upload.c:47 | sync complete
+D E gw-01 0x11 2026-11-13T09:12:09.495Z <net-io> src/net/socket.c:27 | listening on 0.0.0.0:8443
+D W gw-01 0x21 2026-11-13T09:12:09.507Z <mqtt-client> src/mqtt/client.c:30 | [mqtt] outbound queue full, message dropped
+I W gw-01 0x21 2026-11-13T09:12:09.509Z <mqtt-client> src/mqtt/client.c:24 | [mqtt] outbound queue full, message dropped
+I I gw-01 0x40 2026-11-13T09:12:09.521Z <uploader> src/sync/upload.c:55 | sync complete
+I I gw-01 0x20 2026-11-13T09:12:09.532Z <poller> src/sensors/poll.c:12 | read temperature=21.4C humidity=48%
+I E gw-01 0x20 2026-11-13T09:12:09.534Z <poller> src/sensors/poll.c:40 | i2c bus 1 addr 0x77 nack
+I E gw-01 0x10 2026-11-13T09:12:09.538Z <io-worker> src/storage/cache.c:48 | disk quota at 87%
+D S gw-01 0x21 2026-11-13T09:12:09.542Z <mqtt-client> src/mqtt/client.c:20 | [mqtt] outbound queue full, message dropped
+D W gw-01 0x10 2026-11-13T09:12:09.543Z <io-worker> src/storage/cache.c:34 | cache warmed: 1532 entries
+D W gw-01 0x20 2026-11-13T09:12:09.549Z <poller> src/sensors/poll.c:19 | sensor calibrated
+I I gw-01 0x11 2026-11-13T09:12:09.549Z <net-io> src/net/socket.c:58 | listening on 0.0.0.0:8443
+DUMP BEGIN 2026-11-13T09:12:09.556Z 0x10
+  state=DEGRADED queue=454
+  peers=9 uptime=9084s
+DUMP END
+I I gw-01 0x21 2026-11-13T09:12:09.567Z <mqtt-client> src/mqtt/client.c:44 | [mqtt] outbound queue full, message dropped
+I D gw-01 0x10 2026-11-13T09:12:10.210Z <io-worker> src/storage/cache.c:32 | cache warmed: 1532 entries
+I D gw-01 0x11 2026-11-13T09:12:10.216Z <net-io> src/net/socket.c:29 | listening on 0.0.0.0:8443
+I I gw-01 0x11 2026-11-13T09:12:10.217Z <net-io> src/net/socket.c:47 | peer reset connection, retry 1/5
+I S gw-01 0x10 2026-11-13T09:12:10.218Z <io-worker> src/storage/cache.c:38 | cache warmed: 1532 entries
+D I gw-01 0x10 2026-11-13T09:12:10.228Z <io-worker> src/storage/cache.c:5 | disk quota at 87%
+D E gw-01 0x10 2026-11-13T09:12:10.231Z <io-worker> src/storage/cache.c:48 | cache warmed: 1532 entries
+I S gw-01 0x40 2026-11-13T09:12:10.241Z <uploader> src/sync/upload.c:27 | upload rejected: HTTP 503, retry 2/5
+I S gw-01 0x11 2026-11-13T09:12:10.248Z <net-io> src/net/socket.c:21 | listening on 0.0.0.0:8443
+D D gw-01 0x11 2026-11-13T09:12:10.257Z <net-io> src/net/socket.c:25 | connect to upstream timed out
+I S gw-01 0x21 2026-11-13T09:12:10.258Z <mqtt-client> src/mqtt/client.c:20 | [mqtt] subscribe home/+/temperature
+I I gw-01 0x10 2026-11-13T09:12:10.268Z <io-worker> src/storage/cache.c:34 | journal replay complete
+D D gw-01 0x11 2026-11-13T09:12:10.273Z <net-io> src/net/socket.c:18 | peer reset connection, retry 1/5
+I S gw-01 0x21 2026-11-13T09:12:10.281Z <mqtt-client> src/mqtt/client.c:21 | [mqtt] outbound queue full, message dropped
+D W gw-01 0x10 2026-11-13T09:12:10.284Z <io-worker> src/storage/cache.c:36 | cache warmed: 1532 entries
+I E gw-01 0x21 2026-11-13T09:12:10.288Z <mqtt-client> src/mqtt/client.c:32 | [mqtt] connected to broker
+I W gw-01 0x11 2026-11-13T09:12:10.289Z <net-io> src/net/socket.c:42 | listening on 0.0.0.0:8443
+I W gw-01 0x10 2026-11-13T09:12:10.296Z <io-worker> src/storage/cache.c:21 | disk quota at 87%
+I I gw-01 0x20 2026-11-13T09:12:10.297Z <poller> src/sensors/poll.c:47 | sensor calibrated
+I I gw-01 0x10 2026-11-13T09:12:10.298Z <io-worker> src/storage/cache.c:55 | disk quota at 87%
+I E gw-01 0x20 2026-11-13T09:12:10.298Z <poller> src/sensors/poll.c:18 | read temperature=21.4C humidity=48%
+I W gw-01 0x40 2026-11-13T09:12:10.306Z <uploader> src/sync/upload.c:54 | upload rejected: HTTP 503, retry 2/5
+I I gw-01 0x20 2026-11-13T09:12:10.309Z <poller> src/sensors/poll.c:40 | i2c bus 1 addr 0x77 nack
+I I gw-01 0x40 2026-11-13T09:12:10.317Z <uploader> src/sync/upload.c:53 | upload rejected: HTTP 503, retry 2/5
+DUMP BEGIN 2026-11-13T09:12:10.320Z 0x10
+  state=DEGRADED queue=450
+  peers=3 uptime=3593s
+DUMP END
+I W gw-01 0x10 2026-11-13T09:12:10.328Z <io-worker> src/storage/cache.c:21 | disk quota at 87%
+D W gw-01 0x20 2026-11-13T09:12:10.334Z <poller> src/sensors/poll.c:30 | read temperature=21.4C humidity=48%
+I S gw-01 0x10 2026-11-13T09:12:10.338Z <io-worker> src/storage/cache.c:22 | journal replay complete
+I E gw-01 0x40 2026-11-13T09:12:10.345Z <uploader> src/sync/upload.c:42 | uploaded batch of 64 records, took 312 ms
+I S gw-01 0x21 2026-11-13T09:12:10.356Z <mqtt-client> src/mqtt/client.c:58 | [mqtt] subscribe home/+/temperature
+I E gw-01 0x21 2026-11-13T09:12:10.361Z <mqtt-client> src/mqtt/client.c:14 | [mqtt] subscribe home/+/temperature
+I I gw-01 0x20 2026-11-13T09:12:10.363Z <poller> src/sensors/poll.c:49 | i2c bus 1 addr 0x77 nack
+D I gw-01 0x21 2026-11-13T09:12:10.373Z <mqtt-client> src/mqtt/client.c:58 | [mqtt] subscribe home/+/temperature
+D I gw-01 0x40 2026-11-13T09:12:10.381Z <uploader> src/sync/upload.c:37 | upload rejected: HTTP 503, retry 2/5
+I E gw-01 0x21 2026-11-13T09:12:10.384Z <mqtt-client> src/mqtt/client.c:24 | [mqtt] connected to broker
+DUMP BEGIN 2026-11-13T09:12:10.395Z 0x10
+  state=DEGRADED queue=475
+  peers=5 uptime=8483s
+DUMP END
+I I gw-01 0x21 2026-11-13T09:12:10.403Z <mqtt-client> src/mqtt/client.c:18 | [mqtt] outbound queue full, message dropped
+I W gw-01 0x10 2026-11-13T09:12:10.410Z <io-worker> src/storage/cache.c:38 | journal replay complete
+I I gw-01 0x21 2026-11-13T09:12:10.410Z <mqtt-client> src/mqtt/client.c:48 | [mqtt] subscribe home/+/temperature
+I I gw-01 0x10 2026-11-13T09:12:10.415Z <io-worker> src/storage/cache.c:37 | disk quota at 87%
+D W gw-01 0x20 2026-11-13T09:12:10.419Z <poller> src/sensors/poll.c:56 | i2c bus 1 addr 0x77 nack
+D S gw-01 0x11 2026-11-13T09:12:10.425Z <net-io> src/net/socket.c:16 | connect to upstream timed out
+I D gw-01 0x20 2026-11-13T09:12:10.435Z <poller> src/sensors/poll.c:29 | i2c bus 1 addr 0x77 nack
+I S gw-01 0x20 2026-11-13T09:12:10.439Z <poller> src/sensors/poll.c:56 | i2c bus 1 addr 0x77 nack
+I I gw-01 0x10 2026-11-13T09:12:10.441Z <io-worker> src/storage/cache.c:16 | cache warmed: 1532 entries
+D W gw-01 0x40 2026-11-13T09:12:10.446Z <uploader> src/sync/upload.c:41 | sync complete
+I S gw-01 0x10 2026-11-13T09:12:10.454Z <io-worker> src/storage/cache.c:6 | cache warmed: 1532 entries
+I D gw-01 0x40 2026-11-13T09:12:10.466Z <uploader> src/sync/upload.c:37 | uploaded batch of 64 records, took 312 ms
+I D gw-01 0x20 2026-11-13T09:12:10.476Z <poller> src/sensors/poll.c:36 | i2c bus 1 addr 0x77 nack
+D D gw-01 0x11 2026-11-13T09:12:10.482Z <net-io> src/net/socket.c:59 | connect to upstream timed out
+I E gw-01 0x11 2026-11-13T09:12:10.493Z <net-io> src/net/socket.c:51 | peer reset connection, retry 1/5
+I W gw-01 0x11 2026-11-13T09:12:10.824Z <net-io> src/net/socket.c:40 | peer reset connection, retry 1/5
+D E gw-01 0x21 2026-11-13T09:12:11.406Z <mqtt-client> src/mqtt/client.c:32 | [mqtt] subscribe home/+/temperature
+D I gw-01 0x21 2026-11-13T09:12:11.410Z <mqtt-client> src/mqtt/client.c:25 | [mqtt] outbound queue full, message dropped
+I I gw-01 0x10 2026-11-13T09:12:11.422Z <io-worker> src/storage/cache.c:30 | cache warmed: 1532 entries
+I I gw-01 0x11 2026-11-13T09:12:11.422Z <net-io> src/net/socket.c:35 | connect to upstream timed out
+I E gw-01 0x20 2026-11-13T09:12:11.422Z <poller> src/sensors/poll.c:19 | sensor calibrated
+D I gw-01 0x40 2026-11-13T09:12:11.434Z <uploader> src/sync/upload.c:41 | upload rejected: HTTP 503, retry 2/5
+I E gw-01 0x11 2026-11-13T09:12:11.438Z <net-io> src/net/socket.c:49 | connect to upstream timed out
+D W gw-01 0x20 2026-11-13T09:12:11.442Z <poller> src/sensors/poll.c:38 | sensor calibrated
+D I gw-01 0x11 2026-11-13T09:12:11.448Z <net-io> src/net/socket.c:57 | peer reset connection, retry 1/5
+I I gw-01 0x40 2026-11-13T09:12:11.450Z <uploader> src/sync/upload.c:37 | sync complete
+I S gw-01 0x40 2026-11-13T09:12:11.459Z <uploader> src/sync/upload.c:32 | sync complete
+D I gw-01 0x40 2026-11-13T09:12:11.460Z <uploader> src/sync/upload.c:56 | sync complete
+I S gw-01 0x20 2026-11-13T09:12:11.464Z <poller> src/sensors/poll.c:42 | read temperature=21.4C humidity=48%
+I S gw-01 0x11 2026-11-13T09:12:11.472Z <net-io> src/net/socket.c:59 | listening on 0.0.0.0:8443
+D I gw-01 0x11 2026-11-13T09:12:11.480Z <net-io> src/net/socket.c:52 | listening on 0.0.0.0:8443
+I E gw-01 0x10 2026-11-13T09:12:11.484Z <io-worker> src/storage/cache.c:23 | journal replay complete
+D S gw-01 0x40 2026-11-13T09:12:11.491Z <uploader> src/sync/upload.c:42 | upload rejected: HTTP 503, retry 2/5
+I I gw-01 0x21 2026-11-13T09:12:11.492Z <mqtt-client> src/mqtt/client.c:48 | [mqtt] outbound queue full, message dropped
+I I gw-01 0x20 2026-11-13T09:12:11.498Z <poller> src/sensors/poll.c:50 | read temperature=21.4C humidity=48%
+I I gw-01 0x20 2026-11-13T09:12:11.507Z <poller> src/sensors/poll.c:41 | read temperature=21.4C humidity=48%
+D I gw-01 0x11 2026-11-13T09:12:11.509Z <net-io> src/net/socket.c:58 | peer reset connection, retry 1/5
+I I gw-01 0x10 2026-11-13T09:12:11.518Z <io-worker> src/storage/cache.c:13 | journal replay complete
+I S gw-01 0x20 2026-11-13T09:12:11.518Z <poller> src/sensors/poll.c:16 | sensor calibrated
+D E gw-01 0x21 2026-11-13T09:12:11.525Z <mqtt-client> src/mqtt/client.c:38 | [mqtt] subscribe home/+/temperature
+I D gw-01 0x11 2026-11-13T09:12:11.526Z <net-io> src/net/socket.c:20 | peer reset connection, retry 1/5
+I D gw-01 0x11 2026-11-13T09:12:11.536Z <net-io> src/net/socket.c:10 | listening on 0.0.0.0:8443
+D I gw-01 0x21 2026-11-13T09:12:11.542Z <mqtt-client> src/mqtt/client.c:25 | [mqtt] connected to broker
+D I gw-01 0x11 2026-11-13T09:12:11.553Z <net-io> src/net/socket.c:60 | connect to upstream timed out
+D I gw-01 0x10 2026-11-13T09:12:11.559Z <io-worker> src/storage/cache.c:35 | cache warmed: 1532 entries
+I D gw-01 0x21 2026-11-13T09:12:11.565Z <mqtt-client> src/mqtt/client.c:9 | [mqtt] connected to broker
+I I gw-01 0x11 2026-11-13T09:12:11.577Z <net-io> src/net/socket.c:11 | connect to upstream timed out
+I D gw-01 0x21 2026-11-13T09:12:11.587Z <mqtt-client> src/mqtt/client.c:39 | [mqtt] outbound queue full, message dropped
+D S gw-01 0x21 2026-11-13T09:12:11.596Z <mqtt-client> src/mqtt/client.c:44 | [mqtt] subscribe home/+/temperature
+D I gw-01 0x11 2026-11-13T09:12:11.603Z <net-io> src/net/socket.c:46 | listening on 0.0.0.0:8443
+I I gw-01 0x21 2026-11-13T09:12:11.615Z <mqtt-client> src/mqtt/client.c:18 | [mqtt] connected to broker
+D W gw-01 0x10 2026-11-13T09:12:11.624Z <io-worker> src/storage/cache.c:27 | cache warmed: 1532 entries
+D W gw-01 0x10 2026-11-13T09:12:11.632Z <io-worker> src/storage/cache.c:16 | disk quota at 87%
+DUMP BEGIN 2026-11-13T09:12:11.641Z 0x21
+  state=DEGRADED queue=378
+  peers=8 uptime=4098s
+DUMP END
+I I gw-01 0x20 2026-11-13T09:12:11.647Z <poller> src/sensors/poll.c:45 | read temperature=21.4C humidity=48%
+DUMP BEGIN 2026-11-13T09:12:11.658Z 0x10
+  state=RUNNING queue=389
+  peers=6 uptime=9970s
+DUMP END
+D D gw-01 0x20 2026-11-13T09:12:11.659Z <poller> src/sensors/poll.c:34 | i2c bus 1 addr 0x77 nack
+I D gw-01 0x10 2026-11-13T09:12:11.663Z <io-worker> src/storage/cache.c:49 | cache warmed: 1532 entries
+I E gw-01 0x21 2026-11-13T09:12:11.667Z <mqtt-client> src/mqtt/client.c:20 | [mqtt] outbound queue full, message dropped
+I W gw-01 0x40 2026-11-13T09:12:11.671Z <uploader> src/sync/upload.c:38 | upload rejected: HTTP 503, retry 2/5
+I S gw-01 0x10 2026-11-13T09:12:11.675Z <io-worker> src/storage/cache.c:46 | cache warmed: 1532 entries
+I S gw-01 0x20 2026-11-13T09:12:11.680Z <poller> src/sensors/poll.c:41 | sensor calibrated
+D E gw-01 0x11 2026-11-13T09:12:11.687Z <net-io> src/net/socket.c:53 | peer reset connection, retry 1/5
+I I gw-01 0x40 2026-11-13T09:12:11.693Z <uploader> src/sync/upload.c:38 | uploaded batch of 64 records, took 312 ms
+D I gw-01 0x21 2026-11-13T09:12:11.694Z <mqtt-client> src/mqtt/client.c:43 | [mqtt] subscribe home/+/temperature
+D S gw-01 0x10 2026-11-13T09:12:12.043Z <io-worker> src/storage/cache.c:12 | cache warmed: 1532 entries
+I I gw-01 0x40 2026-11-13T09:12:12.048Z <uploader> src/sync/upload.c:47 | upload rejected: HTTP 503, retry 2/5
+D I gw-01 0x21 2026-11-13T09:12:12.049Z <mqtt-client> src/mqtt/client.c:14 | [mqtt] connected to broker
+I I gw-01 0x11 2026-11-13T09:12:12.051Z <net-io> src/net/socket.c:49 | peer reset connection, retry 1/5
+I E gw-01 0x11 2026-11-13T09:12:12.063Z <net-io> src/net/socket.c:12 | connect to upstream timed out
+I S gw-01 0x20 2026-11-13T09:12:12.067Z <poller> src/sensors/poll.c:23 | i2c bus 1 addr 0x77 nack
+D I gw-01 0x40 2026-11-13T09:12:12.068Z <uploader> src/sync/upload.c:36 | upload rejected: HTTP 503, retry 2/5
+D E gw-01 0x10 2026-11-13T09:12:12.074Z <io-worker> src/storage/cache.c:33 | journal replay complete
+I S gw-01 0x21 2026-11-13T09:12:12.082Z <mqtt-client> src/mqtt/client.c:46 | [mqtt] outbound queue full, message dropped
+I D gw-01 0x11 2026-11-13T09:12:12.083Z <net-io> src/net/socket.c:37 | listening on 0.0.0.0:8443
+I I gw-01 0x10 2026-11-13T09:12:12.085Z <io-worker> src/storage/cache.c:53 | cache warmed: 1532 entries
+I W gw-01 0x20 2026-11-13T09:12:12.093Z <poller> src/sensors/poll.c:43 | sensor calibrated
+I D gw-01 0x20 2026-11-13T09:12:12.096Z <poller> src/sensors/poll.c:29 | read temperature=21.4C humidity=48%
+D I gw-01 0x21 2026-11-13T09:12:12.099Z <mqtt-client> src/mqtt/client.c:40 | [mqtt] outbound queue full, message dropped
+I I gw-01 0x21 2026-11-13T09:12:12.104Z <mqtt-client> src/mqtt/client.c:52 | [mqtt] outbound queue full, message dropped
+D E gw-01 0x11 2026-11-13T09:12:12.106Z <net-io> src/net/socket.c:57 | connect to upstream timed out
+I E gw-01 0x10 2026-11-13T09:12:12.113Z <io-worker> src/storage/cache.c:40 | cache warmed: 1532 entries
+I S gw-01 0x11 2026-11-13T09:12:12.117Z <net-io> src/net/socket.c:45 | peer reset connection, retry 1/5
+D I gw-01 0x10 2026-11-13T09:12:12.124Z <io-worker> src/storage/cache.c:25 | cache warmed: 1532 entries
+D I gw-01 0x10 2026-11-13T09:12:12.132Z <io-worker> src/storage/cache.c:25 | journal replay complete
+D S gw-01 0x21 2026-11-13T09:12:12.132Z <mqtt-client> src/mqtt/client.c:21 | [mqtt] connected to broker
+I E gw-01 0x40 2026-11-13T09:12:12.140Z <uploader> src/sync/upload.c:47 | upload rejected: HTTP 503, retry 2/5
+I S gw-01 0x10 2026-11-13T09:12:12.146Z <io-worker> src/storage/cache.c:34 | journal replay complete
+D I gw-01 0x40 2026-11-13T09:12:12.153Z <uploader> src/sync/upload.c:53 | sync complete
+D S gw-01 0x21 2026-11-13T09:12:12.159Z <mqtt-client> src/mqtt/client.c:54 | [mqtt] outbound queue full, message dropped
+D I gw-01 0x11 2026-11-13T09:12:12.163Z <net-io> src/net/socket.c:42 | connect to upstream timed out
+I S gw-01 0x40 2026-11-13T09:12:12.172Z <uploader> src/sync/upload.c:6 | sync complete
+I E gw-01 0x21 2026-11-13T09:12:12.180Z <mqtt-client> src/mqtt/client.c:16 | [mqtt] connected to broker
+I I gw-01 0x11 2026-11-13T09:12:12.192Z <net-io> src/net/socket.c:59 | connect to upstream timed out
+I D gw-01 0x21 2026-11-13T09:12:12.195Z <mqtt-client> src/mqtt/client.c:21 | [mqtt] outbound queue full, message dropped
+D D gw-01 0x40 2026-11-13T09:12:12.202Z <uploader> src/sync/upload.c:53 | sync complete
+D W gw-01 0x40 2026-11-13T09:12:12.214Z <uploader> src/sync/upload.c:59 | uploaded batch of 64 records, took 312 ms
+I I gw-01 0x40 2026-11-13T09:12:12.226Z <uploader> src/sync/upload.c:8 | uploaded batch of 64 records, took 312 ms
+D W gw-01 0x40 2026-11-13T09:12:12.230Z <uploader> src/sync/upload.c:14 | upload rejected: HTTP 503, retry 2/5
+I I gw-01 0x21 2026-11-13T09:12:12.230Z <mqtt-client> src/mqtt/client.c:33 | [mqtt] connected to broker
+I E gw-01 0x10 2026-11-13T09:12:12.236Z <io-worker> src/storage/cache.c:38 | disk quota at 87%
+DUMP BEGIN 2026-11-13T09:12:12.245Z 0x10
+  state=DEGRADED queue=334
+  peers=8 uptime=3571s
+DUMP END
+DUMP BEGIN 2026-11-13T09:12:12.255Z 0x10
+  state=DEGRADED queue=38
+  peers=7 uptime=5075s
+DUMP END
+D W gw-01 0x21 2026-11-13T09:12:12.553Z <mqtt-client> src/mqtt/client.c:20 | [mqtt] subscribe home/+/temperature
+D W gw-01 0x20 2026-11-13T09:12:12.562Z <poller> src/sensors/poll.c:24 | sensor calibrated
+D S gw-01 0x40 2026-11-13T09:12:12.573Z <uploader> src/sync/upload.c:52 | upload rejected: HTTP 503, retry 2/5
+I I gw-01 0x11 2026-11-13T09:12:12.573Z <net-io> src/net/socket.c:50 | peer reset connection, retry 1/5
+D E gw-01 0x40 2026-11-13T09:12:12.584Z <uploader> src/sync/upload.c:56 | sync complete
+D S gw-01 0x40 2026-11-13T09:12:12.586Z <uploader> src/sync/upload.c:38 | uploaded batch of 64 records, took 312 ms
+I D gw-01 0x21 2026-11-13T09:12:12.590Z <mqtt-client> src/mqtt/client.c:19 | [mqtt] outbound queue full, message dropped
+I E gw-01 0x21 2026-11-13T09:12:12.591Z <mqtt-client> src/mqtt/client.c:33 | [mqtt] outbound queue full, message dropped
+DUMP BEGIN 2026-11-13T09:12:12.592Z 0x21
+  state=DEGRADED queue=401
+  peers=1 uptime=3864s
+DUMP END
+I D gw-01 0x21 2026-11-13T09:12:13.099Z <mqtt-client> src/mqtt/client.c:51 | [mqtt] outbound queue full, message dropped
+I E gw-01 0x21 2026-11-13T09:12:13.107Z <mqtt-client> src/mqtt/client.c:11 | [mqtt] outbound queue full, message dropped
+I S gw-01 0x11 2026-11-13T09:12:13.109Z <net-io> src/net/socket.c:34 | peer reset connection, retry 1/5
+I I gw-01 0x11 2026-11-13T09:12:13.114Z <net-io> src/net/socket.c:7 | listening on 0.0.0.0:8443
+D I gw-01 0x10 2026-11-13T09:12:13.117Z <io-worker> src/storage/cache.c:26 | cache warmed: 1532 entries
+I W gw-01 0x40 2026-11-13T09:12:13.122Z <uploader> src/sync/upload.c:25 | uploaded batch of 64 records, took 312 ms
+D D gw-01 0x20 2026-11-13T09:12:13.132Z <poller> src/sensors/poll.c:32 | read temperature=21.4C humidity=48%
+I W gw-01 0x10 2026-11-13T09:12:13.134Z <io-worker> src/storage/cache.c:21 | cache warmed: 1532 entries
+I E gw-01 0x21 2026-11-13T09:12:13.140Z <mqtt-client> src/mqtt/client.c:36 | [mqtt] subscribe home/+/temperature
+D D gw-01 0x21 2026-11-13T09:12:13.142Z <mqtt-client> src/mqtt/client.c:16 | [mqtt] subscribe home/+/temperature
+D I gw-01 0x21 2026-11-13T09:12:13.150Z <mqtt-client> src/mqtt/client.c:14 | [mqtt] connected to broker
+D D gw-01 0x10 2026-11-13T09:12:13.160Z <io-worker> src/storage/cache.c:43 | journal replay complete
+I I gw-01 0x20 2026-11-13T09:12:13.168Z <poller> src/sensors/poll.c:11 | sensor calibrated
+D W gw-01 0x40 2026-11-13T09:12:13.179Z <uploader> src/sync/upload.c:27 | upload rejected: HTTP 503, retry 2/5
+D I gw-01 0x10 2026-11-13T09:12:13.180Z <io-worker> src/storage/cache.c:20 | journal replay complete
+I I gw-01 0x21 2026-11-13T09:12:13.182Z <mqtt-client> src/mqtt/client.c:44 | [mqtt] outbound queue full, message dropped
+I I gw-01 0x20 2026-11-13T09:12:13.193Z <poller> src/sensors/poll.c:10 | sensor calibrated
+D I gw-01 0x11 2026-11-13T09:12:13.197Z <net-io> src/net/socket.c:22 | connect to upstream timed out
+I E gw-01 0x11 2026-11-13T09:12:13.208Z <net-io> src/net/socket.c:14 | listening on 0.0.0.0:8443
+DUMP BEGIN 2026-11-13T09:12:13.208Z 0x21
+  state=DEGRADED queue=234
+  peers=4 uptime=1187s
+DUMP END
+I E gw-01 0x21 2026-11-13T09:12:13.216Z <mqtt-client> src/mqtt/client.c:33 | [mqtt] connected to broker
+I D gw-01 0x40 2026-11-13T09:12:13.219Z <uploader> src/sync/upload.c:20 | sync complete
+I W gw-01 0x20 2026-11-13T09:12:13.228Z <poller> src/sensors/poll.c:18 | sensor calibrated
+D I gw-01 0x21 2026-11-13T09:12:13.240Z <mqtt-client> src/mqtt/client.c:43 | [mqtt] connected to broker
+I W gw-01 0x11 2026-11-13T09:12:13.252Z <net-io> src/net/socket.c:30 | listening on 0.0.0.0:8443
+I S gw-01 0x20 2026-11-13T09:12:13.262Z <poller> src/sensors/poll.c:8 | i2c bus 1 addr 0x77 nack
+D I gw-01 0x11 2026-11-13T09:12:13.271Z <net-io> src/net/socket.c:59 | connect to upstream timed out
+I D gw-01 0x20 2026-11-13T09:12:13.283Z <poller> src/sensors/poll.c:41 | i2c bus 1 addr 0x77 nack
+I W gw-01 0x40 2026-11-13T09:12:13.288Z <uploader> src/sync/upload.c:12 | upload rejected: HTTP 503, retry 2/5
+D S gw-01 0x40 2026-11-13T09:12:13.289Z <uploader> src/sync/upload.c:56 | upload rejected: HTTP 503, retry 2/5
+D E gw-01 0x11 2026-11-13T09:12:13.291Z <net-io> src/net/socket.c:52 | connect to upstream timed out
+I I gw-01 0x21 2026-11-13T09:12:13.298Z <mqtt-client> src/mqtt/client.c:51 | [mqtt] connected to broker
+D I gw-01 0x10 2026-11-13T09:12:13.306Z <io-worker> src/storage/cache.c:26 | journal replay complete
+I E gw-01 0x21 2026-11-13T09:12:13.310Z <mqtt-client> src/mqtt/client.c:22 | [mqtt] subscribe home/+/temperature
+I I gw-01 0x10 2026-11-13T09:12:13.316Z <io-worker> src/storage/cache.c:13 | journal replay complete
+I I gw-01 0x11 2026-11-13T09:12:13.322Z <net-io> src/net/socket.c:44 | listening on 0.0.0.0:8443
+I I gw-01 0x11 2026-11-13T09:12:13.322Z <net-io> src/net/socket.c:51 | connect to upstream timed out
+D D gw-01 0x20 2026-11-13T09:12:13.332Z <poller> src/sensors/poll.c:41 | read temperature=21.4C humidity=48%
+I I gw-01 0x40 2026-11-13T09:12:13.980Z <uploader> src/sync/upload.c:26 | sync complete
+D E gw-01 0x10 2026-11-13T09:12:13.987Z <io-worker> src/storage/cache.c:29 | journal replay complete
+I D gw-01 0x21 2026-11-13T09:12:13.998Z <mqtt-client> src/mqtt/client.c:17 | [mqtt] outbound queue full, message dropped
+I I gw-01 0x20 2026-11-13T09:12:14.008Z <poller> src/sensors/poll.c:47 | read temperature=21.4C humidity=48%
+D W gw-01 0x40 2026-11-13T09:12:14.015Z <uploader> src/sync/upload.c:7 | sync complete
+DUMP BEGIN 2026-11-13T09:12:14.022Z 0x10
+  state=DEGRADED queue=283
+  peers=3 uptime=6578s
+DUMP END
+I W gw-01 0x20 2026-11-13T09:12:14.022Z <poller> src/sensors/poll.c:14 | i2c bus 1 addr 0x77 nack
+I D gw-01 0x11 2026-11-13T09:12:14.022Z <net-io> src/net/socket.c:49 | connect to upstream timed out
+D I gw-01 0x10 2026-11-13T09:12:14.034Z <io-worker> src/storage/cache.c:34 | journal replay complete
+D D gw-01 0x40 2026-11-13T09:12:14.035Z <uploader> src/sync/upload.c:48 | uploaded batch of 64 records, took 312 ms
+I S gw-01 0x11 2026-11-13T09:12:14.039Z <net-io> src/net/socket.c:42 | peer reset connection, retry 1/5
+I E gw-01 0x40 2026-11-13T09:12:14.487Z <uploader> src/sync/upload.c:25 | sync complete
+D S gw-01 0x40 2026-11-13T09:12:14.491Z <uploader> src/sync/upload.c:32 | uploaded batch of 64 records, took 312 ms
+I D gw-01 0x21 2026-11-13T09:12:14.499Z <mqtt-client> src/mqtt/client.c:55 | [mqtt] outbound queue full, message dropped
+I S gw-01 0x21 2026-11-13T09:12:14.503Z <mqtt-client> src/mqtt/client.c:30 | [mqtt] subscribe home/+/temperature
+D I gw-01 0x20 2026-11-13T09:12:14.505Z <poller> src/sensors/poll.c:58 | sensor calibrated
+I W gw-01 0x21 2026-11-13T09:12:14.507Z <mqtt-client> src/mqtt/client.c:24 | [mqtt] subscribe home/+/temperature
+D S gw-01 0x10 2026-11-13T09:12:14.519Z <io-worker> src/storage/cache.c:42 | journal replay complete
+I S gw-01 0x10 2026-11-13T09:12:14.520Z <io-worker> src/storage/cache.c:25 | cache warmed: 1532 entries
+I I gw-01 0x20 2026-11-13T09:12:14.527Z <poller> src/sensors/poll.c:46 | sensor calibrated
+D S gw-01 0x11 2026-11-13T09:12:14.538Z <net-io> src/net/socket.c:10 | peer reset connection, retry 1/5
+I I gw-01 0x20 2026-11-13T09:12:14.542Z <poller> src/sensors/poll.c:29 | sensor calibrated
+D I gw-01 0x10 2026-11-13T09:12:14.547Z <io-worker> src/storage/cache.c:31 | cache warmed: 1532 entries
+D W gw-01 0x11 2026-11-13T09:12:14.554Z <net-io> src/net/socket.c:46 | peer reset connection, retry 1/5
+D W gw-01 0x21 2026-11-13T09:12:14.565Z <mqtt-client> src/mqtt/client.c:57 | [mqtt] outbound queue full, message dropped
+I W gw-01 0x11 2026-11-13T09:12:14.571Z <net-io> src/net/socket.c:54 | peer reset connection, retry 1/5
+I D gw-01 0x10 2026-11-13T09:12:14.580Z <io-worker> src/storage/cache.c:19 | disk quota at 87%
+I S gw-01 0x11 2026-11-13T09:12:14.584Z <net-io> src/net/socket.c:20 | peer reset connection, retry 1/5
+I I gw-01 0x11 2026-11-13T09:12:15.561Z <net-io> src/net/socket.c:12 | connect to upstream timed out
+I W gw-01 0x21 2026-11-13T09:12:15.569Z <mqtt-client> src/mqtt/client.c:52 | [mqtt] subscribe home/+/temperature
+I W gw-01 0x11 2026-11-13T09:12:15.570Z <net-io> src/net/socket.c:35 | connect to upstream timed out
+I S gw-01 0x40 2026-11-13T09:12:15.572Z <uploader> src/sync/upload.c:40 | uploaded batch of 64 records, took 312 ms
+I S gw-01 0x40 2026-11-13T09:12:15.583Z <uploader> src/sync/upload.c:27 | uploaded batch of 64 records, took 312 ms
+I W gw-01 0x20 2026-11-13T09:12:15.585Z <poller> src/sensors/poll.c:27 | sensor calibrated
+I D gw-01 0x11 2026-11-13T09:12:15.595Z <net-io> src/net/socket.c:21 | connect to upstream timed out
+D E gw-01 0x21 2026-11-13T09:12:15.603Z <mqtt-client> src/mqtt/client.c:29 | [mqtt] subscribe home/+/temperature
+I S gw-01 0x20 2026-11-13T09:12:15.612Z <poller> src/sensors/poll.c:43 | i2c bus 1 addr 0x77 nack
+I E gw-01 0x11 2026-11-13T09:12:15.617Z <net-io> src/net/socket.c:8 | connect to upstream timed out
+I W gw-01 0x20 2026-11-13T09:12:16.932Z <poller> src/sensors/poll.c:22 | i2c bus 1 addr 0x77 nack
+I D gw-01 0x10 2026-11-13T09:12:16.944Z <io-worker> src/storage/cache.c:19 | journal replay complete
+I I gw-01 0x20 2026-11-13T09:12:16.952Z <poller> src/sensors/poll.c:16 | read temperature=21.4C humidity=48%
+I D gw-01 0x11 2026-11-13T09:12:16.952Z <net-io> src/net/socket.c:53 | peer reset connection, retry 1/5
+D E gw-01 0x21 2026-11-13T09:12:16.952Z <mqtt-client> src/mqtt/client.c:38 | [mqtt] outbound queue full, message dropped
+I I gw-01 0x20 2026-11-13T09:12:16.959Z <poller> src/sensors/poll.c:29 | read temperature=21.4C humidity=48%
+D S gw-01 0x11 2026-11-13T09:12:16.966Z <net-io> src/net/socket.c:18 | listening on 0.0.0.0:8443
+I E gw-01 0x10 2026-11-13T09:12:16.975Z <io-worker> src/storage/cache.c:15 | cache warmed: 1532 entries
+I E gw-01 0x21 2026-11-13T09:12:16.978Z <mqtt-client> src/mqtt/client.c:30 | [mqtt] outbound queue full, message dropped
+D I gw-01 0x10 2026-11-13T09:12:16.986Z <io-worker> src/storage/cache.c:49 | disk quota at 87%
+I W gw-01 0x10 2026-11-13T09:12:16.986Z <io-worker> src/storage/cache.c:27 | disk quota at 87%
+I E gw-01 0x40 2026-11-13T09:12:16.995Z <uploader> src/sync/upload.c:28 | sync complete
+I I gw-01 0x11 2026-11-13T09:12:17.005Z <net-io> src/net/socket.c:48 | connect to upstream timed out
+I W gw-01 0x11 2026-11-13T09:12:17.017Z <net-io> src/net/socket.c:23 | listening on 0.0.0.0:8443
+I S gw-01 0x40 2026-11-13T09:12:17.022Z <uploader> src/sync/upload.c:44 | sync complete
+D S gw-01 0x40 2026-11-13T09:12:17.027Z <uploader> src/sync/upload.c:45 | sync complete
+D I gw-01 0x11 2026-11-13T09:12:18.067Z <net-io> src/net/socket.c:55 | connect to upstream timed out
+DUMP BEGIN 2026-11-13T09:12:18.069Z 0x10
+  state=RUNNING queue=221
+  peers=7 uptime=1493s
+DUMP END
+I I gw-01 0x21 2026-11-13T09:12:18.080Z <mqtt-client> src/mqtt/client.c:10 | [mqtt] connected to broker
+D I gw-01 0x40 2026-11-13T09:12:18.082Z <uploader> src/sync/upload.c:24 | uploaded batch of 64 records, took 312 ms
+I I gw-01 0x40 2026-11-13T09:12:18.087Z <uploader> src/sync/upload.c:12 | upload rejected: HTTP 503, retry 2/5
+I W gw-01 0x10 2026-11-13T09:12:19.096Z <io-worker> src/storage/cache.c:26 | journal replay complete
+I I gw-01 0x20 2026-11-13T09:12:19.099Z <poller> src/sensors/poll.c:17 | i2c bus 1 addr 0x77 nack
+I I gw-01 0x40 2026-11-13T09:12:19.107Z <uploader> src/sync/upload.c:30 | upload rejected: HTTP 503, retry 2/5
+I E gw-01 0x21 2026-11-13T09:12:19.112Z <mqtt-client> src/mqtt/client.c:13 | [mqtt] connected to broker
+DUMP BEGIN 2026-11-13T09:12:19.120Z 0x21
+  state=DEGRADED queue=502
+  peers=7 uptime=9163s
+DUMP END
+I W gw-01 0x20 2026-11-13T09:12:19.123Z <poller> src/sensors/poll.c:50 | read temperature=21.4C humidity=48%
+I E gw-01 0x40 2026-11-13T09:12:19.132Z <uploader> src/sync/upload.c:40 | upload rejected: HTTP 503, retry 2/5
+DUMP BEGIN 2026-11-13T09:12:19.138Z 0x10
+  state=DEGRADED queue=466
+  peers=7 uptime=6341s
+DUMP END
+I I gw-01 0x10 2026-11-13T09:12:19.144Z <io-worker> src/storage/cache.c:24 | cache warmed: 1532 entries
+I I gw-01 0x10 2026-11-13T09:12:19.150Z <io-worker> src/storage/cache.c:23 | cache warmed: 1532 entries
+I E gw-01 0x10 2026-11-13T09:12:19.162Z <io-worker> src/storage/cache.c:58 | journal replay complete
+I I gw-01 0x10 2026-11-13T09:12:19.172Z <io-worker> src/storage/cache.c:35 | journal replay complete
+D W gw-01 0x11 2026-11-13T09:12:19.172Z <net-io> src/net/socket.c:17 | listening on 0.0.0.0:8443
+D I gw-01 0x11 2026-11-13T09:12:19.172Z <net-io> src/net/socket.c:41 | connect to upstream timed out
+I I gw-01 0x21 2026-11-13T09:12:19.184Z <mqtt-client> src/mqtt/client.c:54 | [mqtt] outbound queue full, message dropped
+I I gw-01 0x21 2026-11-13T09:12:19.189Z <mqtt-client> src/mqtt/client.c:23 | [mqtt] connected to broker
+D I gw-01 0x10 2026-11-13T09:12:19.197Z <io-worker> src/storage/cache.c:54 | cache warmed: 1532 entries
+I D gw-01 0x21 2026-11-13T09:12:19.203Z <mqtt-client> src/mqtt/client.c:14 | [mqtt] connected to broker
+D D gw-01 0x11 2026-11-13T09:12:19.211Z <net-io> src/net/socket.c:16 | connect to upstream timed out
+I S gw-01 0x21 2026-11-13T09:12:19.212Z <mqtt-client> src/mqtt/client.c:22 | [mqtt] subscribe home/+/temperature
+I E gw-01 0x20 2026-11-13T09:12:19.214Z <poller> src/sensors/poll.c:42 | sensor calibrated
+I W gw-01 0x21 2026-11-13T09:12:19.219Z <mqtt-client> src/mqtt/client.c:22 | [mqtt] outbound queue full, message dropped
+I D gw-01 0x21 2026-11-13T09:12:19.228Z <mqtt-client> src/mqtt/client.c:35 | [mqtt] outbound queue full, message dropped
+I E gw-01 0x40 2026-11-13T09:12:19.238Z <uploader> src/sync/upload.c:33 | uploaded batch of 64 records, took 312 ms
+I I gw-01 0x10 2026-11-13T09:12:20.134Z <io-worker> src/storage/cache.c:49 | cache warmed: 1532 entries
+I S gw-01 0x21 2026-11-13T09:12:20.143Z <mqtt-client> src/mqtt/client.c:59 | [mqtt] subscribe home/+/temperature
+I I gw-01 0x11 2026-11-13T09:12:20.144Z <net-io> src/net/socket.c:25 | listening on 0.0.0.0:8443
+I E gw-01 0x21 2026-11-13T09:12:20.145Z <mqtt-client> src/mqtt/client.c:12 | [mqtt] outbound queue full, message dropped
+I I gw-01 0x40 2026-11-13T09:12:20.148Z <uploader> src/sync/upload.c:17 | sync complete
+I I gw-01 0x10 2026-11-13T09:12:20.158Z <io-worker> src/storage/cache.c:59 | disk quota at 87%
+I I gw-01 0x21 2026-11-13T09:12:20.168Z <mqtt-client> src/mqtt/client.c:55 | [mqtt] connected to broker
+D W gw-01 0x20 2026-11-13T09:12:20.179Z <poller> src/sensors/poll.c:13 | read temperature=21.4C humidity=48%
+I I gw-01 0x10 2026-11-13T09:12:20.184Z <io-worker> src/storage/cache.c:17 | disk quota at 87%
+I E gw-01 0x11 2026-11-13T09:12:20.436Z <net-io> src/net/socket.c:17 | connect to upstream timed out
+I S gw-01 0x11 2026-11-13T09:12:20.444Z <net-io> src/net/socket.c:25 | connect to upstream timed out
+I S gw-01 0x20 2026-11-13T09:12:20.450Z <poller> src/sensors/poll.c:9 | sensor calibrated
+D I gw-01 0x20 2026-11-13T09:12:20.461Z <poller> src/sensors/poll.c:42 | read temperature=21.4C humidity=48%
+I I gw-01 0x20 2026-11-13T09:12:20.466Z <poller> src/sensors/poll.c:23 | read temperature=21.4C humidity=48%
+I E gw-01 0x10 2026-11-13T09:12:20.468Z <io-worker> src/storage/cache.c:22 | disk quota at 87%
+D S gw-01 0x21 2026-11-13T09:12:20.479Z <mqtt-client> src/mqtt/client.c:18 | [mqtt] connected to broker
+I I gw-01 0x10 2026-11-13T09:12:20.479Z <io-worker> src/storage/cache.c:50 | journal replay complete
+I I gw-01 0x11 2026-11-13T09:12:20.481Z <net-io> src/net/socket.c:33 | peer reset connection, retry 1/5
+I I gw-01 0x20 2026-11-13T09:12:20.483Z <poller> src/sensors/poll.c:43 | read temperature=21.4C humidity=48%
+D W gw-01 0x40 2026-11-13T09:12:20.495Z <uploader> src/sync/upload.c:6 | uploaded batch of 64 records, took 312 ms
+I S gw-01 0x11 2026-11-13T09:12:20.507Z <net-io> src/net/socket.c:34 | connect to upstream timed out
+D D gw-01 0x11 2026-11-13T09:12:20.510Z <net-io> src/net/socket.c:14 | peer reset connection, retry 1/5
+D E gw-01 0x10 2026-11-13T09:12:20.512Z <io-worker> src/storage/cache.c:51 | cache warmed: 1532 entries
+I I gw-01 0x10 2026-11-13T09:12:20.520Z <io-worker> src/storage/cache.c:44 | cache warmed: 1532 entries
+D I gw-01 0x21 2026-11-13T09:12:20.529Z <mqtt-client> src/mqtt/client.c:24 | [mqtt] connected to broker
+D E gw-01 0x20 2026-11-13T09:12:20.530Z <poller> src/sensors/poll.c:12 | i2c bus 1 addr 0x77 nack
+I W gw-01 0x21 2026-11-13T09:12:20.538Z <mqtt-client> src/mqtt/client.c:60 | [mqtt] subscribe home/+/temperature
+I I gw-01 0x21 2026-11-13T09:12:21.016Z <mqtt-client> src/mqtt/client.c:5 | [mqtt] connected to broker
+D I gw-01 0x21 2026-11-13T09:12:21.026Z <mqtt-client> src/mqtt/client.c:55 | [mqtt] subscribe home/+/temperature
+I I gw-01 0x10 2026-11-13T09:12:21.035Z <io-worker> src/storage/cache.c:35 | disk quota at 87%
+D S gw-01 0x11 2026-11-13T09:12:21.044Z <net-io> src/net/socket.c:31 | connect to upstream timed out
+D I gw-01 0x40 2026-11-13T09:12:21.051Z <uploader> src/sync/upload.c:12 | sync complete
+I I gw-01 0x10 2026-11-13T09:12:21.051Z <io-worker> src/storage/cache.c:60 | cache warmed: 1532 entries
+I D gw-01 0x21 2026-11-13T09:12:21.756Z <mqtt-client> src/mqtt/client.c:46 | [mqtt] outbound queue full, message dropped
+I S gw-01 0x20 2026-11-13T09:12:21.759Z <poller> src/sensors/poll.c:57 | sensor calibrated
+I S gw-01 0x10 2026-11-13T09:12:21.759Z <io-worker> src/storage/cache.c:19 | journal replay complete
+I E gw-01 0x10 2026-11-13T09:12:21.765Z <io-worker> src/storage/cache.c:48 | disk quota at 87%
+I W gw-01 0x11 2026-11-13T09:12:21.766Z <net-io> src/net/socket.c:41 | listening on 0.0.0.0:8443
+D D gw-01 0x40 2026-11-13T09:12:21.771Z <uploader> src/sync/upload.c:32 | uploaded batch of 64 records, took 312 ms
+D D gw-01 0x11 2026-11-13T09:12:21.773Z <net-io> src/net/socket.c:23 | listening on 0.0.0.0:8443
+I D gw-01 0x20 2026-11-13T09:12:21.782Z <poller> src/sensors/poll.c:22 | i2c bus 1 addr 0x77 nack
+I W gw-01 0x40 2026-11-13T09:12:21.793Z <uploader> src/sync/upload.c:52 | uploaded batch of 64 records, took 312 ms
+I I gw-01 0x11 2026-11-13T09:12:23.022Z <net-io> src/net/socket.c:19 | listening on 0.0.0.0:8443
+I I gw-01 0x10 2026-11-13T09:12:23.032Z <io-worker> src/storage/cache.c:39 | cache warmed: 1532 entries
+D S gw-01 0x20 2026-11-13T09:12:23.039Z <poller> src/sensors/poll.c:37 | sensor calibrated
+I E gw-01 0x20 2026-11-13T09:12:23.043Z <poller> src/sensors/poll.c:47 | sensor calibrated
+I S gw-01 0x11 2026-11-13T09:12:23.053Z <net-io> src/net/socket.c:13 | listening on 0.0.0.0:8443
+I W gw-01 0x20 2026-11-13T09:12:23.060Z <poller> src/sensors/poll.c:33 | sensor calibrated
+I W gw-01 0x11 2026-11-13T09:12:23.066Z <net-io> src/net/socket.c:49 | connect to upstream timed out
+I E gw-01 0x40 2026-11-13T09:12:23.074Z <uploader> src/sync/upload.c:60 | sync complete
+I D gw-01 0x11 2026-11-13T09:12:23.077Z <net-io> src/net/socket.c:54 | listening on 0.0.0.0:8443
+I S gw-01 0x20 2026-11-13T09:12:23.082Z <poller> src/sensors/poll.c:29 | i2c bus 1 addr 0x77 nack
+D D gw-01 0x10 2026-11-13T09:12:23.093Z <io-worker> src/storage/cache.c:52 | cache warmed: 1532 entries
+D S gw-01 0x40 2026-11-13T09:12:23.100Z <uploader> src/sync/upload.c:47 | upload rejected: HTTP 503, retry 2/5
+D W gw-01 0x20 2026-11-13T09:12:24.470Z <poller> src/sensors/poll.c:24 | sensor calibrated
+DUMP BEGIN 2026-11-13T09:12:24.481Z 0x10
+  state=RUNNING queue=377
+  peers=5 uptime=5656s
+DUMP END
+I D gw-01 0x10 2026-11-13T09:12:24.487Z <io-worker> src/storage/cache.c:23 | disk quota at 87%
+I I gw-01 0x40 2026-11-13T09:12:24.491Z <uploader> src/sync/upload.c:15 | sync complete
+I W gw-01 0x10 2026-11-13T09:12:24.500Z <io-worker> src/storage/cache.c:6 | journal replay complete
+I W gw-01 0x10 2026-11-13T09:12:24.511Z <io-worker> src/storage/cache.c:34 | journal replay complete
+D I gw-01 0x11 2026-11-13T09:12:24.522Z <net-io> src/net/socket.c:18 | peer reset connection, retry 1/5
+D E gw-01 0x10 2026-11-13T09:12:24.532Z <io-worker> src/storage/cache.c:15 | journal replay complete
+D W gw-01 0x11 2026-11-13T09:12:24.536Z <net-io> src/net/socket.c:5 | peer reset connection, retry 1/5
+DUMP BEGIN 2026-11-13T09:12:24.546Z 0x10
+  state=RUNNING queue=123
+  peers=2 uptime=8446s
+DUMP END
+I S gw-01 0x21 2026-11-13T09:12:24.555Z <mqtt-client> src/mqtt/client.c:31 | [mqtt] subscribe home/+/temperature
+I W gw-01 0x40 2026-11-13T09:12:24.556Z <uploader> src/sync/upload.c:25 | upload rejected: HTTP 503, retry 2/5
+D E gw-01 0x20 2026-11-13T09:12:24.564Z <poller> src/sensors/poll.c:29 | read temperature=21.4C humidity=48%
+I I gw-01 0x10 2026-11-13T09:12:24.576Z <io-worker> src/storage/cache.c:10 | journal replay complete
+D I gw-01 0x21 2026-11-13T09:12:24.581Z <mqtt-client> src/mqtt/client.c:52 | [mqtt] connected to broker
+D I gw-01 0x10 2026-11-13T09:12:24.592Z <io-worker> src/storage/cache.c:14 | cache warmed: 1532 entries
+I D gw-01 0x11 2026-11-13T09:12:24.595Z <net-io> src/net/socket.c:55 | connect to upstream timed out
+I I gw-01 0x40 2026-11-13T09:12:24.598Z <uploader> src/sync/upload.c:42 | upload rejected: HTTP 503, retry 2/5
+I I gw-01 0x10 2026-11-13T09:12:24.605Z <io-worker> src/storage/cache.c:31 | disk quota at 87%
+I I gw-01 0x20 2026-11-13T09:12:24.612Z <poller> src/sensors/poll.c:41 | i2c bus 1 addr 0x77 nack
+I I gw-01 0x20 2026-11-13T09:12:24.618Z <poller> src/sensors/poll.c:35 | i2c bus 1 addr 0x77 nack
+I S gw-01 0x11 2026-11-13T09:12:25.948Z <net-io> src/net/socket.c:24 | connect to upstream timed out
+D I gw-01 0x21 2026-11-13T09:12:25.950Z <mqtt-client> src/mqtt/client.c:17 | [mqtt] outbound queue full, message dropped
+I E gw-01 0x20 2026-11-13T09:12:27.421Z <poller> src/sensors/poll.c:29 | sensor calibrated
+I I gw-01 0x11 2026-11-13T09:12:27.983Z <net-io> src/net/socket.c:52 | listening on 0.0.0.0:8443
+D W gw-01 0x11 2026-11-13T09:12:27.984Z <net-io> src/net/socket.c:48 | peer reset connection, retry 1/5
+D I gw-01 0x40 2026-11-13T09:12:27.990Z <uploader> src/sync/upload.c:23 | sync complete
+I W gw-01 0x10 2026-11-13T09:12:27.994Z <io-worker> src/storage/cache.c:36 | disk quota at 87%
+I S gw-01 0x10 2026-11-13T09:12:27.996Z <io-worker> src/storage/cache.c:59 | disk quota at 87%
+I I gw-01 0x11 2026-11-13T09:12:27.998Z <net-io> src/net/socket.c:21 | listening on 0.0.0.0:8443
+D S gw-01 0x40 2026-11-13T09:12:28.000Z <uploader> src/sync/upload.c:8 | uploaded batch of 64 records, took 312 ms
+DUMP BEGIN 2026-11-13T09:12:28.008Z 0x10
+  state=RUNNING queue=9
+  peers=1 uptime=1076s
+DUMP END
+I S gw-01 0x40 2026-11-13T09:12:28.015Z <uploader> src/sync/upload.c:33 | sync complete
+I S gw-01 0x21 2026-11-13T09:12:28.017Z <mqtt-client> src/mqtt/client.c:40 | [mqtt] outbound queue full, message dropped
+I D gw-01 0x10 2026-11-13T09:12:28.024Z <io-worker> src/storage/cache.c:6 | journal replay complete
+I S gw-01 0x10 2026-11-13T09:12:28.026Z <io-worker> src/storage/cache.c:36 | cache warmed: 1532 entries
+D D gw-01 0x10 2026-11-13T09:12:28.033Z <io-worker> src/storage/cache.c:20 | disk quota at 87%
+D E gw-01 0x21 2026-11-13T09:12:28.038Z <mqtt-client> src/mqtt/client.c:30 | [mqtt] connected to broker
+I I gw-01 0x40 2026-11-13T09:12:28.041Z <uploader> src/sync/upload.c:8 | sync complete
+I I gw-01 0x21 2026-11-13T09:12:28.052Z <mqtt-client> src/mqtt/client.c:16 | [mqtt] connected to broker
+I I gw-01 0x20 2026-11-13T09:12:29.008Z <poller> src/sensors/poll.c:51 | sensor calibrated
+D I gw-01 0x10 2026-11-13T09:12:29.015Z <io-worker> src/storage/cache.c:53 | disk quota at 87%
+I E gw-01 0x10 2026-11-13T09:12:29.026Z <io-worker> src/storage/cache.c:5 | cache warmed: 1532 entries
+I S gw-01 0x20 2026-11-13T09:12:29.037Z <poller> src/sensors/poll.c:13 | sensor calibrated
+DUMP BEGIN 2026-11-13T09:12:29.041Z 0x21
+  state=RUNNING queue=42
+  peers=3 uptime=1436s
+DUMP END
+D D gw-01 0x11 2026-11-13T09:12:29.047Z <net-io> src/net/socket.c:45 | peer reset connection, retry 1/5
+D S gw-01 0x21 2026-11-13T09:12:29.051Z <mqtt-client> src/mqtt/client.c:38 | [mqtt] subscribe home/+/temperature
+D S gw-01 0x40 2026-11-13T09:12:29.054Z <uploader> src/sync/upload.c:42 | sync complete
+I I gw-01 0x10 2026-11-13T09:12:29.063Z <io-worker> src/storage/cache.c:8 | cache warmed: 1532 entries
+I S gw-01 0x10 2026-11-13T09:12:29.067Z <io-worker> src/storage/cache.c:52 | disk quota at 87%
+I E gw-01 0x40 2026-11-13T09:12:29.075Z <uploader> src/sync/upload.c:6 | upload rejected: HTTP 503, retry 2/5
+D E gw-01 0x40 2026-11-13T09:12:29.079Z <uploader> src/sync/upload.c:50 | uploaded batch of 64 records, took 312 ms
+I I gw-01 0x20 2026-11-13T09:12:30.136Z <poller> src/sensors/poll.c:20 | read temperature=21.4C humidity=48%
+I S gw-01 0x21 2026-11-13T09:12:30.145Z <mqtt-client> src/mqtt/client.c:14 | [mqtt] subscribe home/+/temperature
+I I gw-01 0x11 2026-11-13T09:12:30.146Z <net-io> src/net/socket.c:46 | connect to upstream timed out
+I W gw-01 0x10 2026-11-13T09:12:30.149Z <io-worker> src/storage/cache.c:49 | disk quota at 87%
+DUMP BEGIN 2026-11-13T09:12:30.158Z 0x10
+  state=RUNNING queue=483
+  peers=2 uptime=2166s
+DUMP END
+I I gw-01 0x11 2026-11-13T09:12:30.548Z <net-io> src/net/socket.c:7 | connect to upstream timed out
+I W gw-01 0x21 2026-11-13T09:12:30.556Z <mqtt-client> src/mqtt/client.c:42 | [mqtt] connected to broker
+I S gw-01 0x21 2026-11-13T09:12:30.557Z <mqtt-client> src/mqtt/client.c:18 | [mqtt] connected to broker
+D S gw-01 0x11 2026-11-13T09:12:30.569Z <net-io> src/net/socket.c:40 | peer reset connection, retry 1/5
+D I gw-01 0x11 2026-11-13T09:12:30.569Z <net-io> src/net/socket.c:21 | connect to upstream timed out
+D I gw-01 0x20 2026-11-13T09:12:30.576Z <poller> src/sensors/poll.c:25 | read temperature=21.4C humidity=48%
+I I gw-01 0x11 2026-11-13T09:12:30.585Z <net-io> src/net/socket.c:17 | peer reset connection, retry 1/5
+D I gw-01 0x20 2026-11-13T09:12:30.593Z <poller> src/sensors/poll.c:8 | sensor calibrated
+I D gw-01 0x20 2026-11-13T09:12:30.603Z <poller> src/sensors/poll.c:58 | sensor calibrated
+I W gw-01 0x20 2026-11-13T09:12:30.604Z <poller> src/sensors/poll.c:15 | sensor calibrated
+I W gw-01 0x21 2026-11-13T09:12:30.611Z <mqtt-client> src/mqtt/client.c:54 | [mqtt] connected to broker
+I I gw-01 0x40 2026-11-13T09:12:30.611Z <uploader> src/sync/upload.c:30 | upload rejected: HTTP 503, retry 2/5
+D E gw-01 0x11 2026-11-13T09:12:30.623Z <net-io> src/net/socket.c:33 | peer reset connection, retry 1/5
+I I gw-01 0x40 2026-11-13T09:12:30.624Z <uploader> src/sync/upload.c:52 | uploaded batch of 64 records, took 312 ms
+I I gw-01 0x21 2026-11-13T09:12:30.628Z <mqtt-client> src/mqtt/client.c:59 | [mqtt] connected to broker
+I E gw-01 0x21 2026-11-13T09:12:30.639Z <mqtt-client> src/mqtt/client.c:10 | [mqtt] connected to broker
+I D gw-01 0x11 2026-11-13T09:12:30.651Z <net-io> src/net/socket.c:25 | peer reset connection, retry 1/5
+D D gw-01 0x10 2026-11-13T09:12:30.652Z <io-worker> src/storage/cache.c:55 | journal replay complete
+D S gw-01 0x40 2026-11-13T09:12:30.658Z <uploader> src/sync/upload.c:11 | uploaded batch of 64 records, took 312 ms
+I E gw-01 0x40 2026-11-13T09:12:30.663Z <uploader> src/sync/upload.c:35 | sync complete
+D I gw-01 0x21 2026-11-13T09:12:30.671Z <mqtt-client> src/mqtt/client.c:48 | [mqtt] connected to broker
+I S gw-01 0x40 2026-11-13T09:12:30.676Z <uploader> src/sync/upload.c:40 | sync complete
+D E gw-01 0x21 2026-11-13T09:12:30.679Z <mqtt-client> src/mqtt/client.c:59 | [mqtt] subscribe home/+/temperature
+I W gw-01 0x11 2026-11-13T09:12:30.684Z <net-io> src/net/socket.c:31 | peer reset connection, retry 1/5
+I I gw-01 0x20 2026-11-13T09:12:30.687Z <poller> src/sensors/poll.c:7 | sensor calibrated
+I W gw-01 0x20 2026-11-13T09:12:30.698Z <poller> src/sensors/poll.c:22 | read temperature=21.4C humidity=48%
+D S gw-01 0x10 2026-11-13T09:12:30.709Z <io-worker> src/storage/cache.c:46 | cache warmed: 1532 entries
+I D gw-01 0x10 2026-11-13T09:12:30.710Z <io-worker> src/storage/cache.c:55 | disk quota at 87%
+I W gw-01 0x21 2026-11-13T09:12:30.718Z <mqtt-client> src/mqtt/client.c:21 | [mqtt] subscribe home/+/temperature
+I D gw-01 0x20 2026-11-13T09:12:30.723Z <poller> src/sensors/poll.c:52 | i2c bus 1 addr 0x77 nack
+I E gw-01 0x21 2026-11-13T09:12:30.731Z <mqtt-client> src/mqtt/client.c:8 | [mqtt] subscribe home/+/temperature
+I I gw-01 0x10 2026-11-13T09:12:30.736Z <io-worker> src/storage/cache.c:58 | journal replay complete
+DUMP BEGIN 2026-11-13T09:12:30.748Z 0x10
+  state=RUNNING queue=122
+  peers=7 uptime=2814s
+DUMP END
+D W gw-01 0x20 2026-11-13T09:12:30.756Z <poller> src/sensors/poll.c:31 | read temperature=21.4C humidity=48%
+I S gw-01 0x21 2026-11-13T09:12:30.767Z <mqtt-client> src/mqtt/client.c:60 | [mqtt] outbound queue full, message dropped
+D I gw-01 0x21 2026-11-13T09:12:30.776Z <mqtt-client> src/mqtt/client.c:58 | [mqtt] outbound queue full, message dropped
+I I gw-01 0x40 2026-11-13T09:12:30.786Z <uploader> src/sync/upload.c:52 | uploaded batch of 64 records, took 312 ms
+I I gw-01 0x10 2026-11-13T09:12:30.793Z <io-worker> src/storage/cache.c:7 | journal replay complete
+I I gw-01 0x11 2026-11-13T09:12:31.374Z <net-io> src/net/socket.c:38 | listening on 0.0.0.0:8443
+I I gw-01 0x21 2026-11-13T09:12:31.386Z <mqtt-client> src/mqtt/client.c:53 | [mqtt] connected to broker
+I D gw-01 0x10 2026-11-13T09:12:31.393Z <io-worker> src/storage/cache.c:16 | disk quota at 87%
+D I gw-01 0x20 2026-11-13T09:12:31.400Z <poller> src/sensors/poll.c:41 | i2c bus 1 addr 0x77 nack
+DUMP BEGIN 2026-11-13T09:12:31.406Z 0x10
+  state=DEGRADED queue=7
+  peers=6 uptime=8611s
+DUMP END
+DUMP BEGIN 2026-11-13T09:12:31.415Z 0x21
+  state=RUNNING queue=59
+  peers=2 uptime=6360s
+DUMP END
+D W gw-01 0x10 2026-11-13T09:12:32.564Z <io-worker> src/storage/cache.c:19 | journal replay complete
+I D gw-01 0x20 2026-11-13T09:12:32.576Z <poller> src/sensors/poll.c:42 | sensor calibrated
+I I gw-01 0x11 2026-11-13T09:12:32.583Z <net-io> src/net/socket.c:34 | connect to upstream timed out
+I I gw-01 0x40 2026-11-13T09:12:32.593Z <uploader> src/sync/upload.c:30 | sync complete
+I E gw-01 0x20 2026-11-13T09:12:32.594Z <poller> src/sensors/poll.c:30 | read temperature=21.4C humidity=48%
+I I gw-01 0x10 2026-11-13T09:12:32.602Z <io-worker> src/storage/cache.c:38 | cache warmed: 1532 entries
+I I gw-01 0x40 2026-11-13T09:12:32.605Z <uploader> src/sync/upload.c:53 | uploaded batch of 64 records, took 312 ms
+DUMP BEGIN 2026-11-13T09:12:32.610Z 0x21
+  state=RUNNING queue=474
+  peers=5 uptime=8165s
+DUMP END
+I I gw-01 0x20 2026-11-13T09:12:32.612Z <poller> src/sensors/poll.c:54 | sensor calibrated
+I I gw-01 0x10 2026-11-13T09:12:32.822Z <io-worker> src/storage/cache.c:31 | cache warmed: 1532 entries
+I E gw-01 0x10 2026-11-13T09:12:32.828Z <io-worker> src/storage/cache.c:38 | disk quota at 87%
+I I gw-01 0x11 2026-11-13T09:12:32.828Z <net-io> src/net/socket.c:50 | peer reset connection, retry 1/5
+I I gw-01 0x21 2026-11-13T09:12:32.836Z <mqtt-client> src/mqtt/client.c:46 | [mqtt] connected to broker
+I D gw-01 0x11 2026-11-13T09:12:32.847Z <net-io> src/net/socket.c:9 | connect to upstream timed out
+D I gw-01 0x40 2026-11-13T09:12:32.858Z <uploader> src/sync/upload.c:54 | upload rejected: HTTP 503, retry 2/5

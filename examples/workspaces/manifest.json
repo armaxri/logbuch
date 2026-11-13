@@ -63,5 +63,28 @@
     "workspace": "custom-format",
     "file": "gateway.log",
     "label": "Custom: gateway.log"
+  },
+  {
+    "workspace": "custom-format",
+    "file": "gateway-previous.log",
+    "label": "Custom: gateway-previous.log (compare)"
+  },
+  {
+    "workspace": "custom-format",
+    "file": "merge/gw-01.log",
+    "label": "Custom: merge/gw-01.log"
+  },
+  {
+    "workspace": "custom-format",
+    "file": "merge/gw-02.log",
+    "label": "Custom: merge/gw-02.log"
+  },
+  {
+    "workspace": "custom-format",
+    "files": [
+      "merge/gw-01.log",
+      "merge/gw-02.log"
+    ],
+    "label": "Custom: gw-01 + gw-02 merged by time"
   }
 ]
