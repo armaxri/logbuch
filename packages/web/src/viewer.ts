@@ -161,6 +161,12 @@ export class LogbuchViewer extends HTMLElement {
   private pending: ReturnType<typeof setTimeout> | undefined;
   private menuItems: MenuItem[] = [];
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Row elements of the rendered window by entry id (kept between renders). */
+  private rowEls = new Map<number, HTMLElement>();
+  /** Entries that flash briefly (time synchronisation in split views). */
+  private flashing = new Set<number>();
+  /** Mouse button held in the table: no auto-scrolling, so the press and release land on the same row. */
+  private pressInTable = false;
 
   // input
   private stopSource: (() => void) | null = null;
@@ -184,6 +190,8 @@ export class LogbuchViewer extends HTMLElement {
   private lastDetail: LogEntry | null = null;
   private lastFacetHtml = '';
   private lastFmtHtml = '';
+  private lastHdrHtml = '';
+  private lastEmptyHtml = '';
   private sideRight = false;
   /** live hit times per watch (ms) for the per-minute rate */
   private watchHits = new Map<string, number[]>();
@@ -783,9 +791,9 @@ export class LogbuchViewer extends HTMLElement {
     this.scrollToIndex(best);
     this.renderDetail(e, true); // the clicked pane owns the host's details view
     this.renderStatus();
-    const row = this.els.spacer.querySelector<HTMLElement>(`.row[data-i="${best}"]`);
-    row?.classList.add('synced');
-    setTimeout(() => row?.classList.remove('synced'), 900);
+    this.flashing.add(e.id);
+    this.renderRows();
+    setTimeout(() => { this.flashing.delete(e.id); this.rowEls.get(e.id)?.classList.remove('synced'); }, 900);
     return e;
   }
 
@@ -1272,9 +1280,7 @@ export class LogbuchViewer extends HTMLElement {
     for (const t of ['pointerup', 'pointercancel', 'pointermove']) this.shadow.addEventListener(t, cancelLong);
     window.addEventListener('blur', () => this.closeMenu());
     this.shadow.addEventListener('contextmenu', (ev) => this.onContextMenu(ev as MouseEvent));
-    this.els.emptyView.addEventListener('click', (ev) => {
-      const b = (ev.target as HTMLElement).closest<HTMLElement>('button');
-      if (!b) return;
+    onPress(this.els.emptyView, (_ev, b) => {
       if (b.dataset.evClear === 'search') { this.setSearch(''); return; }
       if (b.dataset.evClear === 'all') { this.clearFilters(); this.setSearch(''); return; }
       if (b.dataset.eq != null) {
@@ -1282,7 +1288,7 @@ export class LogbuchViewer extends HTMLElement {
         const old = b.dataset.eq.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         this.setSearch(this.search.query.replace(new RegExp(`([:,])${old}(?=$|[\\s,])`), (_m, pre) => `${pre}${b.dataset.ev}`));
       }
-    });
+    }, 'button');
     // from above (▼): first line of the range at the top; from below (▲): last line of the range at the bottom
     const toRange = (fromBelow: boolean) => {
       if (this.inRange.first < 0) return;
@@ -1312,6 +1318,12 @@ export class LogbuchViewer extends HTMLElement {
       if (atEnd && !this.follow && this.stopSource) { this.follow = true; this.syncFollow(); }
       this.autoScroll = false;
     });
+    scroller.addEventListener('mousedown', (ev) => {
+      if (ev.button !== 0) return;
+      this.pressInTable = true;
+      const up = () => { this.pressInTable = false; window.removeEventListener('mouseup', up, true); };
+      window.addEventListener('mouseup', up, true);
+    });
     spacer.addEventListener('click', (ev) => {
       const target = ev.target as HTMLElement;
       const row = target.closest<HTMLElement>('.row');
@@ -1324,6 +1336,8 @@ export class LogbuchViewer extends HTMLElement {
         const field = col?.render === 'location' ? 'file' : col?.field;
         if (field && field !== 'msg' && col?.render !== 'time' && e.fields[field] != null) { this.onlyValue(field, e.fields[field]); return; }
       }
+      // a clicked line must not scroll away with new live lines
+      if (this.follow) { this.follow = false; this.syncFollow(); }
       this.clickSelect(i, ev);
       scroller.focus({ preventScroll: true });
     });
@@ -1335,7 +1349,13 @@ export class LogbuchViewer extends HTMLElement {
       if (target.closest('.ct') && !e.unparsed) this.toggleAnchor(e);
       else if (target.closest('.cl') && e.fields.file) this.openSource(e);
     });
-    hdr.addEventListener('dblclick', (ev) => { if (!(ev.target as HTMLElement).closest('.rz')) this.openMenu(this.columnMenu(), hdr); });
+    hdr.addEventListener('dblclick', (ev) => {
+      const rz = (ev.target as HTMLElement).closest<HTMLElement>('.rz');
+      if (!rz) { this.openMenu(this.columnMenu(), hdr); return; }
+      // separators: double-click = default size
+      delete this.colWidths[this.colKey(this.columns()[+rz.dataset.rz!])];
+      this.renderHeader(); this.renderRows(); this.stateChanged();
+    });
     this.bindHeaderDrag(hdr);
     onPress(this.els.status, (_ev, w) => {
       const def = this.store.watchStatus().find((x) => x.name === w.dataset.wname);
@@ -1528,7 +1548,8 @@ export class LogbuchViewer extends HTMLElement {
     this.els.searchBox.title = err ?? 'Free text is highlighted. Filters: field:value, -field:value, field:a,b, field:pre*, -"text", /regex/';
     this.els.banner.innerHTML = this.configError ? `<div class="err-banner">Configuration error: ${esc(this.configError)}</div>` : '';
     this.renderFormats(); this.renderWatches(); this.renderMetricList(); this.renderMachineList(); this.renderBookmarks(); this.renderFacets(); this.renderChips(); this.renderTimeline(); this.renderHeader(); this.renderRows(); this.renderStatus(); this.renderSearchCount();
-    if (this.follow) this.toEnd();
+    // a held mouse button or selected text in the table: do not scroll the rows away under the user
+    if (this.follow && !this.pressInTable && !this.tableTextSelected()) this.toEnd();
     this.renderEmptyView();
     if (this.scrollToRange) { this.scrollToRange = false; if (this.inRange.first >= 0) this.scrollToIndex(this.inRange.first); }
     this.stateChanged();
@@ -1597,7 +1618,7 @@ export class LogbuchViewer extends HTMLElement {
   /** When nothing is visible: say why and offer ways out instead of an empty table. */
   private renderEmptyView() {
     const el = this.els.emptyView, r = this.result;
-    if (!r || r.view.length || !this.store.entries.length) { el.classList.remove('on'); el.innerHTML = ''; return; }
+    if (!r || r.view.length || !this.store.entries.length) { el.classList.remove('on'); if (this.lastEmptyHtml) { el.innerHTML = ''; this.lastEmptyHtml = ''; } return; }
     const hints: string[] = [];
     if (this.querySyntax && this.search.query) {
       for (const t of parseQuery(this.search.query, this.store.fieldAliases()).terms) {
@@ -1615,9 +1636,10 @@ export class LogbuchViewer extends HTMLElement {
       }
     }
     const causes = [...(this.search.query ? [`search “${this.search.query}”`] : []), ...this.filterList().map(([, , full]) => full)];
-    el.innerHTML = `<div class="ev-box"><h4>No line matches</h4>${hints.join('')}`
+    const html = `<div class="ev-box"><h4>No line matches</h4>${hints.join('')}`
       + `<p class="muted">${fmtN(this.store.entries.length)} lines are loaded${causes.length ? ` – hidden by: ${esc(causes.join(' · '))}` : ''}.</p>`
       + `<p>${this.search.query ? '<button class="btn" data-ev-clear="search">Clear search</button> ' : ''}${this.hasFilters() ? '<button class="btn" data-ev-clear="all">Clear all filters</button>' : ''}</p></div>`;
+    if (html !== this.lastEmptyHtml) { this.lastEmptyHtml = html; el.innerHTML = html; }
     el.classList.add('on');
   }
 
@@ -2184,12 +2206,16 @@ export class LogbuchViewer extends HTMLElement {
     }
     if (html === this.lastFacetHtml) return;
     this.lastFacetHtml = html;
+    // keep the filter fields themselves: caret, selection and typing (IME) survive the update
+    const inputs = new Map([...host.querySelectorAll<HTMLInputElement>('input[data-fq]')].map((i) => [i.dataset.fq!, i]));
+    const sel = focused ? inputs.get(focused) : undefined;
+    const caret = sel ? [sel.selectionStart, sel.selectionEnd, sel.selectionDirection] as const : null;
+    for (const i of inputs.values()) i.remove();
     host.innerHTML = html;
+    host.querySelectorAll<HTMLInputElement>('input[data-fq]').forEach((fresh) => { const old = inputs.get(fresh.dataset.fq!); if (old) fresh.replaceWith(old); });
     host.querySelectorAll<HTMLElement>('ul[data-ul]').forEach((u) => { u.scrollTop = scroll[u.dataset.ul!] ?? 0; });
-    if (focused) {
-      const i = host.querySelector<HTMLInputElement>(`input[data-fq="${CSS.escape(focused)}"]`);
-      if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
-    }
+    const fi = focused ? inputs.get(focused) : undefined;
+    if (fi && caret) { fi.focus({ preventScroll: true }); fi.setSelectionRange(caret[0], caret[1], caret[2] ?? undefined); }
   }
 
   private fieldLabel(field: string) {
@@ -2273,13 +2299,16 @@ export class LogbuchViewer extends HTMLElement {
   }
   private minWidth() { const fit = this.fitColumns(); return this.columns().reduce((s, c) => { const w = this.shownWidth(c, fit); return s + (typeof w === 'number' ? w : fit.flexMin); }, 0); }
 
+  /** Header cells; rewritten only when columns, widths or order change (live refreshes keep drag and double-click working). */
   private renderHeader() {
     const { hdr, spacer } = this.els;
-    hdr.style.gridTemplateColumns = this.gridCols();
-    hdr.style.minWidth = `${this.minWidth()}px`;
-    hdr.innerHTML = this.columns().map((c, i) => `<div data-h="${i}" draggable="true" title="Drag to reorder · drag the edge to resize · right-click for options" style="text-align:${c.align ?? 'left'}">${esc(c.label ?? c.field)}<span class="rz" data-rz="${i}"></span></div>`).join('');
+    const cols = this.gridCols(), minW = `${this.minWidth()}px`;
+    if (hdr.style.gridTemplateColumns !== cols) hdr.style.gridTemplateColumns = cols;
+    if (hdr.style.minWidth !== minW) hdr.style.minWidth = minW;
+    const html = this.columns().map((c, i) => `<div data-h="${i}" draggable="true" title="Drag to reorder · drag the edge to resize (double-click the edge: default width) · right-click for options" style="text-align:${c.align ?? 'left'}">${esc(c.label ?? c.field)}<span class="rz" data-rz="${i}"></span></div>`).join('');
+    if (html !== this.lastHdrHtml) { this.lastHdrHtml = html; hdr.innerHTML = html; }
     spacer.style.height = `${(this.result?.view.length ?? 0) * this.rowH}px`;
-    spacer.style.minWidth = `${this.minWidth()}px`;
+    if (spacer.style.minWidth !== minW) spacer.style.minWidth = minW;
   }
 
   private hl(text: string): string {
@@ -2368,6 +2397,18 @@ export class LogbuchViewer extends HTMLElement {
     this.renderRows(); this.stateChanged();
   }
 
+  /** True while the user has selected text inside the table (live updates must not destroy it). */
+  private tableTextSelected(): boolean {
+    const sel = (this.shadow as ShadowRoot & { getSelection?: () => Selection | null }).getSelection?.() ?? document.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return false;
+    const n = sel.anchorNode;
+    return !!n && this.els.spacer.contains(n);
+  }
+
+  /**
+   * Draw the visible rows. Row elements are kept per entry and only changed where their content changed, so
+   * live updates do not swallow clicks, double-clicks or text selections on rows.
+   */
   private renderRows() {
     if (!this.result) return;
     const { scroller, spacer } = this.els;
@@ -2376,10 +2417,14 @@ export class LogbuchViewer extends HTMLElement {
     const start = Math.max(0, Math.floor(top / this.rowH) - 10);
     const end = Math.min(view.length, Math.ceil((top + scroller.clientHeight) / this.rowH) + 10);
     const cols = this.gridCols(), columns = this.columns();
-    let mi = 0, html = '';
+    let mi = 0;
     while (mi < matches.length && matches[mi] < start) mi++;
     const gapMs = this.store.config.time?.gapMs ?? 2000;
     const ctxIds = this.result.contextIds;
+    const next = new Map<number, HTMLElement>();
+    const attr = (el: HTMLElement, name: string, v: string | null) => {
+      if (v === null) { if (el.hasAttribute(name)) el.removeAttribute(name); } else if (el.getAttribute(name) !== v) el.setAttribute(name, v);
+    };
     for (let i = start; i < end; i++) {
       const e = view[i];
       const isMatch = matches[mi] === i;
@@ -2389,14 +2434,15 @@ export class LogbuchViewer extends HTMLElement {
       if (ctxIds.has(e.id)) cls.push('ctxline');
       if (this.outOfRange(i)) cls.push('outrange');
       else if (this.inRange.first >= 0 && (i === this.inRange.first || i === this.inRange.last)) cls.push(i === this.inRange.first ? 'rstart' : 'rend');
-      let gapAttr = '';
+      let gap: string | null = null;
       if (gapMs > 0 && i > 0) {
         const k = this.store.timeKey(e), pk = this.store.timeKey(view[i - 1]);
-        if (k != null && pk != null && k - pk >= gapMs) { cls.push('gap'); gapAttr = ` data-gap="⏸ ${((k - pk) / 1000).toFixed(k - pk >= 10000 ? 0 : 1)} s"`; }
+        if (k != null && pk != null && k - pk >= gapMs) { cls.push('gap'); gap = `⏸ ${((k - pk) / 1000).toFixed(k - pk >= 10000 ? 0 : 1)} s`; }
       }
       if (this.selected === e.id) cls.push('sel');
       else if (this.selection.has(e.id)) cls.push('multi');
       if (isMatch) cls.push('match');
+      if (this.flashing.has(e.id)) cls.push('synced');
       const bm = this.bookmarks.get(e.id);
       const bg = this.markOf(e) ?? (e.unparsed ? '' : this.store.rowBackground(e));
       const w = this.store.watchOf(e);
@@ -2404,11 +2450,24 @@ export class LogbuchViewer extends HTMLElement {
       if (stripes.length && isMatch) stripes.push(`inset ${bm && w ? 10 : 7}px 0 0 var(--lb-hl)`);
       const shadow = stripes.length ? `box-shadow:${stripes.join(',')};` : '';
       const note = bm ? this.notes.get(e.id) : undefined;
-      const noteAttr = note ? ` data-note="${esc(short(note.replace(/\s+/g, ' '), 60))}" title="📝 ${esc(note)}"` : '';
-      html += `<div class="${cls.join(' ')}" data-i="${i}"${gapAttr}${noteAttr} style="top:${i * this.rowH}px;height:${this.rowH}px;grid-template-columns:${cols};${bg ? `background:${bg};` : ''}${shadow}">`
-        + (e.unparsed ? `<div>${this.hl(e.raw) || '&nbsp;'}</div>` : columns.map((c, ci) => this.cell(e, c, ci)).join('')) + '</div>';
+      const style = `top:${i * this.rowH}px;height:${this.rowH}px;grid-template-columns:${cols};${bg ? `background:${bg};` : ''}${shadow}`;
+      const inner = e.unparsed ? `<div>${this.hl(e.raw) || '&nbsp;'}</div>` : columns.map((c, ci) => this.cell(e, c, ci)).join('');
+      let el = this.rowEls.get(e.id);
+      if (!el) { el = document.createElement('div'); spacer.appendChild(el); }
+      const className = cls.join(' ');
+      if (el.className !== className) el.className = className;
+      attr(el, 'data-i', String(i));
+      attr(el, 'data-gap', gap);
+      attr(el, 'data-note', note ? short(note.replace(/\s+/g, ' '), 60) : null);
+      attr(el, 'title', note ? `📝 ${note}` : null);
+      attr(el, 'style', style);
+      if ((el as HTMLElement & { _h?: string })._h !== inner) { el.innerHTML = inner; (el as HTMLElement & { _h?: string })._h = inner; }
+      next.set(e.id, el);
     }
-    spacer.innerHTML = html;
+    for (const [id, el] of this.rowEls) if (next.get(id) !== el) el.remove();
+    // anything else in the spacer (e.g. rows of an element that was replaced) goes
+    if (spacer.childElementCount !== next.size) { const keep = new Set(next.values()); for (const el of [...spacer.children]) if (!keep.has(el as HTMLElement)) el.remove(); }
+    this.rowEls = next;
     this.renderRangeJump(Math.floor(scroller.scrollTop / this.rowH), Math.floor((scroller.scrollTop + scroller.clientHeight - 26) / this.rowH));
   }
 
