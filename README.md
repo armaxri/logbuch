@@ -62,7 +62,7 @@ Useful attributes: `theme="auto|light|dark"`, `sidebar="left|right|hidden"`, `fo
 
 More API: `loadSources([{ name, text }])`, `connect(source, { origin, keepOthers: true })`, `compareWith(text)`, `addWatch({ name, regex })`, `saveView(name)`, `applyView(view)`, `getState()` / `setState(state)`, `loadConfig(url)`.
 
-Show line details somewhere else: set `viewer.detail = 'none'` (or `<logbuch-viewer detail="none">`) and listen to `logbuch:detail`.
+The line details panel below the table stays folded until a line is selected (▴ Expand opens it anyway). Show line details somewhere else: set `viewer.detail = 'none'` (or `<logbuch-viewer detail="none">`) and listen to `logbuch:detail`.
 
 ## Quick start (VS Code)
 

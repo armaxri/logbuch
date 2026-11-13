@@ -178,6 +178,8 @@ export class LogbuchViewer extends HTMLElement {
   private sideHidden = false;
   private dockHeight = 220;
   private dockCollapsed = false;
+  /** The user expanded the dock while no line was selected (it starts folded until a line is selected). */
+  private dockForcedOpen = false;
   private dockClosedByUser = false;
   private lastDetail: LogEntry | null = null;
   private lastFacetHtml = '';
@@ -801,13 +803,23 @@ export class LogbuchViewer extends HTMLElement {
     const dock = this.els.dock;
     dock.style.setProperty('--dock-h', `${this.dockHeight}px`);
     dock.classList.toggle('hidden', this.detailMode === 'none');
-    dock.classList.toggle('collapsed', this.dockCollapsed);
-    this.els.dockFold.textContent = this.dockCollapsed ? '▴ Expand' : '▾ Collapse';
+    const folded = this.dockFolded();
+    dock.classList.toggle('collapsed', folded);
+    this.els.dockFold.textContent = folded ? '▴ Expand' : '▾ Collapse';
     root.classList.toggle('side-right', this.sideRight);
     this.els.sideTab.textContent = this.sideRight ? '‹ Filters' : 'Filters ›';
-    this.els.dockFold.title = this.dockCollapsed ? 'Expand' : 'Collapse';
+    this.els.dockFold.title = folded ? 'Expand' : 'Collapse';
+    if (!this.lastDetail) this.els.dockTitle.innerHTML = 'Line details <span class="dim">· select a line</span>';
     this.renderStatus();
     this.renderRows();
+  }
+
+  /** The dock is folded when the user collapsed it, and while no line is selected (unless expanded explicitly). */
+  private dockFolded(): boolean { return this.dockCollapsed || (!this.lastDetail && !this.dockForcedOpen); }
+
+  private toggleDock() {
+    if (this.dockFolded()) { this.dockCollapsed = false; this.dockForcedOpen = true; } else { this.dockCollapsed = true; this.dockForcedOpen = false; }
+    this.applyLayout(); this.stateChanged();
   }
 
   /** Drag helper for the sidebar and dock resizers. */
@@ -977,6 +989,7 @@ export class LogbuchViewer extends HTMLElement {
     this.els.root.classList.toggle('narrow', this.clientWidth < 760);
     this.renderRows();
     this.renderTimeline();
+    this.updatePanelsMore();
   });
 
   private async fetchSrc(url: string) {
@@ -991,7 +1004,9 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   private resetMarks() {
-    this.anchors = []; this.selected = null; this.selection.clear(); this.selAnchor = null; this.bookmarks.clear(); this.notes.clear(); this.range = {}; this.timeRange = {};
+    this.anchors = []; this.selected = null; this.lastDetail = null; this.dockForcedOpen = false;
+    this.selection.clear(); this.selAnchor = null; this.bookmarks.clear(); this.notes.clear(); this.range = {}; this.timeRange = {};
+    if (this.els) { this.els.detail.innerHTML = '<div class="empty">Select a line to see its fields, mapped values and the raw text.</div>'; this.applyLayout(); }
   }
 
   /* ================= skeleton & events ================= */
@@ -1041,7 +1056,7 @@ export class LogbuchViewer extends HTMLElement {
     </div>
     <div class="chips" data-k="chips"></div>
     <div data-k="tlHost"></div>
-    <div class="panels" data-k="panels"><div class="zoombar" data-k="zoombar"></div><div data-k="chHost"></div><div data-k="smHost"></div></div>
+    <div class="panels" data-k="panels"><div class="zoombar" data-k="zoombar"></div><div data-k="smHost"></div><div data-k="chHost"></div><div class="pmore" data-k="pmore"></div></div>
     <div class="panels-rz" data-k="panelsRz" title="Drag to resize charts and state lanes · double-click: automatic size"></div>
     <div class="scroller" data-k="scroller" part="table" tabindex="0"><div class="progress" data-k="progress" style="width:0"></div><div class="grid hdr" data-k="hdr"></div><div class="rj top"><button data-k="rjUp" title="The time range is above – jump to its last line">▲ To the end of the time range</button></div><div class="spacer" data-k="spacer"></div><div class="emptyview" data-k="emptyView"></div><div class="rj bottom"><button data-k="rjDown" title="The time range is below – jump to its first line">▼ To the start of the time range</button></div></div>
     <div class="dock" data-k="dock" part="detail">
@@ -1159,12 +1174,13 @@ export class LogbuchViewer extends HTMLElement {
     let panelsH0 = 0, tableH0 = 0;
     this.els.panelsRz.addEventListener('mousedown', () => { panelsH0 = this.els.panels.getBoundingClientRect().height; tableH0 = this.els.scroller.getBoundingClientRect().height; }, true);
     this.dragResize(this.els.panelsRz, (_dx, dy) => {
-      // never more than leaves 110 px for the table
-      const room = panelsH0 + tableH0 - 110;
+      // the table keeps at least 35 % of the height (its CSS min-height)
+      const room = panelsH0 + tableH0 - Math.ceil(this.els.scroller.parentElement!.clientHeight * 0.35);
       this.panelsHeight = Math.round(Math.max(40, Math.min(room, panelsH0 + dy)));
       this.applyPanelsHeight();
       this.scheduleCharts();
     });
+    this.els.panels.addEventListener('scroll', () => this.updatePanelsMore(), { passive: true });
     this.els.panelsRz.addEventListener('dblclick', () => { this.panelsHeight = undefined; this.applyPanelsHeight(); this.renderCharts(); this.stateChanged(); });
     let dockH0 = 0;
     this.els.dockRz.addEventListener('mousedown', () => { dockH0 = this.dockHeight; }, true);
@@ -1173,8 +1189,8 @@ export class LogbuchViewer extends HTMLElement {
       this.dockHeight = Math.max(60, Math.min(max, dockH0 - dy));
       this.els.dock.style.setProperty('--dock-h', `${this.dockHeight}px`);
     });
-    this.els.dockFold.addEventListener('click', () => { this.dockCollapsed = !this.dockCollapsed; this.applyLayout(); this.stateChanged(); });
-    this.els.dock.querySelector('.dock-head')!.addEventListener('dblclick', (ev) => { if ((ev.target as HTMLElement).closest('button')) return; this.dockCollapsed = !this.dockCollapsed; this.applyLayout(); this.stateChanged(); });
+    this.els.dockFold.addEventListener('click', () => this.toggleDock());
+    this.els.dock.querySelector('.dock-head')!.addEventListener('dblclick', (ev) => { if ((ev.target as HTMLElement).closest('button')) return; this.toggleDock(); });
     this.els.dockClose.addEventListener('click', () => { this.dockClosedByUser = true; this.detail = 'none'; this.stateChanged(); });
     onPress(this.els.status, () => {
       this.dockClosedByUser = false; this.dockCollapsed = false; this.detail = 'panel';
@@ -1731,11 +1747,24 @@ export class LogbuchViewer extends HTMLElement {
     const any = on || !this.lanes.el.classList.contains('off');
     this.els.panels.classList.toggle('off', !any);
     this.els.panelsRz.classList.toggle('off', !any);
-    if (!on) return;
-    if (!isFinite(min)) { this.charts.el.classList.add('off'); return; }
-    const series = collectMetrics(view, this.compiledMetrics.list, (e) => this.store.timeKey(e));
-    this.charts.update(series, min, max);
-    if (this.lastDetail) this.charts.setMarker(this.store.timeKey(this.lastDetail));
+    if (on && isFinite(min)) {
+      const series = collectMetrics(view, this.compiledMetrics.list, (e) => this.store.timeKey(e));
+      this.charts.update(series, min, max);
+      if (this.lastDetail) this.charts.setMarker(this.store.timeKey(this.lastDetail));
+    } else if (on) this.charts.el.classList.add('off');
+    this.updatePanelsMore();
+  }
+
+  /** Hint at the bottom of the charts/lanes area when some of them are scrolled out of view. */
+  private updatePanelsMore() {
+    const p = this.els.panels, hint = this.els.pmore;
+    if (p.classList.contains('off')) { hint.classList.remove('on'); return; }
+    const bottom = p.getBoundingClientRect().bottom - 8;
+    const below = (sel: string) => [...p.querySelectorAll<HTMLElement>(sel)].filter((el) => { const r = el.getBoundingClientRect(); return r.height > 0 && r.top + r.height / 2 > bottom; }).length;
+    const charts = below('.chart'), lanes = below('.smachine');
+    const parts = [charts ? `${charts} ${charts === 1 ? 'chart' : 'charts'}` : '', lanes ? `${lanes} state ${lanes === 1 ? 'machine' : 'machines'}` : ''].filter(Boolean);
+    hint.classList.toggle('on', parts.length > 0);
+    if (parts.length) hint.textContent = `▾ ${parts.join(' and ')} below – scroll, or drag the bar to enlarge`;
   }
 
   /** State machines from `config.stateMachines` as lanes on the same time axis as charts and timeline. */
@@ -1923,12 +1952,12 @@ export class LogbuchViewer extends HTMLElement {
     p.style.height = this.panelsHeight != null ? `${this.panelsHeight}px` : '';
   }
 
-  /** Chart height: 64 px automatically; with a sized area the charts share the room left by the state lanes. */
+  /** Chart height: 56 px automatically; with a sized area the charts share the room left by the state lanes. */
   private chartHeight(): number {
-    if (this.panelsHeight == null) return 64;
+    if (this.panelsHeight == null) return 56;
     const n = this.charts.size || this.compiledMetrics.list.length || 1;
     const lanes = this.lanes.el.classList.contains('off') ? 0 : this.lanes.el.scrollHeight;
-    return Math.round(Math.max(64, Math.min(600, (this.panelsHeight - lanes - 24) / n - 27)));
+    return Math.round(Math.max(56, Math.min(600, (this.panelsHeight - lanes - 24) / n - 27)));
   }
 
   /** Fields that make sense to split a chart by: origin (several sources) and facets with few values. */
@@ -3052,8 +3081,10 @@ export class LogbuchViewer extends HTMLElement {
     this.charts?.setMarker(this.store.timeKey(e));
     this.lanes?.setMarker(this.store.timeKey(e));
     if (!quiet) this.dispatchEvent(new CustomEvent('logbuch:detail', { detail: this.describe(e), bubbles: true, composed: true }));
+    const wasFolded = this.dockFolded();
     this.lastDetail = e;
     if (this.detailMode === 'none') return;
+    if (wasFolded !== this.dockFolded()) this.applyLayout();
     const d = this.els.detail, title = this.els.dockTitle;
     if (e.unparsed) {
       title.innerHTML = `Line <b>${fmtN(e.line + 1)}</b> · <span style="color:var(--lb-unparsed)">unparsed – no enabled format matched</span>`;
