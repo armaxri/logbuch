@@ -48,6 +48,8 @@ function wire(viewer: LogbuchViewer, pane?: string) {
   viewer.setAttribute('theme', theme);
   // watch notifications are shown by VS Code itself
   viewer.setAttribute('notify', 'host');
+  // interactive HTML reports embed the standalone viewer
+  if (document.body.dataset.bundle) viewer.setAttribute('report-bundle', document.body.dataset.bundle);
   const send = (msg: Record<string, unknown>) => vscode.postMessage(pane ? { ...msg, pane } : msg);
   viewer.addEventListener('logbuch:open-source', (ev) => {
     const d = (ev as CustomEvent<OpenSourceDetail>).detail;

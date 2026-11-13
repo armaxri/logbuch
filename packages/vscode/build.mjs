@@ -26,6 +26,11 @@ const ctxs = await Promise.all([
     entryPoints: [src('src/extension.ts')], outfile: src('dist/extension.js'),
     bundle: true, platform: 'node', format: 'cjs', target: 'node18', external: ['vscode'], sourcemap: true, alias, plugins: [log],
   }),
+  // standalone viewer, embedded into interactive HTML reports
+  context({
+    entryPoints: [src('../web/src/index.ts')], outfile: src('dist/logbuch.iife.js'),
+    bundle: true, platform: 'browser', format: 'iife', globalName: 'Logbuch', target: 'es2022', minify: true, alias, plugins: [log],
+  }),
   context({
     entryPoints: [src('src/webview.ts')], outfile: src('dist/webview.js'),
     bundle: true, platform: 'browser', format: 'iife', target: 'es2022', minify: !watch, sourcemap: watch ? 'inline' : false, alias, plugins: [log],

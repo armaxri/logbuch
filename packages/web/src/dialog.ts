@@ -28,17 +28,23 @@ export class Dialogs {
   }
 
   /** Ask for a line of text. Resolves null when cancelled. */
-  ask(title: string, label: string, value = ''): Promise<string | null> {
+  ask(title: string, label: string, value = '', opts: { multiline?: boolean } = {}): Promise<string | null> {
     return new Promise((resolve) => {
-      const body = this.show(title, `<label>${esc(label)}<br><input type="text" value="${esc(value)}" spellcheck="false"></label>`,
+      const field = opts.multiline
+        ? `<textarea rows="5" spellcheck="true">${esc(value)}</textarea>`
+        : `<input type="text" value="${esc(value)}" spellcheck="false">`;
+      const body = this.show(title, `<label>${esc(label)}<br>${field}</label>`,
         '<button class="btn" data-dlg-close>Cancel</button><button class="btn on" data-ok>OK</button>');
-      const input = body.querySelector('input')!;
+      const input = body.querySelector<HTMLInputElement | HTMLTextAreaElement>('input,textarea')!;
       const prev = this.close!;
       let settled = false;
       const finish = (v: string | null) => { if (settled) return; settled = true; prev(); resolve(v); };
       this.close = () => finish(null);
-      this.el.querySelector('[data-ok]')!.addEventListener('click', () => finish(input.value.trim() || null));
-      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(input.value.trim() || null); });
+      this.el.querySelector('[data-ok]')!.addEventListener('click', () => finish(input.value.trim() || (opts.multiline ? '' : null)));
+      input.addEventListener('keydown', (e) => {
+        const ke = e as KeyboardEvent;
+        if (ke.key === 'Enter' && (!opts.multiline || ke.ctrlKey || ke.metaKey)) { e.preventDefault(); finish(input.value.trim() || (opts.multiline ? '' : null)); }
+      });
       setTimeout(() => { input.focus(); input.select(); });
     });
   }

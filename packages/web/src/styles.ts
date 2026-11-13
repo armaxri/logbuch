@@ -230,6 +230,10 @@ mark{background:var(--lb-hl);color:#000;border-radius:2px;padding:0 1px}
 .swatches{display:flex;gap:6px}
 .swb{width:22px;height:22px;border-radius:6px;border:2px solid transparent;cursor:pointer}
 .swb.on{border-color:var(--lb-fg)}
+.row[data-note]::after{content:'📝 ' attr(data-note);position:absolute;right:6px;top:50%;transform:translateY(-50%);max-width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:11.5px var(--lb-font-ui);padding:1px 7px;border-radius:4px;background:color-mix(in srgb,#f5d90a 22%,var(--lb-bg));color:var(--lb-fg);border:1px solid color-mix(in srgb,#f5d90a 45%,transparent);pointer-events:none}
+.notebox{margin:0 0 8px;padding:6px 10px;border-radius:6px;background:color-mix(in srgb,#f5d90a 18%,transparent);border:1px solid color-mix(in srgb,#f5d90a 40%,transparent);white-space:pre-wrap;cursor:text;font-family:var(--lb-font-ui)}
+.bl li{cursor:pointer}.bl li.more{cursor:default;color:var(--lb-muted)}
+.dialog textarea{width:100%;box-sizing:border-box;font:inherit;background:var(--lb-bg);color:var(--lb-fg);border:1px solid var(--lb-line2);border-radius:6px;padding:6px 8px;resize:vertical}
 .row.synced{animation:lbSync .9s ease-out}
 @keyframes lbSync{from{background:color-mix(in srgb,var(--lb-accent) 45%,transparent)}to{background:transparent}}
 `;

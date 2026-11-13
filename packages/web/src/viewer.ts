@@ -7,6 +7,7 @@ import { BUILTIN_FORMATS, withDefaults } from '@logbuch/formats';
 import { STYLES } from './styles';
 import { Dialogs } from './dialog';
 import { Timeline } from './timeline';
+import { htmlReport, markdownReport, type ReportData, type ReportLine } from './report';
 import { cleanMenu, copyText, download, esc, fmtN, hue, menuHtml, short, type MenuItem } from './util';
 
 const ROW_H = 22;
@@ -22,6 +23,11 @@ const tint = (name: string) => `color-mix(in srgb, ${colorHex(name)} 24%, transp
 const DEFAULT_BOOKMARK = 'purple';
 const WATCH_COLORS = ['#f5a524', '#c084fc', '#46c37b', '#5aa9ff', '#ff6b6b', '#7fc8c2'];
 const TIME_ZONES = ['source', 'utc', 'local'];
+/** URL of the script that defined the viewer (IIFE build) – embedded into interactive HTML reports. */
+const CURRENT_SCRIPT = typeof document !== 'undefined' ? (document.currentScript as HTMLScriptElement | null) : null;
+const SCRIPT_URL = CURRENT_SCRIPT?.src || undefined;
+/** Inline copy (e.g. inside an interactive report), so reports can be exported again from a report. */
+const SCRIPT_TEXT = CURRENT_SCRIPT && !CURRENT_SCRIPT.src ? CURRENT_SCRIPT.textContent ?? undefined : undefined;
 
 export interface OpenSourceDetail { file: string; line?: number; entry: LogEntry }
 export interface ExportDetail { filename: string; mime: string; content: string; lines: number }
@@ -35,6 +41,8 @@ export interface EntryDetail {
   fields: { name: string; value: string; shown: string }[];
   resolvedTime: string | null;
   raw: string;
+  /** Note attached to the line (bookmarks with notes). */
+  note?: string;
   continuation: number;
   file?: string;
   fileLine?: number;
@@ -56,8 +64,8 @@ export interface ViewerState {
   wrap?: boolean;
   timeline?: boolean;
   querySyntax?: boolean;
-  /** Bookmarked line numbers, optionally with colour. */
-  bookmarks?: (number | { line: number; color: string })[];
+  /** Bookmarked line numbers, optionally with colour and a note. */
+  bookmarks?: (number | { line: number; color?: string; note?: string })[];
   marks?: { field?: string; value: string; color: string }[];
   watches?: WatchDefinition[];
   views?: ViewDefinition[];
@@ -116,6 +124,9 @@ export class LogbuchViewer extends HTMLElement {
   /** entry id → colour name */
   private bookmarks = new Map<number, string>();
   private pendingBookmarkColors = new Map<number, string>();
+  private pendingNotes = new Map<number, string>();
+  /** Notes by entry id; a line with a note is always bookmarked. */
+  private notes = new Map<number, string>();
   private anchors: LogEntry[] = [];
 
   // view
@@ -251,11 +262,20 @@ export class LogbuchViewer extends HTMLElement {
 
   private afterLoad() {
     if (this.pendingBookmarkLines.length) {
-      const lines = new Set(this.pendingBookmarkLines);
-      for (const e of this.store.entries) if (lines.has(e.line)) this.bookmarks.set(e.id, this.pendingBookmarkColors.get(e.line) ?? DEFAULT_BOOKMARK);
+      this.applyPendingBookmarks();
       this.pendingBookmarkLines = [];
     }
     this.refresh();
+  }
+
+  private applyPendingBookmarks() {
+    const lines = new Set(this.pendingBookmarkLines);
+    for (const e of this.store.entries) {
+      if (!lines.has(e.line)) continue;
+      this.bookmarks.set(e.id, this.pendingBookmarkColors.get(e.line) ?? DEFAULT_BOOKMARK);
+      const note = this.pendingNotes.get(e.line);
+      if (note) this.notes.set(e.id, note);
+    }
   }
 
   /** Append lines (array) or text (split on newlines). Buffered while paused. */
@@ -346,8 +366,8 @@ export class LogbuchViewer extends HTMLElement {
       hiddenColumns: [...this.hiddenColumns], colWidths: { ...this.colWidths }, colOrder: [...this.colOrder],
       wrap: this.wrap || undefined, timeline: this.showTimeline ? undefined : false, querySyntax: this.querySyntax ? undefined : false,
       bookmarks: this.store.entries.filter((e) => ids.has(e.id)).map((e) => {
-        const color = ids.get(e.id)!;
-        return color === DEFAULT_BOOKMARK ? e.line : { line: e.line, color };
+        const color = ids.get(e.id)!, note = this.notes.get(e.id);
+        return color === DEFAULT_BOOKMARK && !note ? e.line : { line: e.line, ...(color !== DEFAULT_BOOKMARK ? { color } : {}), ...(note ? { note } : {}) };
       }),
       marks: this.marks.length ? [...this.marks] : undefined,
       watches: this.store.runtimeWatches.length ? this.store.runtimeWatches : undefined,
@@ -395,10 +415,12 @@ export class LogbuchViewer extends HTMLElement {
     if (!this.hasAttribute('detail')) { this.dockClosedByUser = !!st.details?.hidden; this.detailMode = this.dockClosedByUser ? 'none' : 'panel'; }
     this.applyLayout();
     this.pendingBookmarkLines = (st.bookmarks ?? []).map((b) => (typeof b === 'number' ? b : b.line));
-    this.pendingBookmarkColors = new Map((st.bookmarks ?? []).filter((b) => typeof b !== 'number').map((b) => [(b as { line: number }).line, (b as { color: string }).color]));
+    const objs = (st.bookmarks ?? []).filter((b): b is { line: number; color?: string; note?: string } => typeof b !== 'number');
+    this.pendingBookmarkColors = new Map(objs.filter((b) => b.color).map((b) => [b.line, b.color!]));
+    this.pendingNotes = new Map(objs.filter((b) => b.note).map((b) => [b.line, b.note!]));
     if (this.pendingBookmarkLines.length && this.store.entries.length) {
-      const lines = new Set(this.pendingBookmarkLines);
-      for (const e of this.store.entries) if (lines.has(e.line)) this.bookmarks.set(e.id, this.pendingBookmarkColors.get(e.line) ?? DEFAULT_BOOKMARK);
+      this.bookmarks.clear(); this.notes.clear();
+      this.applyPendingBookmarks();
     }
     this.shadow.querySelector<HTMLInputElement>('[data-k="unparsed"]')!.checked = this.showUnparsed;
     this.syncContextSelect();
@@ -709,6 +731,105 @@ export class LogbuchViewer extends HTMLElement {
     return detail;
   }
 
+  private reportDialog() {
+    const body = this.dialogs.show('Report', `<p>A report lists the bookmarks with their notes, the active filters and a summary.</p>
+      <p><b>Markdown</b> – for tickets, chats and wikis.<br><b>Interactive page</b> – one HTML file with the whole log inside: it opens in any browser and can still be filtered and searched.</p>`,
+      '<button class="btn" data-dlg-close>Cancel</button><button class="btn" data-r="md">Markdown (.md)</button><button class="btn on" data-r="html">Interactive page (.html)</button>');
+    body.parentElement!.querySelectorAll<HTMLButtonElement>('[data-r]').forEach((b) => b.addEventListener('click', () => { this.dialogs.dismiss(); void this.exportReport(b.dataset.r as 'md' | 'html'); }));
+  }
+
+  /** Data for a report; line numbers refer to `sources` as returned by `reportSources`. */
+  private reportData(title: string, lineMap: Map<number, number>): ReportData {
+    const view = this.result?.view ?? [];
+    const levels = new Map<string, number>();
+    let unparsed = 0;
+    for (const e of view) { if (e.unparsed) { unparsed++; continue; } const l = e.fields.level ?? ''; if (l) levels.set(l, (levels.get(l) ?? 0) + 1); }
+    const bookmarks: ReportLine[] = this.store.entries.filter((e) => this.bookmarks.has(e.id)).map((e) => ({
+      line: lineMap.get(e.id) ?? e.line,
+      time: e.unparsed || e.fields.time == null ? '' : this.store.timeText(e, this.timeZone),
+      level: e.unparsed ? '' : this.store.display(e, 'level', e.fields.level ?? ''),
+      origin: e.fields.origin,
+      message: e.unparsed ? e.raw.split('\n')[0] : (e.fields.msg ?? ''),
+      raw: e.raw,
+      note: this.notes.get(e.id),
+      color: colorHex(this.bookmarks.get(e.id)!),
+    }));
+    return {
+      title,
+      generated: new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC',
+      sources: [...this.store.origins],
+      filters: [...this.filterList().map(([, , full]) => full), ...(this.search.query ? [`search "${this.search.query}"`] : [])],
+      totals: { entries: this.store.entries.length, visible: view.length, unparsed },
+      levels: [...levels].sort((a, b) => b[1] - a[1]),
+      bookmarks,
+      watches: this.store.watchStatus().map((w) => ({ name: w.name, count: w.count })),
+    };
+  }
+
+  /** The log grouped by origin (in the order first seen) and the new line number of every entry after reloading it. */
+  private reportSources(): { sources: { name?: string; text: string }[]; lineMap: Map<number, number> } {
+    const groups = new Map<string, LogEntry[]>();
+    for (const e of this.store.entries) {
+      const k = e.fields.origin ?? '';
+      let g = groups.get(k);
+      if (!g) groups.set(k, (g = []));
+      g.push(e);
+    }
+    const lineMap = new Map<number, number>();
+    const sources: { name?: string; text: string }[] = [];
+    let n = 0;
+    for (const [name, list] of groups) {
+      list.sort((a, b) => a.line - b.line);
+      const parts: string[] = [];
+      for (const e of list) { lineMap.set(e.id, n); parts.push(e.raw); n += e.raw.split('\n').length; }
+      sources.push({ ...(name ? { name } : {}), text: parts.join('\n') });
+    }
+    return { sources, lineMap };
+  }
+
+  /**
+   * Build a report of bookmarks, notes, filters and totals. `md` is Markdown; `html` is a single file that
+   * contains the viewer, the whole log, the configuration and the current state, so it can still be filtered.
+   * The viewer script is read from the `report-bundle` attribute (URL) or from the script that loaded Logbuch.
+   * Dispatches `logbuch:export` like `export()`; downloads unless the event is cancelled.
+   */
+  async exportReport(kind: 'md' | 'html' = 'html', options: { title?: string; bundle?: string } = {}): Promise<ExportDetail | null> {
+    const origins = [...this.store.origins];
+    const title = options.title ?? `Log report${origins.length ? ` – ${origins.join(', ')}` : ''}`;
+    const { sources, lineMap } = this.reportSources();
+    const data = this.reportData(title, lineMap);
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    let content: string;
+    if (kind === 'md') content = markdownReport(data);
+    else {
+      let bundle = options.bundle ?? (this.hasAttribute('report-bundle') ? undefined : SCRIPT_TEXT);
+      if (!bundle) {
+        const url = this.getAttribute('report-bundle') ?? SCRIPT_URL;
+        try {
+          if (!url) throw new Error('unknown script location');
+          const r = await fetch(url);
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          bundle = await r.text();
+        } catch (err) {
+          this.toast(`Interactive report needs the Logbuch script (${(err as Error).message}); set the report-bundle attribute`);
+          return null;
+        }
+      }
+      const state = this.getState();
+      state.bookmarks = data.bookmarks.map((b) => ({ line: b.line, color: COLORS.find(([, hex]) => hex === b.color)?.[0] ?? b.color, ...(b.note ? { note: b.note } : {}) }));
+      delete state.sidebar; delete state.details;
+      content = htmlReport(data, { config: this.userConfig, sources, state }, bundle);
+    }
+    const detail: ExportDetail = {
+      filename: `logbuch-report-${stamp}.${kind}`,
+      mime: kind === 'md' ? 'text/markdown' : 'text/html',
+      content, lines: data.bookmarks.length,
+    };
+    const ev = new CustomEvent('logbuch:export', { detail, cancelable: true, bubbles: true, composed: true });
+    if (this.dispatchEvent(ev)) download(detail.filename, detail.content, detail.mime);
+    return detail;
+  }
+
   /* ================= lifecycle ================= */
 
   private outsideClick = (ev: MouseEvent) => {
@@ -762,7 +883,7 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   private resetMarks() {
-    this.anchors = []; this.selected = null; this.selection.clear(); this.selAnchor = null; this.bookmarks.clear(); this.range = {}; this.timeRange = {};
+    this.anchors = []; this.selected = null; this.selection.clear(); this.selAnchor = null; this.bookmarks.clear(); this.notes.clear(); this.range = {}; this.timeRange = {};
   }
 
   /* ================= skeleton & events ================= */
@@ -776,6 +897,7 @@ export class LogbuchViewer extends HTMLElement {
       <button class="ib" data-k="sideHide" title="Hide the sidebar (☰ in the toolbar or the tab at the edge brings it back)">✕ Hide</button></div>
     <label class="chk"><input type="checkbox" data-k="unparsed" checked> Show unparsed lines</label>
     <div data-k="watches"></div>
+    <div data-k="bmarks"></div>
     <div data-k="facets"></div>
     <details class="fmtbox" data-k="fmtBox"><summary data-k="fmtSum">Formats</summary>
       <div class="fmts" data-k="fmts"></div>
@@ -962,7 +1084,7 @@ export class LogbuchViewer extends HTMLElement {
 
     // table
     scroller.addEventListener('scroll', () => {
-      if (!this.autoScroll) this.closeMenu(); // new lines (follow) must not close open menus
+      if (!this.autoScroll && performance.now() - this.menuOpenedAt > 300) this.closeMenu(); // new lines (follow) must not close open menus
       this.renderRows();
       const atEnd = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4;
       if (!atEnd && this.follow && !this.autoScroll) { this.follow = false; this.syncFollow(); }
@@ -1028,6 +1150,19 @@ export class LogbuchViewer extends HTMLElement {
       if (!t.dataset.fq) return;
       this.facetQ[t.dataset.fq] = t.value;
       this.renderFacets();
+    });
+    this.els.bmarks.addEventListener('mousedown', (ev) => {
+      if (ev.button !== 0) return;
+      const t = ev.target as HTMLElement;
+      if (t.closest('[data-bexport]')) { ev.preventDefault(); this.reportDialog(); return; }
+      const li = t.closest<HTMLElement>('li[data-bid]');
+      if (!li) return;
+      ev.preventDefault();
+      const e = this.store.entries.find((x) => x.id === +li.dataset.bid!);
+      if (e) this.revealLine(e.line);
+    });
+    this.els.detail.addEventListener('click', (ev) => {
+      if ((ev.target as HTMLElement).closest('[data-note-edit]') && this.lastDetail) void this.editNote(this.lastDetail);
     });
     this.els.watches.addEventListener('mousedown', (ev) => {
       if (ev.button !== 0) return;
@@ -1140,7 +1275,7 @@ export class LogbuchViewer extends HTMLElement {
     this.els.searchBox.classList.toggle('bad', !!err);
     this.els.searchBox.title = err ?? 'Free text is highlighted. Filters: field:value, -field:value, field:a,b, field:pre*, -"text", /regex/';
     this.els.banner.innerHTML = this.configError ? `<div class="err-banner">Configuration error: ${esc(this.configError)}</div>` : '';
-    this.renderFormats(); this.renderWatches(); this.renderFacets(); this.renderChips(); this.renderTimeline(); this.renderHeader(); this.renderRows(); this.renderStatus(); this.renderSearchCount();
+    this.renderFormats(); this.renderWatches(); this.renderBookmarks(); this.renderFacets(); this.renderChips(); this.renderTimeline(); this.renderHeader(); this.renderRows(); this.renderStatus(); this.renderSearchCount();
     if (this.follow) this.toEnd();
     this.stateChanged();
   }
@@ -1300,18 +1435,24 @@ export class LogbuchViewer extends HTMLElement {
       ?? this.columnsAll().find((c) => c.field === field)?.label ?? field;
   }
 
-  private renderChips() {
-    const chips: string[] = [];
-    const chip = (id: string, text: string, title = text) => chips.push(`<span class="chip" title="${esc(title)}"><span>${esc(text)}</span><button data-chip="${esc(id)}" title="Remove">✕</button></span>`);
+  /** Active filters as `[id, short text, full text]` (chips and reports). */
+  private filterList(): [string, string, string][] {
+    const out: [string, string, string][] = [];
+    const chip = (id: string, text: string, title = text) => out.push([id, text, title]);
     for (const [f, set] of Object.entries(this.included)) if (set.size) chip(`inc:${f}`, `${this.fieldLabel(f)} = ${short([...set].join(', '), 28)}`);
-    for (const [f, set] of Object.entries(this.excluded)) if (set.size) chip(`exc:${f}`, `${this.fieldLabel(f)} ≠ ${set.size === 1 ? short([...set][0], 24) : `${set.size} values`}`, [...set].join(', '));
-    this.excludeText.forEach((t, i) => chip(`txt:${i}`, `without "${short(t, 26)}"`, t));
+    for (const [f, set] of Object.entries(this.excluded)) if (set.size) chip(`exc:${f}`, `${this.fieldLabel(f)} ≠ ${set.size === 1 ? short([...set][0], 24) : `${set.size} values`}`, `${this.fieldLabel(f)} ≠ ${[...set].join(', ')}`);
+    this.excludeText.forEach((t, i) => chip(`txt:${i}`, `without "${short(t, 26)}"`, `without "${t}"`));
     if (this.range.from) chip('from', `from #${this.range.from.line + 1}`);
     if (this.range.to) chip('to', `until #${this.range.to.line + 1}`);
     if (this.timeRange.from !== undefined) chip('time', `time ${this.formatKey(this.timeRange.from)} – ${this.formatKey(this.timeRange.to!)}`);
     if (this.context) chip('context', `±${this.context} context lines`);
     if (this.onlyMatches && this.search.query) chip('only', `only matches of "${short(this.search.query, 20)}"`);
     if (!this.showUnparsed) chip('unparsed', 'unparsed hidden');
+    return out;
+  }
+
+  private renderChips() {
+    const chips = this.filterList().map(([id, text, title]) => `<span class="chip" title="${esc(title)}"><span>${esc(text)}</span><button data-chip="${esc(id)}" title="Remove">✕</button></span>`);
     this.els.chips.innerHTML = chips.length ? `${chips.join('')}<button class="clear" data-clear="1">Clear filters</button>` : '';
   }
 
@@ -1468,7 +1609,9 @@ export class LogbuchViewer extends HTMLElement {
       const stripes = [bm ? `inset 4px 0 0 ${colorHex(bm)}` : '', w ? `inset ${bm ? 7 : 3}px 0 0 ${w.color ?? '#f5a524'}` : ''].filter(Boolean);
       if (stripes.length && isMatch) stripes.push(`inset ${bm && w ? 10 : 7}px 0 0 var(--lb-hl)`);
       const shadow = stripes.length ? `box-shadow:${stripes.join(',')};` : '';
-      html += `<div class="${cls.join(' ')}" data-i="${i}"${gapAttr} style="top:${i * this.rowH}px;height:${this.rowH}px;grid-template-columns:${cols};${bg ? `background:${bg};` : ''}${shadow}">`
+      const note = bm ? this.notes.get(e.id) : undefined;
+      const noteAttr = note ? ` data-note="${esc(short(note.replace(/\s+/g, ' '), 60))}" title="📝 ${esc(note)}"` : '';
+      html += `<div class="${cls.join(' ')}" data-i="${i}"${gapAttr}${noteAttr} style="top:${i * this.rowH}px;height:${this.rowH}px;grid-template-columns:${cols};${bg ? `background:${bg};` : ''}${shadow}">`
         + (e.unparsed ? `<div>${this.hl(e.raw) || '&nbsp;'}</div>` : columns.map((c, ci) => this.cell(e, c, ci)).join('')) + '</div>';
     }
     spacer.innerHTML = html;
@@ -1553,14 +1696,56 @@ export class LogbuchViewer extends HTMLElement {
 
   private toggleBookmark(entries: LogEntry[]) {
     const allSet = entries.every((e) => this.bookmarks.has(e.id));
-    for (const e of entries) allSet ? this.bookmarks.delete(e.id) : this.bookmarks.set(e.id, DEFAULT_BOOKMARK);
-    this.stateChanged();
-    this.renderRows(); this.renderStatus();
+    for (const e of entries) if (allSet) { this.bookmarks.delete(e.id); this.notes.delete(e.id); } else if (!this.bookmarks.has(e.id)) this.bookmarks.set(e.id, DEFAULT_BOOKMARK);
+    this.bookmarksChanged();
   }
 
   private setBookmark(entries: LogEntry[], color: string | null) {
-    for (const e of entries) color ? this.bookmarks.set(e.id, color) : this.bookmarks.delete(e.id);
-    this.renderRows(); this.renderStatus(); this.stateChanged();
+    for (const e of entries) if (color) this.bookmarks.set(e.id, color); else { this.bookmarks.delete(e.id); this.notes.delete(e.id); }
+    this.bookmarksChanged();
+  }
+
+  private bookmarksChanged() {
+    this.renderRows(); this.renderStatus(); this.renderBookmarks(); this.stateChanged();
+    if (this.lastDetail) this.renderDetail(this.lastDetail, true);
+  }
+
+  /** Attach, change or (with an empty text) remove the note of a line. The line is bookmarked as well. */
+  setNote(e: LogEntry, text: string | null): void {
+    const t = text?.trim();
+    if (t) { this.notes.set(e.id, t); if (!this.bookmarks.has(e.id)) this.bookmarks.set(e.id, DEFAULT_BOOKMARK); }
+    else this.notes.delete(e.id);
+    this.bookmarksChanged();
+  }
+
+  private async editNote(e: LogEntry) {
+    const text = await this.dialogs.ask(this.notes.has(e.id) ? 'Edit note' : 'Add note', `Note for line ${fmtN(e.line + 1)} (bookmarks the line; Ctrl+Enter saves)`, this.notes.get(e.id) ?? '', { multiline: true });
+    if (text === null) return;
+    this.setNote(e, text);
+  }
+
+  private renderBookmarks() {
+    const host = this.els.bmarks;
+    if (!host) return;
+    const list = this.store.entries.filter((e) => this.bookmarks.has(e.id));
+    if (!list.length) { host.innerHTML = ''; return; }
+    const shown = list.slice(0, 300);
+    host.innerHTML = `<div class="facet"><h4>Bookmarks <span class="n">(${list.length})</span><span style="flex:1"></span><button class="ib" data-bexport title="Report with notes and bookmarks">Report…</button></h4><ul class="wl bl">${shown.map((e) => {
+      const note = this.notes.get(e.id), msg = e.unparsed ? e.raw : (e.fields.msg ?? e.raw);
+      return `<li data-bid="${e.id}" title="${esc(note ? `📝 ${note}\n\n` : '')}${esc(short(e.raw, 300))}"><i class="wdot" style="background:${colorHex(this.bookmarks.get(e.id)!)}"></i><span class="lbl">${note ? `📝 ${esc(short(note, 60))}` : esc(short(msg, 60))}</span><span class="c">#${fmtN(e.line + 1)}</span></li>`;
+    }).join('')}${list.length > shown.length ? `<li class="more">… ${fmtN(list.length - shown.length)} more</li>` : ''}</ul></div>`;
+  }
+
+  /** Select and show a line by its 0-based line number; clears filters if they hide it. */
+  revealLine(line: number): LogEntry | null {
+    const e = this.store.entries.find((x) => x.line === line);
+    if (!e) return null;
+    const i = this.result?.view.indexOf(e) ?? -1;
+    if (i < 0) { this.showInContext(e); return e; }
+    this.follow = false; this.syncFollow();
+    this.clickSelect(i, {} as MouseEvent);
+    this.scrollToIndex(i);
+    return e;
   }
 
   /** Submenu with colour swatches; `current` is checked, `onPick(null)` removes. */
@@ -1784,6 +1969,8 @@ export class LogbuchViewer extends HTMLElement {
       { label: `Copy ${lines} as shown`, action: () => this.copy(this.asShown(targets).trimEnd(), `${lines} as shown`) },
       { label: `Copy ${lines} as JSON`, action: () => this.copy(this.asJson(targets), `${lines} as JSON`) },
       this.colorMenu(n > 1 ? `Bookmark ${n} lines` : 'Bookmark', this.bookmarks.get(e.id), (c) => this.setBookmark(targets, c), 'Remove bookmark', 'M'),
+      { label: this.notes.has(e.id) ? 'Edit note…' : 'Add note…', hint: 'N', action: () => this.editNote(e) },
+      ...(this.notes.has(e.id) ? [{ label: 'Remove note', action: () => this.setNote(e, null) }] : []),
       { label: this.anchors.includes(e) ? 'Remove time anchor' : 'Set time anchor', hint: 'Dbl-click time', disabled: e.unparsed, action: () => this.toggleAnchor(e) },
     );
     if (this.hasFilters()) items.push({ label: 'Show in context (clear filters)', action: () => this.showInContext(e) });
@@ -1926,6 +2113,8 @@ export class LogbuchViewer extends HTMLElement {
       { label: 'Export visible as JSON', action: () => this.export('json', 'visible') },
       { label: `Export selected lines (${fmtN(sel)})`, disabled: !sel, action: () => this.export('raw', 'selected') },
       { label: 'Export whole log (.log)', action: () => this.export('raw', 'all') },
+      { label: 'Report: notes & bookmarks (.md)', action: () => void this.exportReport('md') },
+      { label: 'Report: interactive page (.html)', action: () => void this.exportReport('html') },
       { sep: true },
       { heading: 'Analyse' },
       { label: 'Compare with another log…', action: () => this.pickFileAndCompare() },
@@ -1937,7 +2126,7 @@ export class LogbuchViewer extends HTMLElement {
       { label: 'Go to end and follow', hint: 'End', action: () => { this.follow = true; this.syncFollow(); this.toEnd(); } },
       { label: 'Next bookmark', hint: 'F2', disabled: !this.bookmarks.size, action: () => this.jumpBookmark(1) },
       { label: 'Previous bookmark', hint: 'Shift+F2', disabled: !this.bookmarks.size, action: () => this.jumpBookmark(-1) },
-      { label: 'Clear bookmarks', disabled: !this.bookmarks.size, action: () => { this.bookmarks.clear(); this.renderRows(); this.renderStatus(); this.stateChanged(); } },
+      { label: 'Clear bookmarks', disabled: !this.bookmarks.size, action: () => { this.bookmarks.clear(); this.notes.clear(); this.bookmarksChanged(); } },
       { label: 'Clear time anchors', disabled: !this.anchors.length, action: () => { this.anchors = []; this.renderRows(); this.renderStatus(); } },
       { label: 'Clear color marks', disabled: !this.marks.length, action: () => { this.marks = []; this.renderRows(); this.stateChanged(); } },
       { sep: true },
@@ -1966,7 +2155,7 @@ export class LogbuchViewer extends HTMLElement {
     const keys: [string, string][] = [
       ['Ctrl/⌘ F', 'search · level:error -module:mqtt -"text" /re/'], ['Timeline', 'click: jump · drag: time filter · dbl-click: reset'], ['Enter / ⇧ Enter', 'next / previous match'], ['↑ ↓ PgUp PgDn', 'move selection (⇧ extends)'],
       ['Ctrl/⌘ click, ⇧ click', 'multi-select'], ['Ctrl/⌘ C', 'copy selected lines'], ['Ctrl/⌘ A', 'select all visible lines'],
-      ['Alt click a value', 'filter by that value'], ['Double-click time / location', 'time anchor / open source'], ['M', 'bookmark'], ['F2 / ⇧ F2', 'next / previous bookmark'], ['P', 'pause / resume live input'],
+      ['Alt click a value', 'filter by that value'], ['Double-click time / location', 'time anchor / open source'], ['M', 'bookmark'], ['N', 'note on the line'], ['F2 / ⇧ F2', 'next / previous bookmark'], ['P', 'pause / resume live input'],
       ['Home / End', 'top / end and follow'], ['Esc', 'close menu, panel or selection'], ['Right-click / long press', 'context actions everywhere'], ['Shift+F10 / menu key', 'context menu for the selected line'],
     ];
     this.toast(`<div class="help">${keys.map(([k, v]) => `<kbd>${esc(k)}</kbd><span>${esc(v)}</span>`).join('')}</div>`);
@@ -2019,6 +2208,7 @@ export class LogbuchViewer extends HTMLElement {
       if (mod || ev.altKey) return false;
       switch (ev.key.toLowerCase()) {
         case 'm': { const e = this.store.entries.find((x) => x.id === this.selected); if (!e) return false; this.toggleBookmark(this.targetEntries(e)); return true; }
+        case 'n': { const e = this.store.entries.find((x) => x.id === this.selected); if (!e) return false; void this.editNote(e); return true; }
         case 'p': this.setPaused(!this.paused); this.toast(this.paused ? 'Paused – new lines are buffered' : 'Resumed'); return true;
         case '?': this.showHelp(); return true;
       }
@@ -2041,7 +2231,13 @@ export class LogbuchViewer extends HTMLElement {
       continuation: e.extra?.length ?? 0,
       file: e.fields.file,
       fileLine: e.fields.line ? +e.fields.line : undefined,
+      note: this.notes.get(e.id),
     };
+  }
+
+  private noteHtml(e: LogEntry): string {
+    const note = this.notes.get(e.id);
+    return note ? `<div class="notebox" data-note-edit title="Click to edit">📝 ${esc(note)}</div>` : '';
   }
 
   private renderDetail(e: LogEntry, quiet = false) {
@@ -2051,7 +2247,7 @@ export class LogbuchViewer extends HTMLElement {
     const d = this.els.detail, title = this.els.dockTitle;
     if (e.unparsed) {
       title.innerHTML = `Line <b>${fmtN(e.line + 1)}</b> · <span style="color:var(--lb-unparsed)">unparsed – no enabled format matched</span>`;
-      d.innerHTML = `<div class="raw">${esc(e.raw)}</div>`;
+      d.innerHTML = `${this.noteHtml(e)}<div class="raw">${esc(e.raw)}</div>`;
       return;
     }
     const rows = Object.entries(e.fields).map(([k, v]) => {
@@ -2060,7 +2256,7 @@ export class LogbuchViewer extends HTMLElement {
     }).join('');
     const ts = e.ts != null ? `<tr><td>resolved</td><td>${esc(this.store.timeText(e, 'utc'))}</td></tr>` : '';
     title.innerHTML = `Line <b>${fmtN(e.line + 1)}</b> · format <b>${esc(e.format!.name)}</b> · ${esc(e.format!.variant)}${e.extra ? ` · ${e.extra.length} continuation lines` : ''}`;
-    d.innerHTML = `<table>${rows}${ts}</table><div class="raw">${esc(e.raw)}</div>`;
+    d.innerHTML = `${this.noteHtml(e)}<table>${rows}${ts}</table><div class="raw">${esc(e.raw)}</div>`;
   }
 
   private renderStatus() {

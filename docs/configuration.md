@@ -148,3 +148,14 @@ Field names are the facet/column field names or their labels without spaces (`mo
 | `logbuch:sync` event | `{ time, from }` after the panes were synchronised |
 
 A single viewer offers the same jump through `viewer.revealTime(epochMs)`.
+
+## Notes and reports
+
+Press **N** (or use the context menu) to attach a note to a line; the line is bookmarked as well. Bookmarks and notes are listed in the sidebar and saved with the state (`bookmarks: [{ line, color?, note? }]`).
+
+`viewer.exportReport('md' | 'html', { title? })` creates a report with the bookmarks, notes, active filters, level counts and watch counts. It dispatches `logbuch:export` like `export()` and downloads unless the event is cancelled.
+
+- **Markdown** – a table plus every bookmarked line with its note, for tickets and wikis.
+- **Interactive HTML** – one file with the viewer, the whole log, the configuration and the state. It opens offline in any browser; filters, search and the timeline keep working, and clicking a note jumps to its line.
+
+The HTML report embeds the Logbuch script. When the viewer is loaded from `logbuch.iife.js` this happens automatically; with a bundler, set `report-bundle="/path/to/logbuch.iife.js"` (a URL) or pass `{ bundle: scriptText }`.

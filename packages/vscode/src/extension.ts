@@ -156,7 +156,7 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
   const webview = panel.webview;
   const dist = vscode.Uri.joinPath(context.extensionUri, 'dist');
   webview.options = { enableScripts: true, localResourceRoots: [dist] };
-  webview.html = html(webview, vscode.Uri.joinPath(dist, 'webview.js'), mode === 'split');
+  webview.html = html(webview, vscode.Uri.joinPath(dist, 'webview.js'), mode === 'split', vscode.Uri.joinPath(dist, 'logbuch.iife.js'));
   const first = uris[0];
   const merged = mode === 'merged';
   const split = mode === 'split';
@@ -285,10 +285,10 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
   panel.onDidDispose(() => { watchers.forEach((w) => w.close()); disposables.forEach((d) => d.dispose()); });
 }
 
-function html(webview: vscode.Webview, script: vscode.Uri, split = false): string {
+function html(webview: vscode.Webview, script: vscode.Uri, split: boolean, bundle: vscode.Uri): string {
   const nonce = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; img-src data:;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src ${webview.cspSource}; img-src data:;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 html,body{margin:0;padding:0;height:100%;overflow:hidden}
@@ -301,12 +301,12 @@ logbuch-viewer,logbuch-split{height:100vh;
   --logbuch-highlight:var(--vscode-editor-findMatchHighlightBackground, #f5d90a); --logbuch-row-line:transparent;
   --logbuch-font-mono:var(--vscode-editor-font-family); --logbuch-font-ui:var(--vscode-font-family);
 }
-</style></head><body>${split ? '<logbuch-split layout="columns"></logbuch-split>' : '<logbuch-viewer></logbuch-viewer>'}<script nonce="${nonce}" src="${webview.asWebviewUri(script)}"></script></body></html>`;
+</style></head><body data-bundle="${webview.asWebviewUri(bundle)}">${split ? '<logbuch-split layout="columns"></logbuch-split>' : '<logbuch-viewer></logbuch-viewer>'}<script nonce="${nonce}" src="${webview.asWebviewUri(script)}"></script></body></html>`;
 }
 
 async function saveExport(source: vscode.Uri, filename: string, content: string, lines: number) {
   const base = source.scheme === 'file' ? vscode.Uri.joinPath(source, '..', filename) : undefined;
-  const target = await vscode.window.showSaveDialog({ defaultUri: base, saveLabel: 'Export', title: `Export ${lines} lines` });
+  const target = await vscode.window.showSaveDialog({ defaultUri: base, saveLabel: 'Export', title: filename.startsWith('logbuch-report') ? `Save report (${lines} bookmarks)` : `Export ${lines} lines` });
   if (!target) return;
   await vscode.workspace.fs.writeFile(target, Buffer.from(content, 'utf8'));
   const open = await vscode.window.showInformationMessage(`Exported ${lines} lines to ${vscode.workspace.asRelativePath(target)}`, 'Open');
