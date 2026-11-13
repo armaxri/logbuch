@@ -29,6 +29,6 @@
   </ul>
   <p class="muted">In the browser pick them from the “Workspace file” menu on the Basic page. In VS Code run <code>npm run vscode</code>.</p>
 </main>
-<script>if (location.port) new EventSource('/esbuild').addEventListener('change', () => location.reload());</script>
+<script>if (location.protocol.startsWith('http')) new EventSource('/__reload').addEventListener('change', () => location.reload());</script>
 </body>
 </html>

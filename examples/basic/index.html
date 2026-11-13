@@ -40,42 +40,58 @@
 </div>
 <logbuch-viewer id="viewer" persist-key="basic-example"></logbuch-viewer>
 
-<!-- Build first (npm run dev does this automatically) -->
-<script src="../../packages/web/dist/logbuch.iife.js"></script>
+<div id="err" style="display:none;position:fixed;left:12px;right:12px;bottom:12px;z-index:99;background:#4a1d22;color:#ffd6da;border:1px solid #a33;border-radius:8px;padding:10px 14px;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;max-height:40vh;overflow:auto"></div>
 <script>
+  // Show problems on the page instead of only in the console.
+  function showError(msg) { const el = document.getElementById('err'); el.style.display = 'block'; el.textContent += (el.textContent ? '\n' : '') + '⚠ ' + msg; }
+  window.addEventListener('error', (e) => showError(e.message + (e.filename ? `  (${e.filename.split('/').pop()}:${e.lineno})` : '')));
+  window.addEventListener('unhandledrejection', (e) => showError(String(e.reason?.stack ?? e.reason)));
+</script>
+<!-- Built by npm run dev (or pnpm build) -->
+<script src="../../packages/web/dist/logbuch.iife.js" onerror="showError('logbuch.iife.js could not be loaded – start the dev server with: pnpm install && npm run dev')"></script>
+<script>
+(async () => {
+  if (!window.Logbuch) {
+    const buildError = location.port ? await fetch('/__build-error').then((r) => r.text()).catch(() => '') : '';
+    showError(buildError ? `Build failed:\n${buildError}` : 'Logbuch is not built yet – run: pnpm install && npm run dev');
+    return;
+  }
   const { customSource, webSocketSource, eventSourceSource, readableStreamSource, BUILTIN_FORMATS } = Logbuch;
   const viewer = document.getElementById('viewer');
   const $ = (id) => document.getElementById(id);
-  const served = !!location.port;
-  const fakeBase = served ? `${location.hostname}:${+location.port + 1}` : null;
+  const params = new URLSearchParams(location.search);
+  const served = location.protocol.startsWith('http');
+  const fake = `${location.host}/fake`;
 
   async function useConfig(workspace) {
     if (!served) return;
     const url = `../workspaces/${workspace}/logbuch.config.json`;
     const exists = await fetch(url, { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
-    if (exists) await viewer.loadConfig(url); else viewer.config = {};
+    if (exists) { const err = await viewer.loadConfig(url); if (err) showError(`Config ${workspace}: ${err}`); }
+    else viewer.config = {};
   }
 
   // ---- prepared example logs ----
   fetch('../workspaces/manifest.json').then((r) => r.json()).then((list) => {
-    for (const item of list) $('ws').add(new Option(item.label, item.files ? `${item.workspace}/${item.files.join('|')}` : `${item.workspace}/${item.file}`));
+    for (const item of list) $('ws').add(new Option(item.label, item.files ? `${item.workspace}/${item.files.join(',')}` : `${item.workspace}/${item.file}`));
+    if (params.get('log')) $('ws').value = params.get('log');
   }).catch(() => { $('ws').disabled = true; $('ws').title = 'Run npm run dev to load the example logs'; });
   async function loadExample(value) {
     disconnect();
-    $('ws').value = value;
     const ws = value.split('/')[0];
     await useConfig(ws);
-    const files = value.slice(ws.length + 1).split('|');
-    if (files.length > 1) {
-      viewer.loadSources(await Promise.all(files.map(async (f) => ({ name: f.split('/').pop(), text: await (await fetch(`../workspaces/${ws}/${f}`)).text() }))));
-    } else viewer.load(await (await fetch(`../workspaces/${value}`)).text());
+    const files = value.slice(ws.length + 1).split(/[|,]/);
+    const get = async (f) => { const r = await fetch(`../workspaces/${ws}/${f}`); if (!r.ok) throw new Error(`${ws}/${f}: HTTP ${r.status}`); return r.text(); };
+    if (files.length > 1) viewer.loadSources(await Promise.all(files.map(async (f) => ({ name: f.split('/').pop(), text: await get(f) }))));
+    else await viewer.load(await get(files[0]));
   }
-  $('ws').onchange = () => { if ($('ws').value) loadExample($('ws').value); };
+  $('ws').onchange = () => { if ($('ws').value) loadExample($('ws').value).catch((e) => showError(e.message)); };
 
   // ---- generated data ----
   const samples = BUILTIN_FORMATS.flatMap((f) => f.samples ?? []);
   const simLine = () => samples[Math.floor(Math.random() * samples.length)];
-  $('big').onclick = () => { disconnect(); $('ws').value = ''; viewer.config = {}; viewer.load(Array.from({ length: 100000 }, simLine)); };
+  const loadBig = (n) => { disconnect(); $('ws').value = ''; viewer.config = {}; viewer.load(Array.from({ length: n }, simLine)); };
+  $('big').onclick = () => loadBig(100000);
   $('file').onchange = async (ev) => {
     const files = [...ev.target.files];
     if (!files.length) return;
@@ -84,10 +100,11 @@
     else viewer.loadSources(await Promise.all(files.map(async (f) => ({ name: f.name, text: await f.text() }))));
   };
 
-  // ---- live sources ----
-  if (fakeBase) {
-    fetch(`http://${fakeBase}/kinds`).then((r) => r.json()).then((kinds) => {
+  // ---- live sources (fake sources are served by npm run dev under /fake) ----
+  if (served) {
+    fetch(`//${fake}/kinds`).then((r) => r.json()).then((kinds) => {
       for (const k of kinds) if (![...$('kind').options].some((o) => o.value === k)) $('kind').add(new Option(`only ${k}`, k));
+      if (params.get('kind')) $('kind').value = params.get('kind');
     }).catch(() => {});
   } else {
     for (const o of $('source').options) if (o.value !== 'sim') o.disabled = true;
@@ -97,22 +114,26 @@
   function disconnect() { if (stop) { stop(); stop = null; } $('live').textContent = '▶ Connect'; $('live').classList.remove('on'); }
   function source() {
     const q = `kind=${$('kind').value}&rate=${$('rate').value}`;
+    const wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
     switch ($('source').value) {
-      case 'ws-lines': return webSocketSource(`ws://${fakeBase}/ws?${q}&mode=lines`);
-      case 'ws-chunks': return webSocketSource(`ws://${fakeBase}/ws?${q}&mode=chunks`, { mode: 'chunks' });
-      case 'sse': return eventSourceSource(`http://${fakeBase}/sse?${q}`);
-      case 'stream': return readableStreamSource(() => fetch(`http://${fakeBase}/stream?${q}`).then((r) => r.body));
+      case 'ws-lines': return webSocketSource(`${wsProto}://${fake}/ws?${q}&mode=lines`);
+      case 'ws-chunks': return webSocketSource(`${wsProto}://${fake}/ws?${q}&mode=chunks`, { mode: 'chunks' });
+      case 'sse': return eventSourceSource(`//${fake}/sse?${q}`);
+      case 'stream': return readableStreamSource(() => fetch(`//${fake}/stream?${q}`).then((r) => r.body));
       default: return customSource((sink) => {
         const t = setInterval(() => sink.lines(Array.from({ length: Math.max(1, Math.round(+$('rate').value / 10)) }, simLine)), 100);
         return () => clearInterval(t);
       });
     }
   }
-  async function connect() {
+  /** keep: append to what is loaded (used by the start link) instead of starting empty. */
+  async function connect(keep = false) {
     disconnect();
-    $('ws').value = '';
-    if ($('kind').value === 'gateway' && $('source').value !== 'sim') await useConfig('custom-format'); else viewer.config = {};
-    viewer.clear();
+    if (!keep) {
+      $('ws').value = '';
+      if ($('kind').value === 'gateway' && $('source').value !== 'sim') await useConfig('custom-format'); else viewer.config = {};
+      viewer.clear();
+    }
     stop = viewer.connect(source());
     $('live').textContent = '⏸ Disconnect'; $('live').classList.add('on');
   }
@@ -122,12 +143,22 @@
   viewer.addEventListener('logbuch:open-source', (ev) => console.info(`open ${ev.detail.file}:${ev.detail.line}`));
   viewer.addEventListener('logbuch:watch', (ev) => console.info(`watch ${ev.detail.watch.name}: ${ev.detail.line}`));
 
-  // start: prepared custom example when served by npm run dev, generated data otherwise
-  if (served) loadExample('custom-format/gateway.log');
-  else viewer.load(Array.from({ length: 2000 }, simLine));
+  // ---- start: driven by URL parameters (see the links printed by npm run dev) ----
+  //   ?log=custom-format/gateway.log   ?log=custom-format/merge/gw-01.log,merge/gw-02.log
+  //   ?source=ws-lines|ws-chunks|sse|stream|sim&kind=gateway&rate=100   ?big=100000
+  try {
+    for (const k of ['source', 'rate']) if (params.get(k)) $(k).value = params.get(k);
+    if (params.get('kind')) { if (![...$('kind').options].some((o) => o.value === params.get('kind'))) $('kind').add(new Option(`only ${params.get('kind')}`, params.get('kind'))); $('kind').value = params.get('kind'); }
+    if (params.get('big')) loadBig(+params.get('big'));
+    else if (params.get('log')) await loadExample(params.get('log'));
+    else if (served && !params.get('source')) await loadExample('custom-format/gateway.log');
+    else if (!served) viewer.load(Array.from({ length: 2000 }, simLine));
+    if (params.get('source')) await connect(!!params.get('log'));
+  } catch (e) { showError(e.message); }
 
   // live reload while `npm run dev` is running
-  if (served) new EventSource('/esbuild').addEventListener('change', () => location.reload());
+  if (served) new EventSource('/__reload').addEventListener('change', () => location.reload());
+})();
 </script>
 </body>
 </html>

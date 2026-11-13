@@ -100,16 +100,18 @@ npm run package:vscode  # .vsix in packages/vscode
 
 ### `npm run dev`
 
-Serves the repository on <http://localhost:5173> and rebuilds `@logbuch/web` on every change; open pages reload automatically.
+Builds `@logbuch/web` in watch mode, serves everything on <http://localhost:5173> and **opens the app in your browser** with the custom example log and a live fake stream already running (`--no-open` to skip). Pages reload on every change; build errors and runtime errors are shown on the page.
 
-- **Example logs** – <http://localhost:5173/examples/basic/> loads the prepared logs from `examples/workspaces/` together with each workspace's `logbuch.config.json`.
-- **Fake live sources** on port 5174 – pick them in the toolbar of the basic example or use them directly:
-  - `ws://localhost:5174/ws?kind=mixed&rate=100&mode=lines` (`mode=chunks` splits lines at random positions to test reassembly)
-  - `http://localhost:5174/sse?kind=gateway&rate=50`
-  - `http://localhost:5174/stream?kind=jsonl&rate=1000`
-  - `kind`: `mixed`, `gateway` or any built-in format id; `rate`: lines per second (up to 20,000).
+The console lists more ready-made links, e.g. two logs merged by time, all built-in formats, 1,000 lines/s live, or a 100,000-line stress test. The basic example understands these URL parameters:
 
-`PORT` and `FAKE_PORT` change the ports.
+| Parameter | Example |
+| --- | --- |
+| `log` | `custom-format/gateway.log`, several merged: `custom-format/merge/gw-01.log,merge/gw-02.log` |
+| `source` | `ws-lines`, `ws-chunks` (random chunking), `sse`, `stream`, `sim` |
+| `kind`, `rate` | `gateway` / `mixed` / any built-in format id; lines per second |
+| `big` | number of generated lines |
+
+Fake sources on the same port: `ws://localhost:5173/fake/ws?kind=mixed&rate=100&mode=lines|chunks`, `/fake/sse`, `/fake/stream`, `/fake/kinds`. `PORT=5180 npm run dev` changes the port.
 
 ### `npm run vscode`
 

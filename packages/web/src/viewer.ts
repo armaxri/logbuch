@@ -123,6 +123,8 @@ export class LogbuchViewer extends HTMLElement {
   private displayModes: Record<string, DisplayMode> = {};
   private displayAll: DisplayMode | undefined;
   private subItems: MenuItem[] = [];
+  private menuOpenedAt = 0;
+  private longPress: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | null = null;
   private mql = typeof matchMedia !== 'undefined' ? matchMedia('(prefers-color-scheme: light)') : null;
   private context = 0;
   private timeRange: { from?: number; to?: number } = {};
@@ -461,8 +463,14 @@ export class LogbuchViewer extends HTMLElement {
 
   /* ================= lifecycle ================= */
 
+  private outsideClick = (ev: MouseEvent) => {
+    if (ev.button !== 0 || ev.composedPath().includes(this)) return;
+    this.closeMenu();
+  };
+
   connectedCallback() {
     this.resizeObs.observe(this);
+    document.addEventListener('mousedown', this.outsideClick, true);
     if (this.hasAttribute('detail')) this.detail = this.getAttribute('detail') as 'panel' | 'none';
     const key = this.getAttribute('persist-key');
     if (key) try { const raw = localStorage.getItem(`logbuch:${key}`); if (raw) this.setState(JSON.parse(raw)); } catch { /* ignore */ }
@@ -473,7 +481,7 @@ export class LogbuchViewer extends HTMLElement {
     const ws = this.getAttribute('ws');
     if (ws) this.connect(ws);
   }
-  disconnectedCallback() { this.resizeObs.disconnect(); this.disconnect(); }
+  disconnectedCallback() { this.resizeObs.disconnect(); this.disconnect(); document.removeEventListener('mousedown', this.outsideClick, true); }
   attributeChangedCallback(name: string, old: string | null, val: string | null) {
     if (name === 'detail') { this.detail = (val ?? 'panel') as 'panel' | 'none'; return; }
     if (name === 'formats') { this.setConfig(this.userConfig); return; }
@@ -628,7 +636,29 @@ export class LogbuchViewer extends HTMLElement {
       this.closeMenu();
       item?.action?.();
     });
-    this.shadow.addEventListener('mousedown', (ev) => { if (!ctx.contains(ev.target as Node) && !ctx2.contains(ev.target as Node)) this.closeMenu(); });
+    this.shadow.addEventListener('mousedown', (ev) => {
+      const e = ev as MouseEvent;
+      // Safari (macOS) may dispatch contextmenu before the right-button mousedown: never close on that one
+      if (e.button !== 0 || e.ctrlKey || performance.now() - this.menuOpenedAt < 300) return;
+      if (!ctx.contains(ev.target as Node) && !ctx2.contains(ev.target as Node)) this.closeMenu();
+    });
+    // long press opens the context menu on touch devices (iPad, phones)
+    this.shadow.addEventListener('pointerdown', (ev) => {
+      const e = ev as PointerEvent;
+      if (e.pointerType !== 'touch') return;
+      const target = e.target as HTMLElement;
+      this.longPress = { x: e.clientX, y: e.clientY, timer: setTimeout(() => {
+        this.longPress = null;
+        this.onContextMenu({ target, clientX: e.clientX, clientY: e.clientY, preventDefault() {} } as unknown as MouseEvent);
+      }, 550) };
+    });
+    const cancelLong = (ev: Event) => {
+      if (!this.longPress) return;
+      const e = ev as PointerEvent;
+      if (ev.type === 'pointermove' && Math.hypot(e.clientX - this.longPress.x, e.clientY - this.longPress.y) < 10) return;
+      clearTimeout(this.longPress.timer); this.longPress = null;
+    };
+    for (const t of ['pointerup', 'pointercancel', 'pointermove']) this.shadow.addEventListener(t, cancelLong);
     window.addEventListener('blur', () => this.closeMenu());
     this.shadow.addEventListener('contextmenu', (ev) => this.onContextMenu(ev as MouseEvent));
     chips.addEventListener('click', (ev) => {
@@ -1248,13 +1278,17 @@ export class LogbuchViewer extends HTMLElement {
     const ctx = this.els.ctx;
     ctx.innerHTML = menuHtml(this.menuItems);
     ctx.classList.add('on');
+    // coordinates relative to the component (works the same in every browser, also inside contain:strict)
+    const host = this.els.root.getBoundingClientRect();
     let x: number, y: number;
     if (at instanceof HTMLElement) { const r = at.getBoundingClientRect(); x = r.right - 240; y = r.bottom + 4; }
     else ({ x, y } = at);
+    x -= host.left; y -= host.top;
     const w = ctx.offsetWidth, h = ctx.offsetHeight;
-    x = Math.max(4, Math.min(x, window.innerWidth - w - 4));
-    y = y + h > window.innerHeight - 4 ? Math.max(4, y - h) : y;
+    x = Math.max(4, Math.min(x, host.width - w - 4));
+    if (y + h > host.height - 4) y = Math.max(4, Math.min(y - h, host.height - h - 4));
     ctx.style.left = `${x}px`; ctx.style.top = `${y}px`;
+    this.menuOpenedAt = performance.now();
     ctx.querySelector<HTMLButtonElement>('.mi:not([disabled])')?.focus({ preventScroll: true });
   }
 
@@ -1273,11 +1307,12 @@ export class LogbuchViewer extends HTMLElement {
     const sub = this.els.ctx2;
     sub.innerHTML = menuHtml(this.subItems);
     sub.classList.add('on');
+    const host = this.els.root.getBoundingClientRect();
     const r = anchor.getBoundingClientRect();
     const w = sub.offsetWidth, h = sub.offsetHeight;
-    let x = r.right + 2, y = r.top - 4;
-    if (x + w > window.innerWidth - 4) x = Math.max(4, r.left - w - 2);
-    if (y + h > window.innerHeight - 4) y = Math.max(4, window.innerHeight - h - 4);
+    let x = r.right + 2 - host.left, y = r.top - 4 - host.top;
+    if (x + w > host.width - 4) x = Math.max(4, r.left - host.left - w - 2);
+    if (y + h > host.height - 4) y = Math.max(4, host.height - h - 4);
     sub.style.left = `${x}px`; sub.style.top = `${y}px`;
   }
 
@@ -1588,7 +1623,7 @@ export class LogbuchViewer extends HTMLElement {
       ['Ctrl/⌘ F', 'search · level:error -module:mqtt -"text" /re/'], ['Timeline', 'click: jump · drag: time filter · dbl-click: reset'], ['Enter / ⇧ Enter', 'next / previous match'], ['↑ ↓ PgUp PgDn', 'move selection (⇧ extends)'],
       ['Ctrl/⌘ click, ⇧ click', 'multi-select'], ['Ctrl/⌘ C', 'copy selected lines'], ['Ctrl/⌘ A', 'select all visible lines'],
       ['Alt click a value', 'filter by that value'], ['Double-click time / location', 'time anchor / open source'], ['M', 'bookmark'], ['F2 / ⇧ F2', 'next / previous bookmark'], ['P', 'pause / resume live input'],
-      ['Home / End', 'top / end and follow'], ['Esc', 'close menu, panel or selection'], ['Right-click', 'context actions everywhere'],
+      ['Home / End', 'top / end and follow'], ['Esc', 'close menu, panel or selection'], ['Right-click / long press', 'context actions everywhere'], ['Shift+F10 / menu key', 'context menu for the selected line'],
     ];
     this.toast(`<div class="help">${keys.map(([k, v]) => `<kbd>${esc(k)}</kbd><span>${esc(v)}</span>`).join('')}</div>`);
     clearTimeout(this.toastTimer);
@@ -1610,6 +1645,14 @@ export class LogbuchViewer extends HTMLElement {
       return;
     }
     if (inInput || this.dialogs.open) return;
+    if (ev.key === 'ContextMenu' || (ev.shiftKey && ev.key === 'F10')) {
+      ev.preventDefault();
+      const i = this.result?.view.findIndex((x) => x.id === this.selected) ?? -1;
+      const row = i >= 0 ? this.els.spacer.querySelector<HTMLElement>(`.row[data-i="${i}"]`) : null;
+      if (row && this.result) { const r = row.getBoundingClientRect(); this.openMenu(this.rowMenu(this.result.view[i]), { x: r.left + 80, y: r.bottom }); }
+      else this.openMenu(this.actionsMenu(), this.els.actBtn);
+      return;
+    }
     const view = this.result?.view ?? [];
     const page = Math.max(1, Math.floor(this.els.scroller.clientHeight / this.rowH) - 1);
     const handled = (() => {

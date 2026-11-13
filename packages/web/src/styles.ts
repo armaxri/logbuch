@@ -115,7 +115,7 @@ mark{background:var(--lb-hl);color:#000;border-radius:2px;padding:0 1px}
 .chip button{border:0;background:transparent;color:var(--lb-muted);cursor:pointer;padding:0 4px;border-radius:8px}
 .chip button:hover{color:var(--lb-fg);background:var(--lb-line2)}
 .chips .clear{border:0;background:transparent;color:var(--lb-accent);cursor:pointer;font-size:11.5px}
-.ctx{position:fixed;z-index:20;min-width:230px;max-width:380px;background:var(--lb-panel);border:1px solid var(--lb-line2);border-radius:8px;padding:4px;box-shadow:0 10px 34px #000b;display:none;max-height:80vh;overflow:auto}
+.ctx{position:absolute;z-index:20;min-width:230px;max-width:380px;background:var(--lb-panel);border:1px solid var(--lb-line2);border-radius:8px;padding:4px;box-shadow:0 10px 34px #000b;display:none;max-height:80vh;overflow:auto}
 .ctx.on{display:block}
 .mi{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;text-align:left;padding:4px 8px;border-radius:5px;cursor:pointer;font-size:12.5px}
 .mi:hover:not([disabled]),.mi:focus{background:var(--lb-accent2);color:#fff;outline:none}

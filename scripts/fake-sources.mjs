@@ -1,11 +1,11 @@
-// Fake live log sources for development. Started by `npm run dev`, or alone:
+// Fake live log sources for development. Mounted by `npm run dev` under /fake, or standalone:
 //   node scripts/fake-sources.mjs [port]
 //
-//   ws://localhost:5174/ws?kind=mixed&rate=100&mode=lines     one or more complete lines per message
-//   ws://localhost:5174/ws?kind=gateway&mode=chunks           arbitrary chunks (tests line reassembly)
-//   http://localhost:5174/sse?kind=jsonl&rate=50              Server-Sent Events
-//   http://localhost:5174/stream?kind=mixed&rate=200          chunked HTTP text (ReadableStream)
-//   http://localhost:5174/kinds                               available kinds as JSON
+//   ws://localhost:5173/fake/ws?kind=mixed&rate=100&mode=lines     one or more complete lines per message
+//   ws://localhost:5173/fake/ws?kind=gateway&mode=chunks           arbitrary chunks (tests line reassembly)
+//   http://localhost:5173/fake/sse?kind=jsonl&rate=50              Server-Sent Events
+//   http://localhost:5173/fake/stream?kind=mixed&rate=200          chunked HTTP text (ReadableStream)
+//   http://localhost:5173/fake/kinds                               available kinds as JSON
 //
 //   kind: mixed | gateway | jsonl | logfmt | syslog5424 | syslog3164 | clf | jvm | python | rust | klog | logcat | generic
 //   rate: lines per second (1 – 20000), default 50
@@ -13,35 +13,34 @@ import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
 import { createGenerator } from './samples.mjs';
 
-const KINDS = ['mixed', 'gateway', ...createGenerator().formats];
+export const KINDS = ['mixed', 'gateway', ...createGenerator().formats];
 
-function params(url) {
+function params(url, prefix) {
   const u = new URL(url, 'http://x');
   const kind = KINDS.includes(u.searchParams.get('kind')) ? u.searchParams.get('kind') : 'mixed';
   const rate = Math.min(20000, Math.max(1, Number(u.searchParams.get('rate') ?? 50)));
   const mode = u.searchParams.get('mode') === 'chunks' ? 'chunks' : 'lines';
-  return { path: u.pathname, kind, rate, mode };
+  const path = u.pathname.startsWith(prefix) ? u.pathname.slice(prefix.length) || '/' : null;
+  return { path, kind, rate, mode };
 }
 
-/** Calls `emit(lines)` every 100 ms with roughly rate/10 lines. Returns stop(). */
+/** Calls `emit(lines)` every 100 ms with roughly rate/10 lines (after a little history). Returns stop(). */
 function produce({ kind, rate }, emit) {
-  const g = createGenerator(Math.floor(Math.random() * 1e6), Date.now());
-  const formats = g.formats;
+  const g = createGenerator(Math.floor(Math.random() * 1e6), Date.now() - 20_000);
+  const next = () => (kind === 'mixed' ? g.nextMixed(g.formats) : g.next(kind));
+  const history = [];
+  for (let i = 0; i < 200; i++) history.push(...next());
+  emit(history);
   let carry = 0;
-  const tick = () => {
+  const t = setInterval(() => {
     g.setNow(Date.now());
     carry += rate / 10;
     const n = Math.floor(carry);
     carry -= n;
     const lines = [];
-    for (let i = 0; i < n; i++) lines.push(...(kind === 'mixed' ? g.nextMixed(formats) : g.next(kind)));
+    for (let i = 0; i < n; i++) lines.push(...next());
     if (lines.length) emit(lines);
-  };
-  // a little history first
-  const history = [];
-  for (let i = 0; i < 200; i++) history.push(...(kind === 'mixed' ? g.nextMixed(formats) : g.next(kind)));
-  emit(history);
-  const t = setInterval(tick, 100);
+  }, 100);
   return () => clearInterval(t);
 }
 
@@ -53,10 +52,28 @@ function randomChunks(text) {
   return out;
 }
 
-export function startFakeSources(port = 5174) {
+/**
+ * Mount the fake sources on an existing HTTP server under `prefix`.
+ * Returns a request handler that answers matching requests and returns true.
+ */
+export function mountFakeSources(server, prefix = '/fake') {
   const cors = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-cache' };
-  const server = createServer((req, res) => {
-    const p = params(req.url);
+  const wss = new WebSocketServer({ noServer: true });
+  server.on('upgrade', (req, socket, head) => {
+    const p = params(req.url, prefix);
+    if (p.path !== '/ws') return;
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      const stop = produce(p, (lines) => {
+        if (ws.readyState !== ws.OPEN) return;
+        if (p.mode === 'chunks') for (const c of randomChunks(lines.join('\n') + '\n')) ws.send(c);
+        else ws.send(lines.join('\n'));
+      });
+      ws.on('close', stop);
+    });
+  });
+  return (req, res) => {
+    const p = params(req.url, prefix);
+    if (p.path === null) return false;
     if (p.path === '/kinds') {
       res.writeHead(200, { ...cors, 'Content-Type': 'application/json' });
       res.end(JSON.stringify(KINDS));
@@ -71,24 +88,16 @@ export function startFakeSources(port = 5174) {
       req.on('close', stop);
     } else {
       res.writeHead(404, cors);
-      res.end('Use /ws, /sse, /stream or /kinds');
+      res.end(`Use ${prefix}/ws, ${prefix}/sse, ${prefix}/stream or ${prefix}/kinds`);
     }
-  });
-  const wss = new WebSocketServer({ server, path: '/ws' });
-  wss.on('connection', (ws, req) => {
-    const p = params(req.url);
-    const stop = produce(p, (lines) => {
-      if (ws.readyState !== ws.OPEN) return;
-      if (p.mode === 'chunks') for (const c of randomChunks(lines.join('\n') + '\n')) ws.send(c);
-      else ws.send(lines.join('\n'));
-    });
-    ws.on('close', stop);
-  });
-  return new Promise((resolve) => server.listen(port, () => resolve({ port, close: () => { wss.close(); server.close(); } })));
+    return true;
+  };
 }
 
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('fake-sources.mjs')) {
+if (process.argv[1]?.endsWith('fake-sources.mjs')) {
   const port = Number(process.argv[2] ?? process.env.FAKE_PORT ?? 5174);
-  await startFakeSources(port);
-  console.log(`fake sources on ws://localhost:${port}/ws, http://localhost:${port}/sse, http://localhost:${port}/stream`);
+  const server = createServer();
+  const handle = mountFakeSources(server, '/fake');
+  server.on('request', (req, res) => { if (!handle(req, res)) { res.writeHead(404); res.end(); } });
+  server.listen(port, () => console.log(`fake sources on ws://localhost:${port}/fake/ws, http://localhost:${port}/fake/sse, http://localhost:${port}/fake/stream`));
 }
