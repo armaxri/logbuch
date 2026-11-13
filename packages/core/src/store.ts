@@ -6,7 +6,7 @@ import { termMatches } from './query';
 import { formatTimestamp, resolveTimestamp, timeOfDay } from './time';
 import type {
   CompiledFormat, FacetResult, FacetValue, FormatDefinition, LogbuchConfig, LogEntry,
-  QueryResult, QueryState, QueryTerm, Variant, WatchDefinition,
+  DisplayMode, QueryResult, QueryState, QueryTerm, Variant, WatchDefinition,
 } from './types';
 
 export interface LogStoreOptions {
@@ -405,8 +405,8 @@ export class LogStore {
   }
 
   /** Mapped display text of a field. */
-  display(entry: LogEntry, field: string, value = this.value(entry, field)): string {
-    return displayValue(entry, field, value);
+  display(entry: LogEntry, field: string, value = this.value(entry, field), mode?: DisplayMode): string {
+    return displayValue(entry, field, value, mode);
   }
 
   meta(entry: LogEntry, field: string, value = entry.fields[field]) {
@@ -544,7 +544,7 @@ export class LogStore {
         const e = firsts[i].get(v)!;
         const meta = fd.field === 'level' ? valueMeta(e, 'level', v) : null;
         return {
-          value: v, label: displayValue(e, fd.field, v), count: counts[i].get(v) ?? 0,
+          value: v, label: displayValue(e, fd.field, v, state.displayModes?.[fd.field]), count: counts[i].get(v) ?? 0,
           excluded: !!excluded[i]?.has(v), badge: meta?.badge, color: meta?.color,
         };
       });

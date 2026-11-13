@@ -1,7 +1,7 @@
 import {
   LogStore, comparePatterns, connectSource, fillTemplate, parseQuery, resolveExternalMappings, webSocketSource,
   type ColumnDefinition, type FormatDefinition, type LogEntry, type LogSource, type LogSourceText, type LogbuchConfig,
-  type PatternDiff, type QueryResult, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition,
+  type DisplayMode, type PatternDiff, type QueryResult, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition,
 } from '@logbuch/core';
 import { BUILTIN_FORMATS, withDefaults } from '@logbuch/formats';
 import { STYLES } from './styles';
@@ -53,6 +53,9 @@ export interface ViewerState {
   watches?: WatchDefinition[];
   views?: ViewDefinition[];
   theme?: 'auto' | 'light' | 'dark';
+  /** Display override per field and for all fields (alias/original). */
+  displayModes?: Record<string, DisplayMode>;
+  displayAll?: DisplayMode;
 }
 
 /**
@@ -117,6 +120,9 @@ export class LogbuchViewer extends HTMLElement {
   private configError = '';
   private detailMode: 'panel' | 'none' = 'panel';
   private themeMode: 'auto' | 'light' | 'dark' = 'auto';
+  private displayModes: Record<string, DisplayMode> = {};
+  private displayAll: DisplayMode | undefined;
+  private subItems: MenuItem[] = [];
   private mql = typeof matchMedia !== 'undefined' ? matchMedia('(prefers-color-scheme: light)') : null;
   private context = 0;
   private timeRange: { from?: number; to?: number } = {};
@@ -318,6 +324,8 @@ export class LogbuchViewer extends HTMLElement {
       watches: this.store.runtimeWatches.length ? this.store.runtimeWatches : undefined,
       views: this.savedViews.length ? [...this.savedViews] : undefined,
       theme: this.themeMode === 'auto' ? undefined : this.themeMode,
+      displayModes: Object.keys(this.displayModes).length ? { ...this.displayModes } : undefined,
+      displayAll: this.displayAll,
     };
   }
 
@@ -344,6 +352,8 @@ export class LogbuchViewer extends HTMLElement {
     for (const w of st.watches ?? []) if (!this.store.runtimeWatches.some((x) => x.name === w.name)) this.store.addWatch(w);
     this.savedViews = [...(st.views ?? [])];
     if (!this.hasAttribute('theme')) { this.themeMode = st.theme ?? 'auto'; this.applyTheme(); }
+    this.displayModes = { ...(st.displayModes ?? {}) };
+    this.displayAll = st.displayAll;
     this.pendingBookmarkLines = st.bookmarks ?? [];
     if (this.pendingBookmarkLines.length && this.store.entries.length) {
       const lines = new Set(this.pendingBookmarkLines);
@@ -537,6 +547,7 @@ export class LogbuchViewer extends HTMLElement {
     <div class="status" data-k="status" part="status"></div>
   </main>
   <div class="ctx" data-k="ctx" role="menu"></div>
+  <div class="ctx sub" data-k="ctx2" role="menu"></div>
   <div class="toast" data-k="toast"></div>
 </div>`;
     this.els = {};
@@ -594,14 +605,30 @@ export class LogbuchViewer extends HTMLElement {
     actBtn.addEventListener('click', (ev) => this.openMenu(this.actionsMenu(), ev.currentTarget as HTMLElement));
 
     // context menu
+    const ctx2 = this.els.ctx2;
     ctx.addEventListener('click', (ev) => {
       const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('.mi');
       if (!b || b.disabled) return;
       const item = this.menuItems[+b.dataset.mi!];
+      if (item?.submenu) { this.openSub(b, item.submenu); return; }
       this.closeMenu();
       item?.action?.();
     });
-    this.shadow.addEventListener('mousedown', (ev) => { if (!ctx.contains(ev.target as Node)) this.closeMenu(); });
+    ctx.addEventListener('mouseover', (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('.mi');
+      if (!b) return;
+      const item = this.menuItems[+b.dataset.mi!];
+      if (item?.submenu && !b.disabled) this.openSub(b, item.submenu);
+      else if (!b.classList.contains('open')) this.closeSub();
+    });
+    ctx2.addEventListener('click', (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('.mi');
+      if (!b || b.disabled) return;
+      const item = this.subItems[+b.dataset.mi!];
+      this.closeMenu();
+      item?.action?.();
+    });
+    this.shadow.addEventListener('mousedown', (ev) => { if (!ctx.contains(ev.target as Node) && !ctx2.contains(ev.target as Node)) this.closeMenu(); });
     window.addEventListener('blur', () => this.closeMenu());
     this.shadow.addEventListener('contextmenu', (ev) => this.onContextMenu(ev as MouseEvent));
     chips.addEventListener('click', (ev) => {
@@ -760,6 +787,7 @@ export class LogbuchViewer extends HTMLElement {
       fromId: this.range.from?.id, toId: this.range.to?.id,
       fromTime: this.timeRange.from, toTime: this.timeRange.to,
       search, terms, context: this.context, onlyMatches: this.onlyMatches, showUnparsed: this.showUnparsed,
+      displayModes: Object.fromEntries((this.store.config.facets ?? []).map((f) => [f.field, this.modeOf(f.field)]).filter(([, m]) => m)),
     });
     if (this.matchIndex >= this.result.matches.length) this.matchIndex = -1;
     const err = this.result.searchError ?? this.queryErrors[0];
@@ -1003,7 +1031,8 @@ export class LogbuchViewer extends HTMLElement {
       return this.store.timeText(e, this.timeZone);
     }
     if (c.template) return fillTemplate(c.template, e.fields).replace(/^:|:$/g, '');
-    return c.mapped === false ? (v ?? '') : this.store.display(e, c.field!, v);
+    if (c.mapped === false && !this.modeOf(c.field!)) return v ?? '';
+    return this.store.display(e, c.field!, v, this.modeOf(c.field!));
   }
 
   private cell(e: LogEntry, c: ColumnDefinition, ci: number): string {
@@ -1229,7 +1258,65 @@ export class LogbuchViewer extends HTMLElement {
     ctx.querySelector<HTMLButtonElement>('.mi:not([disabled])')?.focus({ preventScroll: true });
   }
 
-  private closeMenu() { this.els?.ctx.classList.remove('on'); }
+  private closeMenu() { this.els?.ctx.classList.remove('on'); this.closeSub(); }
+
+  private closeSub() {
+    this.els?.ctx2.classList.remove('on');
+    this.els?.ctx.querySelectorAll('.mi.open').forEach((x) => x.classList.remove('open'));
+  }
+
+  private openSub(anchor: HTMLElement, items: MenuItem[]) {
+    if (anchor.classList.contains('open') && this.els.ctx2.classList.contains('on')) return;
+    this.closeSub();
+    anchor.classList.add('open');
+    this.subItems = cleanMenu(items);
+    const sub = this.els.ctx2;
+    sub.innerHTML = menuHtml(this.subItems);
+    sub.classList.add('on');
+    const r = anchor.getBoundingClientRect();
+    const w = sub.offsetWidth, h = sub.offsetHeight;
+    let x = r.right + 2, y = r.top - 4;
+    if (x + w > window.innerWidth - 4) x = Math.max(4, r.left - w - 2);
+    if (y + h > window.innerHeight - 4) y = Math.max(4, window.innerHeight - h - 4);
+    sub.style.left = `${x}px`; sub.style.top = `${y}px`;
+  }
+
+  /** Effective display override for a field (per field, else global, else as configured). */
+  private modeOf(field: string): DisplayMode | undefined { return this.displayModes[field] ?? this.displayAll; }
+
+  private setDisplayMode(field: string | null, mode: DisplayMode | undefined) {
+    if (field === null) { this.displayAll = mode; if (!mode) this.displayModes = {}; }
+    else if (mode) this.displayModes[field] = mode; else delete this.displayModes[field];
+    this.refresh();
+  }
+
+  /** Submenu: Original · alias / alias only / alias original / original only / as configured. */
+  private displayMenu(field: string | null): MenuItem {
+    const cur = field ? this.displayModes[field] : this.displayAll;
+    const ex = field ? this.exampleFor(field) : null;
+    const show = (m: DisplayMode) => (ex ? `  –  ${short(this.store.display(ex.e, field!, ex.v, m), 26)}` : '');
+    const opt = (m: DisplayMode, label: string): MenuItem => ({ label: label + show(m), checked: cur === m, action: () => this.setDisplayMode(field, m) });
+    return {
+      label: field ? 'Display' : 'Display of all values', submenu: [
+        opt('append', 'Original · alias'),
+        opt('replace', 'Alias only'),
+        opt('prefix', 'Alias + original'),
+        opt('raw', 'Original only'),
+        { sep: true },
+        { label: field ? 'As configured' : 'As configured (reset all columns)', checked: !cur, action: () => this.setDisplayMode(field, undefined) },
+      ],
+    };
+  }
+
+  /** An entry whose value of `field` has a mapping, to preview the display modes. */
+  private exampleFor(field: string): { e: LogEntry; v: string } | null {
+    const view = this.result?.view ?? [];
+    for (let i = 0; i < Math.min(view.length, 3000); i++) {
+      const e = view[i], v = this.store.value(e, field);
+      if (v != null && this.store.display(e, field, v) !== v) return { e, v };
+    }
+    return null;
+  }
 
   private onContextMenu(ev: MouseEvent) {
     const t = ev.target as HTMLElement;
@@ -1281,13 +1368,14 @@ export class LogbuchViewer extends HTMLElement {
     const field = col?.render === 'location' ? 'file' : col?.field;
     const value = field ? e.fields[field] : undefined;
     if (!e.unparsed && col && col.render !== 'time' && field && value != null && field !== 'msg') {
-      const shown = this.store.display(e, field, value);
+      const shown = this.store.display(e, field, value, this.modeOf(field));
       const label = `${this.fieldLabel(field)}: ${short(shown, 28)}`;
       items.push({ heading: label },
         { label: 'Filter by this value', hint: 'Alt+click', action: () => this.onlyValue(field, value) },
         { label: 'Exclude this value', action: () => this.excludeValue(field, value) },
         { label: 'Search for this value', action: () => this.setSearch(value) },
-        { label: 'Copy value', action: () => this.copy(value, 'value') });
+        { label: 'Copy value', action: () => this.copy(value, 'value') },
+        this.displayMenu(field));
       if (shown !== value) items.push({ label: 'Copy shown text', action: () => this.copy(shown, 'text') });
       items.push({ label: 'Watch this value', action: () => this.addWatch({ name: `${this.fieldLabel(field)}=${short(shown, 18)}`, field, regex: `^${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$` }) });
       const mark = this.marks.find((m) => m.field === field && m.value === value);
@@ -1342,6 +1430,7 @@ export class LogbuchViewer extends HTMLElement {
       { label: 'Search for this value', action: () => this.setSearch(value) },
       { label: 'Copy value', action: () => this.copy(value, 'value') },
       { label: 'Copy name', disabled: label === value, action: () => this.copy(label, 'name') },
+      this.displayMenu(field),
       { sep: true },
       { label: `Show all ${this.fieldLabel(field)}`, action: () => { delete this.excluded[field]; delete this.included[field]; this.refresh(); } },
       { label: 'Clear all filters', disabled: !this.hasFilters(), action: () => this.clearFilters() },
@@ -1361,7 +1450,11 @@ export class LogbuchViewer extends HTMLElement {
 
   private columnMenu(col?: ColumnDefinition): MenuItem[] {
     const items: MenuItem[] = [];
-    if (col) items.push({ label: `Hide "${col.label ?? col.field}"`, action: () => { this.hideColumn(this.colKey(col)); } }, { sep: true });
+    if (col) {
+      items.push({ label: `Hide "${col.label ?? col.field}"`, action: () => { this.hideColumn(this.colKey(col)); } });
+      if (col.field && !['time', 'level'].includes(col.render ?? '') && col.render !== 'badge' && col.render !== 'time') items.push(this.displayMenu(col.field));
+      items.push({ sep: true });
+    }
     items.push({ heading: 'Columns' });
     for (const c of this.columnsAll()) {
       const k = this.colKey(c);
@@ -1478,6 +1571,7 @@ export class LogbuchViewer extends HTMLElement {
       { label: 'Clear log', action: () => this.clear() },
       { sep: true },
       { heading: 'View' },
+      this.displayMenu(null),
       { label: 'Theme: automatic', checked: this.themeMode === 'auto', action: () => { this.theme = 'auto'; } },
       { label: 'Theme: light', checked: this.themeMode === 'light', action: () => { this.theme = 'light'; } },
       { label: 'Theme: dark', checked: this.themeMode === 'dark', action: () => { this.theme = 'dark'; } },

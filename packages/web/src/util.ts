@@ -47,6 +47,8 @@ export interface MenuItem {
   sep?: boolean;
   /** Small heading above a group. */
   heading?: string;
+  /** Opens a flyout submenu instead of running an action. */
+  submenu?: MenuItem[];
 }
 
 /** Render items that were already passed through `cleanMenu` (indices must match). */
@@ -54,7 +56,7 @@ export function menuHtml(items: MenuItem[]): string {
   return items.map((it, i) => {
     if (it.sep) return '<div class="msep"></div>';
     if (it.heading) return `<div class="mhead">${esc(it.heading)}</div>`;
-    return `<button class="mi" data-mi="${i}" ${it.disabled ? 'disabled' : ''}><span class="mc">${it.checked ? '✓' : ''}</span><span class="ml">${esc(it.label)}</span><span class="mh">${esc(it.hint ?? '')}</span></button>`;
+    return `<button class="mi${it.submenu ? ' has-sub' : ''}" data-mi="${i}" ${it.disabled ? 'disabled' : ''}><span class="mc">${it.checked ? '✓' : ''}</span><span class="ml">${esc(it.label)}</span><span class="mh">${esc(it.submenu ? '▸' : it.hint ?? '')}</span></button>`;
   }).join('');
 }
 

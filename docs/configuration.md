@@ -81,6 +81,7 @@ Any other group becomes an extra field (shown in the detail panel, usable in fac
 ```
 
 - `append`: `0x21 · 📡 mqtt` · `replace`: `📡 mqtt` · `prefix`: `📡 mqtt 0x21`
+- Users can override this at runtime: right-click a value, column header or filter entry → **Display** → *Original · alias*, *Alias only*, *Alias + original*, *Original only* (or *As configured*); the ⋯ menu changes it for all columns. The choice is remembered with the UI state (`displayModes`, `displayAll`).
 - `patterns` run after `values`, in order; `$1`, `$<name>` and `$&` work.
 - `decode`: `hex2dec`, `dec2hex`, `hexAscii`, `bytes`, `durationMs`, `epoch` – used when no `values` entry matches, combined like a value (`0x1F · 31`).
 - `valuesFrom`: a CSV (`key,value`) or JSON object file, relative to the config file; inline `values` win.

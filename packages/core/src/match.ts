@@ -1,5 +1,5 @@
 import { TRANSFORMS } from './compile';
-import type { CompiledFormat, CompiledMapping, LogEntry, MappingValue } from './types';
+import type { CompiledFormat, CompiledMapping, DisplayMode, LogEntry, MappingValue } from './types';
 
 const TEMPLATE_RE = /\{(\w+)\}/g;
 
@@ -84,12 +84,16 @@ export function tryFormat(fc: CompiledFormat, line: string): Record<string, stri
   return f;
 }
 
-/** Apply mappings for a field value, cached per format. */
-export function displayValue(entry: LogEntry, field: string, value: string | undefined): string {
+/**
+ * Apply mappings for a field value, cached per format.
+ * `mode` overrides how alias and original are combined; `raw` returns the original value.
+ */
+export function displayValue(entry: LogEntry, field: string, value: string | undefined, mode?: DisplayMode): string {
   if (value == null) return '';
+  if (mode === 'raw') return value;
   const fc = entry.format;
   if (!fc) return value;
-  const key = field + '\u0000' + value;
+  const key = field + '\u0000' + value + '\u0000' + (mode ?? '');
   const hit = fc.cache.get(key);
   if (hit !== undefined) return hit;
   const m: CompiledMapping | undefined = fc.maps[field];
@@ -99,8 +103,8 @@ export function displayValue(entry: LogEntry, field: string, value: string | und
     const decoded = v == null && m.decode ? m.decode(value) : null;
     if (v != null || decoded != null) {
       const o: MappingValue = v == null ? { text: decoded! } : typeof v === 'string' ? { text: v } : v;
-      const mode = o.mode ?? m.mode;
-      out = mode === 'replace' ? o.text : mode === 'prefix' ? `${o.text} ${value}` : `${value} · ${o.text}`;
+      const how = mode ?? o.mode ?? m.mode;
+      out = how === 'replace' ? o.text : how === 'prefix' ? `${o.text} ${value}` : `${value} · ${o.text}`;
     }
     for (const p of m.patterns) { p.re.lastIndex = 0; out = out.replace(p.re, p.rep); }
   }

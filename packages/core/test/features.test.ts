@@ -148,3 +148,17 @@ describe('availableFormats', () => {
     expect(() => new LogStore({ availableFormats: ['nope'] })).toThrow(/unknown format/);
   });
 });
+
+describe('display modes', () => {
+  it('overrides how alias and original are combined', () => {
+    const s = new LogStore(base);
+    s.load(lines);
+    const e = s.entries[0];
+    expect(s.display(e, 'app')).toBe('0x21 · mqtt');
+    expect(s.display(e, 'app', undefined, 'replace')).toBe('mqtt');
+    expect(s.display(e, 'app', undefined, 'prefix')).toBe('mqtt 0x21');
+    expect(s.display(e, 'app', undefined, 'raw')).toBe('0x21');
+    const f = s.query({ displayModes: { app: 'replace' } }).facets.find((x) => x.field === 'app')!;
+    expect(f.values.map((v) => v.label)).toEqual(['0x10', 'mqtt']);
+  });
+});

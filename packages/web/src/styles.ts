@@ -175,4 +175,6 @@ mark{background:var(--lb-hl);color:#000;border-radius:2px;padding:0 1px}
 .themebtn{min-width:30px}
 :host([data-mode=light]) .row.unparsed>div{color:var(--lb-unparsed)}
 :host([data-mode=light]) mark{color:#000}
+.ctx.sub{z-index:21}
+.mi.has-sub.open{background:var(--lb-panel2)}
 `;

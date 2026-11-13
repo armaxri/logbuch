@@ -4,6 +4,9 @@ export type Variant = 'off' | 'plain' | 'emoji';
 /** How a mapped value is combined with the original value. */
 export type MapMode = 'append' | 'replace' | 'prefix';
 
+/** Display override chosen in the UI: a `MapMode`, or `raw` for the original value only. */
+export type DisplayMode = MapMode | 'raw';
+
 export interface MappingValue {
   text: string;
   mode?: MapMode;
@@ -282,6 +285,8 @@ export interface QueryState {
   terms?: QueryTerm[];
   /** Also show this many lines before and after every kept entry (like grep -C). */
   context?: number;
+  /** Display overrides per field for facet labels (see `DisplayMode`). */
+  displayModes?: Record<string, DisplayMode>;
   search?: SearchOptions;
   /** Only keep entries matching the search. */
   onlyMatches?: boolean;
