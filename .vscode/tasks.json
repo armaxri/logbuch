@@ -1,0 +1,19 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "logbuch: build extension",
+      "type": "shell",
+      "command": "node packages/vscode/build.mjs",
+      "group": "build",
+      "problemMatcher": "$esbuild"
+    },
+    {
+      "label": "logbuch: dev server",
+      "type": "shell",
+      "command": "node scripts/dev.mjs",
+      "isBackground": true,
+      "problemMatcher": []
+    }
+  ]
+}

@@ -1,0 +1,400 @@
+I1113 09:14:22.557827       3 controller.go:56] Successfully synced
+I1113 09:14:22.567231      30 leaderelection.go:26] Successfully synced
+I1113 09:14:22.575906      26 leaderelection.go:40] Watch close - *v1.Pod total 12 items received
+E1113 09:14:22.578285      18 reflector.go:39] failed to renew lease: timeout
+E1113 09:14:22.581261      14 controller.go:50] Successfully synced
+W1113 09:14:22.581447      19 controller.go:41] failed to renew lease: timeout
+E1113 09:14:22.590428       5 controller.go:49] Watch close - *v1.Pod total 12 items received
+E1113 09:14:22.599443       6 leaderelection.go:41] failed to renew lease: timeout
+I1113 09:14:22.603279       5 reflector.go:37] Watch close - *v1.Pod total 12 items received
+E1113 09:14:22.609214       3 leaderelection.go:45] Successfully synced
+E1113 09:14:22.616938       6 reflector.go:32] Successfully synced
+E1113 09:14:22.624807       8 reflector.go:26] Watch close - *v1.Pod total 12 items received
+E1113 09:14:22.624529      37 controller.go:54] failed to renew lease: timeout
+I1113 09:14:22.629452      28 reflector.go:47] Watch close - *v1.Pod total 12 items received
+E1113 09:14:22.638693      21 controller.go:28] Watch close - *v1.Pod total 12 items received
+I1113 09:14:22.638448      10 controller.go:30] failed to renew lease: timeout
+I1113 09:14:22.643452       1 leaderelection.go:31] Watch close - *v1.Pod total 12 items received
+E1113 09:14:22.645370      12 leaderelection.go:47] Successfully synced
+I1113 09:14:22.653224      23 controller.go:40] Successfully synced
+W1113 09:14:22.653226      35 reflector.go:32] Successfully synced
+E1113 09:14:22.663326      32 leaderelection.go:32] Watch close - *v1.Pod total 12 items received
+W1113 09:14:22.670644      37 leaderelection.go:24] Watch close - *v1.Pod total 12 items received
+E1113 09:14:22.677198      15 controller.go:49] Watch close - *v1.Pod total 12 items received
+W1113 09:14:22.685318      20 leaderelection.go:21] failed to renew lease: timeout
+W1113 09:14:22.691123      23 controller.go:39] Watch close - *v1.Pod total 12 items received
+I1113 09:14:22.693375      39 reflector.go:58] failed to renew lease: timeout
+I1113 09:14:22.694116      37 controller.go:57] failed to renew lease: timeout
+I1113 09:14:23.462699       9 leaderelection.go:40] Successfully synced
+E1113 09:14:23.473137      37 controller.go:32] Watch close - *v1.Pod total 12 items received
+I1113 09:14:23.473441       7 reflector.go:37] Successfully synced
+I1113 09:14:23.473724      40 reflector.go:39] Successfully synced
+I1113 09:14:23.477683      24 controller.go:44] Watch close - *v1.Pod total 12 items received
+I1113 09:14:23.486457      10 leaderelection.go:46] failed to renew lease: timeout
+E1113 09:14:23.496848      34 controller.go:27] failed to renew lease: timeout
+I1113 09:14:23.507176      38 reflector.go:21] failed to renew lease: timeout
+I1113 09:14:23.517648      21 controller.go:37] failed to renew lease: timeout
+I1113 09:14:23.520183       2 controller.go:37] failed to renew lease: timeout
+W1113 09:14:23.520391      13 reflector.go:59] Watch close - *v1.Pod total 12 items received
+I1113 09:14:23.525558      16 leaderelection.go:38] Watch close - *v1.Pod total 12 items received
+E1113 09:14:23.529273       4 reflector.go:58] Successfully synced
+W1113 09:14:23.535669      23 reflector.go:56] Watch close - *v1.Pod total 12 items received
+E1113 09:14:23.546935      30 controller.go:21] Watch close - *v1.Pod total 12 items received
+I1113 09:14:23.557947      16 controller.go:24] failed to renew lease: timeout
+E1113 09:14:23.560634      15 controller.go:34] failed to renew lease: timeout
+E1113 09:14:23.568732      22 leaderelection.go:21] Successfully synced
+W1113 09:14:23.572592      17 reflector.go:46] failed to renew lease: timeout
+I1113 09:14:23.584766      33 controller.go:51] Watch close - *v1.Pod total 12 items received
+I1113 09:14:23.587175      22 leaderelection.go:38] Successfully synced
+I1113 09:14:23.598657      18 controller.go:58] Successfully synced
+W1113 09:14:23.600595       4 leaderelection.go:57] Watch close - *v1.Pod total 12 items received
+I1113 09:14:23.604531      27 controller.go:54] Successfully synced
+W1113 09:14:23.614318      26 controller.go:35] Successfully synced
+I1113 09:14:23.615696      36 leaderelection.go:55] Successfully synced
+E1113 09:14:23.618363      13 leaderelection.go:44] Watch close - *v1.Pod total 12 items received
+I1113 09:14:23.628609      13 reflector.go:31] failed to renew lease: timeout
+W1113 09:14:23.634621      33 controller.go:35] failed to renew lease: timeout
+W1113 09:14:23.634124      36 controller.go:40] failed to renew lease: timeout
+I1113 09:14:23.640570      26 controller.go:34] Watch close - *v1.Pod total 12 items received
+W1113 09:14:23.652694      14 reflector.go:36] failed to renew lease: timeout
+E1113 09:14:23.660589      14 controller.go:27] Watch close - *v1.Pod total 12 items received
+W1113 09:14:23.660129      28 controller.go:29] failed to renew lease: timeout
+W1113 09:14:23.669380      25 reflector.go:50] Watch close - *v1.Pod total 12 items received
+E1113 09:14:23.676457       3 controller.go:33] Successfully synced
+I1113 09:14:23.686562      25 reflector.go:55] Successfully synced
+W1113 09:14:23.695187      27 controller.go:40] Watch close - *v1.Pod total 12 items received
+W1113 09:14:23.704898      24 leaderelection.go:24] failed to renew lease: timeout
+W1113 09:14:23.707430      34 leaderelection.go:31] Watch close - *v1.Pod total 12 items received
+E1113 09:14:23.716412       1 reflector.go:21] Successfully synced
+I1113 09:14:23.716753      11 controller.go:33] failed to renew lease: timeout
+E1113 09:14:23.717588      17 reflector.go:43] Watch close - *v1.Pod total 12 items received
+I1113 09:14:23.722606      15 controller.go:33] failed to renew lease: timeout
+I1113 09:14:23.728275      23 reflector.go:20] Watch close - *v1.Pod total 12 items received
+I1113 09:14:23.731201      23 reflector.go:24] Watch close - *v1.Pod total 12 items received
+E1113 09:14:23.736205      23 controller.go:49] Watch close - *v1.Pod total 12 items received
+E1113 09:14:23.747316      21 controller.go:48] Watch close - *v1.Pod total 12 items received
+E1113 09:14:23.753255      10 controller.go:59] Watch close - *v1.Pod total 12 items received
+W1113 09:14:23.758635      30 controller.go:50] Watch close - *v1.Pod total 12 items received
+I1113 09:14:23.770158      34 reflector.go:57] failed to renew lease: timeout
+W1113 09:14:23.780919      20 reflector.go:24] failed to renew lease: timeout
+I1113 09:14:23.781159      23 leaderelection.go:30] failed to renew lease: timeout
+I1113 09:14:23.786238      34 controller.go:33] Watch close - *v1.Pod total 12 items received
+I1113 09:14:23.796684       7 reflector.go:38] Successfully synced
+I1113 09:14:23.796815      19 reflector.go:43] failed to renew lease: timeout
+I1113 09:14:23.808128      33 reflector.go:48] failed to renew lease: timeout
+W1113 09:14:23.816309      33 controller.go:34] Watch close - *v1.Pod total 12 items received
+W1113 09:14:23.826798      31 reflector.go:40] failed to renew lease: timeout
+I1113 09:14:23.833250      28 controller.go:29] Watch close - *v1.Pod total 12 items received
+W1113 09:14:23.837928      12 leaderelection.go:60] Watch close - *v1.Pod total 12 items received
+E1113 09:14:23.849433      36 reflector.go:23] Watch close - *v1.Pod total 12 items received
+W1113 09:14:23.856309      26 controller.go:39] Successfully synced
+I1113 09:14:23.868150      23 leaderelection.go:39] Successfully synced
+W1113 09:14:23.876521       1 reflector.go:51] failed to renew lease: timeout
+I1113 09:14:23.877273      39 reflector.go:45] failed to renew lease: timeout
+I1113 09:14:23.877252      24 controller.go:29] Watch close - *v1.Pod total 12 items received
+W1113 09:14:23.878788       2 controller.go:23] failed to renew lease: timeout
+E1113 09:14:23.878394      19 controller.go:22] Watch close - *v1.Pod total 12 items received
+E1113 09:14:23.885713      30 controller.go:54] failed to renew lease: timeout
+W1113 09:14:23.897491      25 leaderelection.go:24] failed to renew lease: timeout
+W1113 09:14:23.905245      32 reflector.go:58] Watch close - *v1.Pod total 12 items received
+W1113 09:14:23.914654      23 reflector.go:27] failed to renew lease: timeout
+E1113 09:14:23.917112       3 controller.go:44] Successfully synced
+E1113 09:14:23.924986      13 reflector.go:29] Successfully synced
+I1113 09:14:23.934535      37 reflector.go:47] Watch close - *v1.Pod total 12 items received
+W1113 09:14:23.935760      11 leaderelection.go:42] Watch close - *v1.Pod total 12 items received
+E1113 09:14:23.939202      39 controller.go:28] Successfully synced
+I1113 09:14:23.940805      34 controller.go:36] failed to renew lease: timeout
+W1113 09:14:23.942982      15 reflector.go:35] failed to renew lease: timeout
+W1113 09:14:23.953470      24 leaderelection.go:26] Successfully synced
+W1113 09:14:23.961909      37 controller.go:36] Successfully synced
+I1113 09:14:23.969921      25 reflector.go:39] failed to renew lease: timeout
+E1113 09:14:23.969632      14 leaderelection.go:40] failed to renew lease: timeout
+E1113 09:14:23.969697      10 leaderelection.go:51] Successfully synced
+W1113 09:14:23.980106       2 reflector.go:24] Successfully synced
+I1113 09:14:23.989100      36 leaderelection.go:27] Successfully synced
+E1113 09:14:23.993113       3 controller.go:24] Watch close - *v1.Pod total 12 items received
+I1113 09:14:24.001766       1 controller.go:34] Watch close - *v1.Pod total 12 items received
+I1113 09:14:24.004883      37 controller.go:33] failed to renew lease: timeout
+I1113 09:14:24.015520      36 reflector.go:24] Watch close - *v1.Pod total 12 items received
+I1113 09:14:24.022731      23 leaderelection.go:41] Watch close - *v1.Pod total 12 items received
+I1113 09:14:24.034931       7 controller.go:44] Successfully synced
+I1113 09:14:24.041892      22 leaderelection.go:52] Successfully synced
+W1113 09:14:24.052661      16 controller.go:44] Watch close - *v1.Pod total 12 items received
+I1113 09:14:24.055781       7 reflector.go:29] Successfully synced
+I1113 09:14:24.059117      13 reflector.go:29] Watch close - *v1.Pod total 12 items received
+I1113 09:14:24.068196      39 leaderelection.go:60] Watch close - *v1.Pod total 12 items received
+I1113 09:14:24.069348      21 leaderelection.go:30] Successfully synced
+I1113 09:14:24.080210      23 controller.go:30] failed to renew lease: timeout
+I1113 09:14:24.091302       1 leaderelection.go:23] Watch close - *v1.Pod total 12 items received
+E1113 09:14:24.094377       6 reflector.go:24] Successfully synced
+E1113 09:14:24.106758      21 controller.go:37] Watch close - *v1.Pod total 12 items received
+I1113 09:14:24.111293      36 reflector.go:29] failed to renew lease: timeout
+W1113 09:14:24.121420      13 reflector.go:44] Successfully synced
+I1113 09:14:24.129853      12 controller.go:24] failed to renew lease: timeout
+W1113 09:14:24.140132      32 reflector.go:37] Watch close - *v1.Pod total 12 items received
+W1113 09:14:24.144776      25 leaderelection.go:39] failed to renew lease: timeout
+E1113 09:14:24.148527      29 controller.go:35] Watch close - *v1.Pod total 12 items received
+W1113 09:14:24.155391      35 reflector.go:49] Watch close - *v1.Pod total 12 items received
+I1113 09:14:24.167583      25 controller.go:55] Watch close - *v1.Pod total 12 items received
+I1113 09:14:24.167682      27 controller.go:55] failed to renew lease: timeout
+E1113 09:14:24.177199      23 leaderelection.go:30] failed to renew lease: timeout
+W1113 09:14:24.179236      10 reflector.go:60] Successfully synced
+W1113 09:14:24.191328       6 reflector.go:45] Successfully synced
+I1113 09:14:24.192658      18 controller.go:40] Watch close - *v1.Pod total 12 items received
+W1113 09:14:24.197877      35 reflector.go:33] Successfully synced
+W1113 09:14:24.202721      17 controller.go:52] Watch close - *v1.Pod total 12 items received
+W1113 09:14:24.202649      10 controller.go:50] Successfully synced
+E1113 09:14:24.208303      14 reflector.go:31] failed to renew lease: timeout
+W1113 09:14:24.210279      19 leaderelection.go:45] failed to renew lease: timeout
+I1113 09:14:24.222688       4 reflector.go:59] Successfully synced
+W1113 09:14:24.234117      34 reflector.go:21] failed to renew lease: timeout
+I1113 09:14:24.243967      12 controller.go:52] Successfully synced
+E1113 09:14:24.812984      37 reflector.go:30] Watch close - *v1.Pod total 12 items received
+W1113 09:14:24.821820      29 reflector.go:60] failed to renew lease: timeout
+I1113 09:14:24.822197      10 controller.go:22] failed to renew lease: timeout
+W1113 09:14:24.822778      32 controller.go:22] failed to renew lease: timeout
+E1113 09:14:24.831668      15 reflector.go:60] Successfully synced
+W1113 09:14:24.838674      32 controller.go:58] Watch close - *v1.Pod total 12 items received
+W1113 09:14:24.843251       2 leaderelection.go:33] Watch close - *v1.Pod total 12 items received
+I1113 09:14:24.853481      22 controller.go:28] Watch close - *v1.Pod total 12 items received
+I1113 09:14:24.859570      28 reflector.go:29] failed to renew lease: timeout
+I1113 09:14:24.861496      13 leaderelection.go:33] Watch close - *v1.Pod total 12 items received
+I1113 09:14:24.866280      28 leaderelection.go:51] Successfully synced
+E1113 09:14:24.872940       4 reflector.go:53] Successfully synced
+I1113 09:14:24.877723      23 leaderelection.go:47] Successfully synced
+W1113 09:14:24.882930      14 leaderelection.go:34] Watch close - *v1.Pod total 12 items received
+E1113 09:14:24.888874      34 leaderelection.go:44] Successfully synced
+E1113 09:14:24.895170      34 leaderelection.go:56] failed to renew lease: timeout
+I1113 09:14:24.906525       2 leaderelection.go:53] Watch close - *v1.Pod total 12 items received
+W1113 09:14:25.591564      17 reflector.go:45] Successfully synced
+I1113 09:14:25.596192      24 reflector.go:33] failed to renew lease: timeout
+I1113 09:14:25.608107       9 reflector.go:38] Watch close - *v1.Pod total 12 items received
+I1113 09:14:25.613274      40 reflector.go:34] Successfully synced
+E1113 09:14:25.619638      33 controller.go:37] Successfully synced
+I1113 09:14:25.631785      38 controller.go:49] Successfully synced
+E1113 09:14:25.632641      22 leaderelection.go:54] failed to renew lease: timeout
+E1113 09:14:25.642830      31 controller.go:42] failed to renew lease: timeout
+I1113 09:14:25.650134      40 reflector.go:33] Watch close - *v1.Pod total 12 items received
+E1113 09:14:25.660679      20 controller.go:25] Watch close - *v1.Pod total 12 items received
+I1113 09:14:25.663297      18 reflector.go:59] Successfully synced
+E1113 09:14:25.667894      33 controller.go:50] Successfully synced
+I1113 09:14:25.669906      32 reflector.go:27] Watch close - *v1.Pod total 12 items received
+I1113 09:14:25.670194      14 leaderelection.go:54] Watch close - *v1.Pod total 12 items received
+E1113 09:14:25.681517      20 reflector.go:28] Watch close - *v1.Pod total 12 items received
+W1113 09:14:25.684158      34 controller.go:44] Watch close - *v1.Pod total 12 items received
+I1113 09:14:25.694155      19 reflector.go:60] failed to renew lease: timeout
+I1113 09:14:25.704955      25 controller.go:34] failed to renew lease: timeout
+W1113 09:14:25.706369       3 leaderelection.go:45] Successfully synced
+I1113 09:14:25.715325       8 reflector.go:53] failed to renew lease: timeout
+W1113 09:14:25.726833      38 controller.go:58] Watch close - *v1.Pod total 12 items received
+I1113 09:14:25.738392      39 reflector.go:37] Successfully synced
+W1113 09:14:25.745871      27 leaderelection.go:46] failed to renew lease: timeout
+I1113 09:14:25.746503      29 leaderelection.go:49] Watch close - *v1.Pod total 12 items received
+I1113 09:14:27.204648       8 leaderelection.go:39] Successfully synced
+I1113 09:14:27.207305       2 controller.go:30] failed to renew lease: timeout
+I1113 09:14:27.219464      31 leaderelection.go:57] failed to renew lease: timeout
+I1113 09:14:27.224787       1 controller.go:41] Successfully synced
+I1113 09:14:27.225908      36 controller.go:46] Successfully synced
+W1113 09:14:27.234224       4 leaderelection.go:21] Watch close - *v1.Pod total 12 items received
+I1113 09:14:27.244242      37 reflector.go:55] failed to renew lease: timeout
+W1113 09:14:27.256406      19 leaderelection.go:52] Successfully synced
+I1113 09:14:27.256324       7 controller.go:40] failed to renew lease: timeout
+I1113 09:14:27.256976      27 reflector.go:29] Successfully synced
+I1113 09:14:27.257192       9 reflector.go:38] failed to renew lease: timeout
+I1113 09:14:27.262728      30 controller.go:58] Watch close - *v1.Pod total 12 items received
+I1113 09:14:27.266628      39 controller.go:30] Watch close - *v1.Pod total 12 items received
+I1113 09:14:27.277585      18 leaderelection.go:48] Watch close - *v1.Pod total 12 items received
+E1113 09:14:27.280838      21 controller.go:29] Watch close - *v1.Pod total 12 items received
+I1113 09:14:27.291983       5 reflector.go:35] failed to renew lease: timeout
+W1113 09:14:27.301119      23 leaderelection.go:49] failed to renew lease: timeout
+E1113 09:14:27.313972      12 controller.go:42] Successfully synced
+W1113 09:14:27.317345      15 leaderelection.go:36] Successfully synced
+W1113 09:14:27.321228      28 reflector.go:20] Watch close - *v1.Pod total 12 items received
+W1113 09:14:27.325771      15 leaderelection.go:23] Watch close - *v1.Pod total 12 items received
+I1113 09:14:27.330436      17 reflector.go:34] failed to renew lease: timeout
+I1113 09:14:27.338628      33 leaderelection.go:34] Watch close - *v1.Pod total 12 items received
+E1113 09:14:27.347519       9 leaderelection.go:27] Successfully synced
+I1113 09:14:27.358398      17 leaderelection.go:50] Successfully synced
+I1113 09:14:27.363463      30 leaderelection.go:31] failed to renew lease: timeout
+W1113 09:14:27.372538      24 reflector.go:48] failed to renew lease: timeout
+W1113 09:14:27.380755      32 controller.go:22] failed to renew lease: timeout
+I1113 09:14:27.384350      22 controller.go:20] Successfully synced
+E1113 09:14:27.385392      36 leaderelection.go:50] Watch close - *v1.Pod total 12 items received
+E1113 09:14:27.390713      20 controller.go:60] Successfully synced
+I1113 09:14:27.396293      20 leaderelection.go:39] Successfully synced
+W1113 09:14:27.403468       4 leaderelection.go:52] Watch close - *v1.Pod total 12 items received
+I1113 09:14:27.408106      19 controller.go:49] Successfully synced
+I1113 09:14:27.408283      36 controller.go:33] Watch close - *v1.Pod total 12 items received
+I1113 09:14:27.417342      32 reflector.go:49] Successfully synced
+I1113 09:14:27.422538       4 controller.go:51] Successfully synced
+W1113 09:14:27.424264       2 controller.go:30] failed to renew lease: timeout
+I1113 09:14:27.432772      22 leaderelection.go:39] Successfully synced
+I1113 09:14:27.442404      13 leaderelection.go:23] failed to renew lease: timeout
+W1113 09:14:27.453194      24 leaderelection.go:26] failed to renew lease: timeout
+I1113 09:14:27.456117      28 reflector.go:36] Watch close - *v1.Pod total 12 items received
+I1113 09:14:27.459355      15 reflector.go:32] Watch close - *v1.Pod total 12 items received
+W1113 09:14:27.461547      35 leaderelection.go:51] Successfully synced
+I1113 09:14:27.469412      13 leaderelection.go:30] Successfully synced
+I1113 09:14:27.472955      35 controller.go:28] failed to renew lease: timeout
+W1113 09:14:28.407735      24 leaderelection.go:21] Watch close - *v1.Pod total 12 items received
+I1113 09:14:28.408636      29 reflector.go:51] failed to renew lease: timeout
+W1113 09:14:28.414216      28 reflector.go:48] failed to renew lease: timeout
+W1113 09:14:28.424268      40 controller.go:50] Successfully synced
+I1113 09:14:28.430389      36 controller.go:28] Successfully synced
+I1113 09:14:28.434645      23 controller.go:50] failed to renew lease: timeout
+I1113 09:14:28.434563       2 reflector.go:46] Watch close - *v1.Pod total 12 items received
+W1113 09:14:28.439124      37 controller.go:22] Watch close - *v1.Pod total 12 items received
+W1113 09:14:28.442516       5 leaderelection.go:52] Watch close - *v1.Pod total 12 items received
+I1113 09:14:28.446701      35 controller.go:49] failed to renew lease: timeout
+W1113 09:14:29.637736       1 reflector.go:60] Successfully synced
+E1113 09:14:29.640609      30 reflector.go:58] Watch close - *v1.Pod total 12 items received
+E1113 09:14:29.646118       6 controller.go:43] failed to renew lease: timeout
+E1113 09:14:29.651790      26 reflector.go:58] Successfully synced
+E1113 09:14:29.659121       9 controller.go:29] Watch close - *v1.Pod total 12 items received
+I1113 09:14:29.660948      27 leaderelection.go:43] Successfully synced
+W1113 09:14:29.665899      24 reflector.go:35] Watch close - *v1.Pod total 12 items received
+I1113 09:14:29.665581      12 leaderelection.go:27] Successfully synced
+I1113 09:14:29.675640      26 reflector.go:40] Watch close - *v1.Pod total 12 items received
+W1113 09:14:29.681968      35 reflector.go:37] Successfully synced
+W1113 09:14:29.681541      15 reflector.go:58] failed to renew lease: timeout
+I1113 09:14:29.685731      10 controller.go:41] failed to renew lease: timeout
+W1113 09:14:29.693191      39 leaderelection.go:35] Successfully synced
+W1113 09:14:29.704758      35 leaderelection.go:41] Watch close - *v1.Pod total 12 items received
+I1113 09:14:29.711901      17 leaderelection.go:24] Watch close - *v1.Pod total 12 items received
+E1113 09:14:29.715510      35 leaderelection.go:23] Watch close - *v1.Pod total 12 items received
+E1113 09:14:29.718678      11 controller.go:42] failed to renew lease: timeout
+I1113 09:14:29.721608      21 controller.go:28] Successfully synced
+I1113 09:14:29.733591      31 reflector.go:22] Successfully synced
+I1113 09:14:29.733168      14 leaderelection.go:46] Successfully synced
+I1113 09:14:30.604933      20 controller.go:31] Successfully synced
+E1113 09:14:30.604550      24 reflector.go:56] Watch close - *v1.Pod total 12 items received
+I1113 09:14:30.608719      16 controller.go:22] Successfully synced
+I1113 09:14:30.617523      11 reflector.go:52] Watch close - *v1.Pod total 12 items received
+E1113 09:14:30.617524       7 controller.go:41] Watch close - *v1.Pod total 12 items received
+I1113 09:14:30.624978      28 controller.go:25] Successfully synced
+I1113 09:14:30.626494      26 reflector.go:41] Successfully synced
+E1113 09:14:30.635268      15 leaderelection.go:31] failed to renew lease: timeout
+E1113 09:14:30.639316       1 leaderelection.go:56] failed to renew lease: timeout
+E1113 09:14:30.644692      16 controller.go:42] Successfully synced
+W1113 09:14:30.650105       2 controller.go:53] failed to renew lease: timeout
+I1113 09:14:30.660322       9 leaderelection.go:55] Successfully synced
+W1113 09:14:30.668826      18 controller.go:48] failed to renew lease: timeout
+E1113 09:14:30.674506      12 controller.go:43] Successfully synced
+I1113 09:14:30.676688      33 reflector.go:24] failed to renew lease: timeout
+W1113 09:14:30.685546      34 controller.go:46] Successfully synced
+E1113 09:14:30.685246      29 reflector.go:37] Watch close - *v1.Pod total 12 items received
+E1113 09:14:31.497212      28 leaderelection.go:29] Successfully synced
+E1113 09:14:31.506639      25 reflector.go:42] Successfully synced
+I1113 09:14:31.513563      24 leaderelection.go:52] Watch close - *v1.Pod total 12 items received
+I1113 09:14:31.516887       5 leaderelection.go:59] Successfully synced
+E1113 09:14:31.519341      39 reflector.go:60] Successfully synced
+I1113 09:14:31.524371      17 controller.go:42] Watch close - *v1.Pod total 12 items received
+E1113 09:14:31.524516       5 leaderelection.go:52] failed to renew lease: timeout
+I1113 09:14:31.528251       1 reflector.go:20] Watch close - *v1.Pod total 12 items received
+I1113 09:14:31.535336       8 controller.go:37] Successfully synced
+W1113 09:14:31.545591      38 reflector.go:51] failed to renew lease: timeout
+E1113 09:14:31.552506      25 leaderelection.go:47] Watch close - *v1.Pod total 12 items received
+E1113 09:14:31.564192      34 reflector.go:38] failed to renew lease: timeout
+W1113 09:14:31.568527      39 reflector.go:51] Successfully synced
+I1113 09:14:31.572704      40 leaderelection.go:33] Watch close - *v1.Pod total 12 items received
+W1113 09:14:31.579447       8 leaderelection.go:24] Watch close - *v1.Pod total 12 items received
+I1113 09:14:31.584301      32 controller.go:38] Watch close - *v1.Pod total 12 items received
+I1113 09:14:31.591796       5 reflector.go:21] Successfully synced
+I1113 09:14:31.936767      31 leaderelection.go:35] failed to renew lease: timeout
+I1113 09:14:31.945311      35 leaderelection.go:52] Successfully synced
+I1113 09:14:31.953366      33 reflector.go:24] Watch close - *v1.Pod total 12 items received
+E1113 09:14:31.963329      36 leaderelection.go:32] Watch close - *v1.Pod total 12 items received
+I1113 09:14:31.972791      19 reflector.go:28] Watch close - *v1.Pod total 12 items received
+I1113 09:14:31.983723      21 controller.go:29] Successfully synced
+W1113 09:14:31.984820      32 reflector.go:25] Successfully synced
+E1113 09:14:31.995187      38 leaderelection.go:29] failed to renew lease: timeout
+I1113 09:14:32.005991       9 leaderelection.go:45] Successfully synced
+E1113 09:14:32.014162       3 leaderelection.go:54] Watch close - *v1.Pod total 12 items received
+E1113 09:14:32.014909       9 controller.go:37] Successfully synced
+W1113 09:14:32.024447      30 leaderelection.go:55] Watch close - *v1.Pod total 12 items received
+I1113 09:14:32.031102      39 leaderelection.go:35] Watch close - *v1.Pod total 12 items received
+E1113 09:14:32.038974       3 leaderelection.go:28] failed to renew lease: timeout
+I1113 09:14:32.039310      37 reflector.go:37] failed to renew lease: timeout
+W1113 09:14:32.048901      36 leaderelection.go:21] Successfully synced
+I1113 09:14:32.057736      29 reflector.go:30] Successfully synced
+E1113 09:14:32.066441       9 controller.go:43] Successfully synced
+E1113 09:14:32.076473      40 controller.go:48] failed to renew lease: timeout
+I1113 09:14:32.078851       4 reflector.go:54] failed to renew lease: timeout
+W1113 09:14:32.089704      15 controller.go:35] Successfully synced
+E1113 09:14:33.174464      18 reflector.go:31] failed to renew lease: timeout
+I1113 09:14:33.185787      17 leaderelection.go:20] Watch close - *v1.Pod total 12 items received
+W1113 09:14:33.192349       2 reflector.go:38] failed to renew lease: timeout
+E1113 09:14:33.201892      25 leaderelection.go:24] failed to renew lease: timeout
+W1113 09:14:33.202585      29 controller.go:59] Successfully synced
+I1113 09:14:33.204522      28 controller.go:34] Watch close - *v1.Pod total 12 items received
+W1113 09:14:33.216242      17 reflector.go:44] failed to renew lease: timeout
+E1113 09:14:33.219638      15 reflector.go:35] failed to renew lease: timeout
+E1113 09:14:33.227885      12 leaderelection.go:32] Watch close - *v1.Pod total 12 items received
+I1113 09:14:33.234368       8 leaderelection.go:22] Successfully synced
+W1113 09:14:33.244466      33 controller.go:40] Watch close - *v1.Pod total 12 items received
+I1113 09:14:33.255456       3 reflector.go:27] failed to renew lease: timeout
+I1113 09:14:33.263425      24 reflector.go:42] failed to renew lease: timeout
+W1113 09:14:33.264416      25 controller.go:35] Successfully synced
+W1113 09:14:33.264336       4 leaderelection.go:49] Watch close - *v1.Pod total 12 items received
+I1113 09:14:33.265476      30 leaderelection.go:43] Successfully synced
+I1113 09:14:33.270765      33 leaderelection.go:41] failed to renew lease: timeout
+W1113 09:14:33.281667      33 controller.go:42] Watch close - *v1.Pod total 12 items received
+I1113 09:14:33.289969      11 controller.go:54] Successfully synced
+E1113 09:14:33.299468      40 reflector.go:25] Watch close - *v1.Pod total 12 items received
+I1113 09:14:33.307851      35 controller.go:22] failed to renew lease: timeout
+I1113 09:14:33.311809      23 leaderelection.go:53] failed to renew lease: timeout
+E1113 09:14:33.316536      13 leaderelection.go:36] failed to renew lease: timeout
+I1113 09:14:33.320700      17 controller.go:46] failed to renew lease: timeout
+E1113 09:14:33.320945      30 reflector.go:37] Watch close - *v1.Pod total 12 items received
+I1113 09:14:33.329614      24 controller.go:52] Watch close - *v1.Pod total 12 items received
+I1113 09:14:33.339427      40 controller.go:35] failed to renew lease: timeout
+I1113 09:14:33.348694      21 controller.go:27] Successfully synced
+I1113 09:14:33.360600      31 leaderelection.go:39] Successfully synced
+E1113 09:14:33.371197      36 controller.go:33] failed to renew lease: timeout
+E1113 09:14:33.379325      28 controller.go:59] Successfully synced
+I1113 09:14:33.383714      39 controller.go:23] Watch close - *v1.Pod total 12 items received
+W1113 09:14:33.392910      31 leaderelection.go:26] Watch close - *v1.Pod total 12 items received
+W1113 09:14:33.400833      20 reflector.go:58] failed to renew lease: timeout
+E1113 09:14:33.410556      20 leaderelection.go:44] failed to renew lease: timeout
+E1113 09:14:33.414470      10 reflector.go:42] Successfully synced
+I1113 09:14:33.426620      17 controller.go:32] Watch close - *v1.Pod total 12 items received
+W1113 09:14:33.430916      25 reflector.go:48] failed to renew lease: timeout
+I1113 09:14:33.434263       5 leaderelection.go:38] Successfully synced
+I1113 09:14:33.440419      32 controller.go:44] failed to renew lease: timeout
+W1113 09:14:33.451785      19 leaderelection.go:39] failed to renew lease: timeout
+I1113 09:14:33.452970       1 controller.go:54] failed to renew lease: timeout
+W1113 09:14:33.461748      19 leaderelection.go:22] Successfully synced
+E1113 09:14:33.470373      37 reflector.go:60] Watch close - *v1.Pod total 12 items received
+E1113 09:14:34.958178       4 controller.go:30] Successfully synced
+E1113 09:14:34.969454       2 controller.go:31] failed to renew lease: timeout
+I1113 09:14:34.977502      29 reflector.go:55] Watch close - *v1.Pod total 12 items received
+W1113 09:14:34.983549      33 leaderelection.go:53] failed to renew lease: timeout
+I1113 09:14:34.984724      23 controller.go:21] failed to renew lease: timeout
+W1113 09:14:34.988124      34 reflector.go:36] Watch close - *v1.Pod total 12 items received
+I1113 09:14:34.996358       2 leaderelection.go:60] failed to renew lease: timeout
+W1113 09:14:35.005766      26 controller.go:50] failed to renew lease: timeout
+E1113 09:14:35.011726      30 controller.go:20] failed to renew lease: timeout
+I1113 09:14:35.021744      18 reflector.go:30] Watch close - *v1.Pod total 12 items received
+I1113 09:14:35.028426      12 leaderelection.go:48] failed to renew lease: timeout
+E1113 09:14:35.035310      38 reflector.go:33] Successfully synced
+W1113 09:14:35.039988      28 reflector.go:52] Successfully synced
+E1113 09:14:35.043377      27 reflector.go:28] failed to renew lease: timeout
+I1113 09:14:35.046305      37 leaderelection.go:57] Successfully synced
+I1113 09:14:35.054768      12 reflector.go:43] Successfully synced
+W1113 09:14:35.064663      35 reflector.go:35] Watch close - *v1.Pod total 12 items received
+I1113 09:14:35.072247      37 reflector.go:51] failed to renew lease: timeout
+I1113 09:14:35.077402      32 leaderelection.go:29] failed to renew lease: timeout
+W1113 09:14:35.081935      28 reflector.go:53] Successfully synced
+I1113 09:14:35.085100      33 leaderelection.go:37] Watch close - *v1.Pod total 12 items received
+I1113 09:14:35.094422      27 leaderelection.go:40] Watch close - *v1.Pod total 12 items received
+I1113 09:14:35.342330       7 leaderelection.go:39] failed to renew lease: timeout
+E1113 09:14:35.762887       8 reflector.go:29] Watch close - *v1.Pod total 12 items received
+E1113 09:14:35.768692      21 controller.go:48] failed to renew lease: timeout
+I1113 09:14:35.776135      18 leaderelection.go:21] Successfully synced
+E1113 09:14:35.787833       8 controller.go:50] Watch close - *v1.Pod total 12 items received
+I1113 09:14:35.797360      22 leaderelection.go:46] Successfully synced
+I1113 09:14:35.800867      33 reflector.go:43] Watch close - *v1.Pod total 12 items received
+I1113 09:14:35.808947      39 leaderelection.go:24] failed to renew lease: timeout
+I1113 09:14:35.819866      38 leaderelection.go:26] failed to renew lease: timeout
+E1113 09:14:35.830973      33 leaderelection.go:32] failed to renew lease: timeout
+I1113 09:14:35.838110       9 reflector.go:36] Watch close - *v1.Pod total 12 items received

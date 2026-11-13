@@ -1,0 +1,61 @@
+{
+  "name": "Gateway (example of a team-specific format)",
+  "extraLevels": [
+    { "id": "SUCCESS", "after": "INFO", "label": "Success", "color": "#46c37b", "plain": "OK", "emoji": "✅" }
+  ],
+  "formats": [
+    {
+      "id": "gateway",
+      "name": "Gateway",
+      "variant": "emoji",
+      "patterns": [
+        "^(?<verbosity>[DI]) (?<level>[EWISD]) (?<host>[\\w-]+) (?<module>0x[0-9a-f]{2}) (?<time>\\S+) <(?<thread>[^>]+)> (?<file>[^\\s:]+):(?<line>\\d+) \\| (?<msg>.*)$"
+      ],
+      "transform": {
+        "level": { "map": { "E": "ERROR", "W": "WARN", "I": "INFO", "S": "SUCCESS", "D": "DEBUG" } }
+      },
+      "compose": { "app": "{module}" },
+      "mappings": {
+        "*": { "verbosity": { "mode": "append", "values": { "D": "debug", "I": "info" } } },
+        "emoji": { "msg": { "patterns": [{ "regex": "^\\[mqtt\\]\\s*", "replace": "📡 " }] } }
+      }
+    },
+    {
+      "id": "gateway-dump",
+      "name": "Gateway state dump (multi-line)",
+      "variant": "emoji",
+      "block": { "start": "^DUMP BEGIN", "end": "^DUMP END$" },
+      "patterns": ["^DUMP BEGIN (?<time>\\S+) (?<module>0x[0-9a-f]{2})\\n(?<msg>[\\s\\S]*?)\\nDUMP END$"],
+      "compose": { "app": "{module}", "level": "INFO" },
+      "mappings": { "emoji": { "msg": { "patterns": [{ "regex": "^\\s*", "replace": "🗂️ " }] } } }
+    }
+  ],
+  "mappings": {
+    "plain": { "app": { "mode": "append", "values": { "0x10": "storage", "0x11": "net", "0x20": "sensors", "0x21": "mqtt", "0x40": "sync" } } },
+    "emoji": { "app": { "mode": "append", "values": { "0x10": "💾 storage", "0x11": "🌐 net", "0x20": "🌡️ sensors", "0x21": "📡 mqtt", "0x40": "☁️ sync" } } }
+  },
+  "defaultFilters": { "level": { "exclude": ["DEBUG"] } },
+  "facets": [
+    { "field": "fmt", "label": "Format" },
+    { "field": "level", "label": "Level" },
+    { "field": "verbosity", "label": "Verbosity" },
+    { "field": "host", "label": "Node" },
+    { "field": "app", "label": "Module", "search": true },
+    { "field": "thread", "label": "Thread", "search": true },
+    { "field": "file", "label": "File", "search": true }
+  ],
+  "columns": [
+    { "field": "time", "label": "Time", "width": 190, "render": "time" },
+    { "field": "level", "label": "Level", "width": 56, "render": "badge" },
+    { "field": "verbosity", "label": "Verb.", "width": 70, "visible": false },
+    { "field": "host", "label": "Node", "width": 70 },
+    { "field": "app", "label": "Module", "width": 150, "color": "#f0a35e" },
+    { "field": "thread", "label": "Thread", "width": 110, "color": "#c39bff" },
+    { "label": "Location", "template": "{file}:{line}", "width": 190, "render": "location", "color": "#7fc8c2" },
+    { "field": "msg", "label": "Message", "width": "1fr" }
+  ],
+  "highlights": [
+    { "field": "level", "regex": "^ERROR$", "background": "rgba(255,107,107,.08)" },
+    { "field": "msg", "regex": "dropped|quota", "background": "rgba(245,165,36,.09)" }
+  ]
+}

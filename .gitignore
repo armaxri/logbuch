@@ -8,3 +8,6 @@ coverage/
 # organisation-specific configs never belong in this repository
 *.private.json
 private.logbuch.json
+
+# written while 'npm run vscode' runs
+examples/workspaces/live-tail/live.log

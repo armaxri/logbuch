@@ -95,6 +95,7 @@ export class LogbuchViewer extends HTMLElement {
     this.disconnect();
     const src: LogSource = typeof source === 'string' || source instanceof URL ? webSocketSource(source) : source;
     this.follow = true;
+    this.sourceStatus = 'open';
     this.stopSource = connectSource(src, (lines) => this.store.append(lines), {
       intervalMs: options.intervalMs ?? 100,
       onStatus: (s, d) => { this.sourceStatus = s; this.renderStatus(); this.dispatchEvent(new CustomEvent('logbuch:status', { detail: { status: s, detail: d } })); },
@@ -102,7 +103,11 @@ export class LogbuchViewer extends HTMLElement {
     return () => this.disconnect();
   }
 
-  disconnect(): void { this.stopSource?.(); this.stopSource = null; }
+  disconnect(): void {
+    if (!this.stopSource) return;
+    this.stopSource(); this.stopSource = null;
+    this.sourceStatus = 'closed'; this.renderStatus();
+  }
 
   /** Exclude values of a facet field (replaces the current exclusion for that field). */
   setFilter(field: string, exclude: string[]): void { this.excluded[field] = new Set(exclude); this.refresh(); }

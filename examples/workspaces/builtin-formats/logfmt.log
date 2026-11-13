@@ -1,0 +1,400 @@
+ts=2026-11-13T09:12:24.290Z level=info logger=http msg="tick" duration=369ms
+ts=2026-11-13T09:12:24.294Z level=trace logger=store msg="request took 41 ms" duration=148ms
+ts=2026-11-13T09:12:24.300Z level=info logger=scheduler msg="tick" duration=474ms
+ts=2026-11-13T09:12:24.312Z level=info logger=scheduler msg="compaction done" duration=464ms
+ts=2026-11-13T09:12:24.320Z level=info logger=store msg="queue depth high" duration=404ms
+ts=2026-11-13T09:12:24.330Z level=info logger=store msg="queue depth high" duration=369ms
+ts=2026-11-13T09:12:24.330Z level=trace logger=store msg="queue depth high" duration=436ms
+ts=2026-11-13T09:12:24.335Z level=error logger=scheduler msg="queue depth high" duration=235ms
+ts=2026-11-13T09:12:24.337Z level=error logger=http msg="tick" duration=132ms
+ts=2026-11-13T09:12:24.348Z level=debug logger=store msg="queue depth high" duration=222ms
+ts=2026-11-13T09:12:24.357Z level=warn logger=store msg="tick" duration=145ms
+ts=2026-11-13T09:12:24.603Z level=trace logger=store msg="request took 41 ms" duration=26ms
+ts=2026-11-13T09:12:24.611Z level=warn logger=scheduler msg="queue depth high" duration=430ms
+ts=2026-11-13T09:12:24.620Z level=trace logger=store msg="request took 41 ms" duration=253ms
+ts=2026-11-13T09:12:24.625Z level=info logger=store msg="compaction done" duration=9ms
+ts=2026-11-13T09:12:24.630Z level=error logger=store msg="request took 41 ms" duration=326ms
+ts=2026-11-13T09:12:24.638Z level=info logger=store msg="queue depth high" duration=444ms
+ts=2026-11-13T09:12:24.645Z level=debug logger=http msg="tick" duration=383ms
+ts=2026-11-13T09:12:24.648Z level=error logger=http msg="tick" duration=226ms
+ts=2026-11-13T09:12:24.658Z level=info logger=http msg="request took 41 ms" duration=280ms
+ts=2026-11-13T09:12:24.659Z level=debug logger=http msg="compaction done" duration=474ms
+ts=2026-11-13T09:12:24.663Z level=info logger=http msg="request took 41 ms" duration=171ms
+ts=2026-11-13T09:12:24.670Z level=info logger=scheduler msg="tick" duration=414ms
+ts=2026-11-13T09:12:24.681Z level=debug logger=http msg="compaction done" duration=291ms
+ts=2026-11-13T09:12:24.687Z level=info logger=http msg="compaction done" duration=484ms
+ts=2026-11-13T09:12:24.696Z level=info logger=scheduler msg="compaction done" duration=66ms
+ts=2026-11-13T09:12:24.707Z level=warn logger=http msg="request took 41 ms" duration=99ms
+ts=2026-11-13T09:12:24.710Z level=warn logger=http msg="tick" duration=496ms
+ts=2026-11-13T09:12:24.717Z level=info logger=store msg="queue depth high" duration=171ms
+ts=2026-11-13T09:12:24.728Z level=info logger=scheduler msg="request took 41 ms" duration=233ms
+ts=2026-11-13T09:12:24.740Z level=info logger=scheduler msg="tick" duration=145ms
+ts=2026-11-13T09:12:24.748Z level=error logger=http msg="compaction done" duration=57ms
+ts=2026-11-13T09:12:26.093Z level=error logger=store msg="compaction done" duration=230ms
+ts=2026-11-13T09:12:26.097Z level=debug logger=http msg="queue depth high" duration=285ms
+ts=2026-11-13T09:12:26.850Z level=debug logger=scheduler msg="queue depth high" duration=64ms
+ts=2026-11-13T09:12:26.861Z level=info logger=http msg="request took 41 ms" duration=183ms
+ts=2026-11-13T09:12:26.866Z level=trace logger=store msg="request took 41 ms" duration=203ms
+ts=2026-11-13T09:12:26.869Z level=warn logger=http msg="tick" duration=470ms
+ts=2026-11-13T09:12:26.880Z level=info logger=scheduler msg="request took 41 ms" duration=259ms
+ts=2026-11-13T09:12:26.891Z level=debug logger=scheduler msg="request took 41 ms" duration=399ms
+ts=2026-11-13T09:12:26.899Z level=debug logger=store msg="tick" duration=198ms
+ts=2026-11-13T09:12:26.908Z level=error logger=store msg="request took 41 ms" duration=252ms
+ts=2026-11-13T09:12:26.917Z level=info logger=http msg="queue depth high" duration=302ms
+ts=2026-11-13T09:12:26.926Z level=info logger=scheduler msg="compaction done" duration=240ms
+ts=2026-11-13T09:12:26.933Z level=debug logger=scheduler msg="request took 41 ms" duration=25ms
+ts=2026-11-13T09:12:26.937Z level=info logger=http msg="tick" duration=187ms
+ts=2026-11-13T09:12:26.940Z level=warn logger=scheduler msg="request took 41 ms" duration=422ms
+ts=2026-11-13T09:12:26.946Z level=info logger=store msg="request took 41 ms" duration=369ms
+ts=2026-11-13T09:12:26.952Z level=info logger=store msg="request took 41 ms" duration=64ms
+ts=2026-11-13T09:12:26.960Z level=error logger=store msg="request took 41 ms" duration=461ms
+ts=2026-11-13T09:12:26.971Z level=trace logger=store msg="request took 41 ms" duration=462ms
+ts=2026-11-13T09:12:26.983Z level=trace logger=http msg="tick" duration=456ms
+ts=2026-11-13T09:12:26.986Z level=debug logger=http msg="tick" duration=9ms
+ts=2026-11-13T09:12:26.987Z level=warn logger=scheduler msg="compaction done" duration=236ms
+ts=2026-11-13T09:12:26.987Z level=warn logger=http msg="queue depth high" duration=224ms
+ts=2026-11-13T09:12:26.989Z level=info logger=store msg="compaction done" duration=153ms
+ts=2026-11-13T09:12:26.994Z level=error logger=store msg="queue depth high" duration=33ms
+ts=2026-11-13T09:12:26.999Z level=info logger=http msg="tick" duration=17ms
+ts=2026-11-13T09:12:27.002Z level=info logger=http msg="compaction done" duration=82ms
+ts=2026-11-13T09:12:27.010Z level=debug logger=store msg="tick" duration=287ms
+ts=2026-11-13T09:12:27.019Z level=debug logger=store msg="tick" duration=315ms
+ts=2026-11-13T09:12:27.020Z level=debug logger=http msg="request took 41 ms" duration=46ms
+ts=2026-11-13T09:12:27.026Z level=debug logger=http msg="request took 41 ms" duration=287ms
+ts=2026-11-13T09:12:27.028Z level=warn logger=store msg="request took 41 ms" duration=226ms
+ts=2026-11-13T09:12:27.031Z level=info logger=scheduler msg="request took 41 ms" duration=418ms
+ts=2026-11-13T09:12:27.569Z level=info logger=http msg="compaction done" duration=123ms
+ts=2026-11-13T09:12:27.573Z level=info logger=http msg="tick" duration=307ms
+ts=2026-11-13T09:12:27.578Z level=warn logger=scheduler msg="queue depth high" duration=255ms
+ts=2026-11-13T09:12:27.588Z level=error logger=scheduler msg="request took 41 ms" duration=402ms
+ts=2026-11-13T09:12:27.596Z level=info logger=http msg="request took 41 ms" duration=269ms
+ts=2026-11-13T09:12:27.606Z level=warn logger=scheduler msg="request took 41 ms" duration=26ms
+ts=2026-11-13T09:12:27.613Z level=info logger=store msg="tick" duration=369ms
+ts=2026-11-13T09:12:27.614Z level=warn logger=scheduler msg="tick" duration=49ms
+ts=2026-11-13T09:12:27.614Z level=info logger=http msg="queue depth high" duration=295ms
+ts=2026-11-13T09:12:27.622Z level=info logger=http msg="tick" duration=477ms
+ts=2026-11-13T09:12:27.629Z level=debug logger=store msg="request took 41 ms" duration=459ms
+ts=2026-11-13T09:12:27.639Z level=info logger=http msg="tick" duration=273ms
+ts=2026-11-13T09:12:27.640Z level=debug logger=http msg="tick" duration=456ms
+ts=2026-11-13T09:12:27.645Z level=info logger=scheduler msg="compaction done" duration=496ms
+ts=2026-11-13T09:12:27.647Z level=info logger=http msg="tick" duration=139ms
+ts=2026-11-13T09:12:27.654Z level=debug logger=http msg="request took 41 ms" duration=471ms
+ts=2026-11-13T09:12:27.666Z level=info logger=http msg="compaction done" duration=83ms
+ts=2026-11-13T09:12:27.668Z level=info logger=scheduler msg="queue depth high" duration=236ms
+ts=2026-11-13T09:12:28.183Z level=debug logger=store msg="tick" duration=48ms
+ts=2026-11-13T09:12:28.189Z level=debug logger=http msg="tick" duration=484ms
+ts=2026-11-13T09:12:28.189Z level=info logger=http msg="request took 41 ms" duration=451ms
+ts=2026-11-13T09:12:28.200Z level=error logger=scheduler msg="queue depth high" duration=1ms
+ts=2026-11-13T09:12:28.200Z level=warn logger=http msg="queue depth high" duration=462ms
+ts=2026-11-13T09:12:28.211Z level=info logger=scheduler msg="compaction done" duration=249ms
+ts=2026-11-13T09:12:28.222Z level=trace logger=http msg="tick" duration=386ms
+ts=2026-11-13T09:12:28.229Z level=debug logger=store msg="request took 41 ms" duration=403ms
+ts=2026-11-13T09:12:28.240Z level=debug logger=http msg="compaction done" duration=19ms
+ts=2026-11-13T09:12:28.251Z level=error logger=scheduler msg="request took 41 ms" duration=458ms
+ts=2026-11-13T09:12:28.255Z level=info logger=store msg="queue depth high" duration=289ms
+ts=2026-11-13T09:12:28.257Z level=debug logger=store msg="compaction done" duration=348ms
+ts=2026-11-13T09:12:28.269Z level=error logger=scheduler msg="compaction done" duration=424ms
+ts=2026-11-13T09:12:28.272Z level=error logger=scheduler msg="request took 41 ms" duration=262ms
+ts=2026-11-13T09:12:28.272Z level=info logger=store msg="compaction done" duration=450ms
+ts=2026-11-13T09:12:28.276Z level=debug logger=scheduler msg="compaction done" duration=464ms
+ts=2026-11-13T09:12:28.280Z level=info logger=http msg="request took 41 ms" duration=158ms
+ts=2026-11-13T09:12:28.292Z level=warn logger=scheduler msg="tick" duration=12ms
+ts=2026-11-13T09:12:28.294Z level=info logger=http msg="queue depth high" duration=235ms
+ts=2026-11-13T09:12:28.306Z level=trace logger=http msg="request took 41 ms" duration=183ms
+ts=2026-11-13T09:12:28.308Z level=debug logger=scheduler msg="tick" duration=57ms
+ts=2026-11-13T09:12:28.312Z level=info logger=http msg="compaction done" duration=414ms
+ts=2026-11-13T09:12:28.315Z level=warn logger=store msg="compaction done" duration=198ms
+ts=2026-11-13T09:12:28.316Z level=warn logger=scheduler msg="compaction done" duration=116ms
+ts=2026-11-13T09:12:28.328Z level=debug logger=scheduler msg="compaction done" duration=60ms
+ts=2026-11-13T09:12:28.332Z level=debug logger=scheduler msg="request took 41 ms" duration=264ms
+ts=2026-11-13T09:12:28.338Z level=info logger=store msg="compaction done" duration=438ms
+ts=2026-11-13T09:12:28.347Z level=trace logger=scheduler msg="tick" duration=358ms
+ts=2026-11-13T09:12:28.358Z level=error logger=store msg="request took 41 ms" duration=227ms
+ts=2026-11-13T09:12:28.368Z level=debug logger=scheduler msg="compaction done" duration=428ms
+ts=2026-11-13T09:12:28.895Z level=info logger=store msg="request took 41 ms" duration=466ms
+ts=2026-11-13T09:12:28.905Z level=trace logger=http msg="queue depth high" duration=153ms
+ts=2026-11-13T09:12:28.908Z level=info logger=scheduler msg="request took 41 ms" duration=489ms
+ts=2026-11-13T09:12:29.385Z level=debug logger=http msg="compaction done" duration=170ms
+ts=2026-11-13T09:12:29.386Z level=debug logger=store msg="compaction done" duration=190ms
+ts=2026-11-13T09:12:29.394Z level=error logger=scheduler msg="tick" duration=202ms
+ts=2026-11-13T09:12:29.404Z level=info logger=http msg="compaction done" duration=247ms
+ts=2026-11-13T09:12:29.410Z level=info logger=scheduler msg="queue depth high" duration=116ms
+ts=2026-11-13T09:12:29.411Z level=warn logger=store msg="tick" duration=406ms
+ts=2026-11-13T09:12:29.412Z level=info logger=store msg="request took 41 ms" duration=93ms
+ts=2026-11-13T09:12:29.423Z level=debug logger=http msg="request took 41 ms" duration=224ms
+ts=2026-11-13T09:12:29.432Z level=info logger=http msg="compaction done" duration=325ms
+ts=2026-11-13T09:12:29.434Z level=trace logger=http msg="compaction done" duration=410ms
+ts=2026-11-13T09:12:29.441Z level=warn logger=http msg="request took 41 ms" duration=85ms
+ts=2026-11-13T09:12:29.446Z level=trace logger=store msg="tick" duration=60ms
+ts=2026-11-13T09:12:29.448Z level=debug logger=store msg="tick" duration=158ms
+ts=2026-11-13T09:12:29.449Z level=info logger=scheduler msg="request took 41 ms" duration=42ms
+ts=2026-11-13T09:12:29.451Z level=error logger=store msg="compaction done" duration=23ms
+ts=2026-11-13T09:12:29.459Z level=debug logger=store msg="request took 41 ms" duration=259ms
+ts=2026-11-13T09:12:29.468Z level=debug logger=scheduler msg="tick" duration=384ms
+ts=2026-11-13T09:12:29.474Z level=info logger=scheduler msg="request took 41 ms" duration=152ms
+ts=2026-11-13T09:12:30.856Z level=trace logger=scheduler msg="request took 41 ms" duration=426ms
+ts=2026-11-13T09:12:30.866Z level=info logger=http msg="request took 41 ms" duration=443ms
+ts=2026-11-13T09:12:30.871Z level=info logger=scheduler msg="queue depth high" duration=19ms
+ts=2026-11-13T09:12:31.500Z level=info logger=http msg="compaction done" duration=484ms
+ts=2026-11-13T09:12:31.510Z level=debug logger=http msg="tick" duration=278ms
+ts=2026-11-13T09:12:31.519Z level=debug logger=http msg="queue depth high" duration=261ms
+ts=2026-11-13T09:12:31.524Z level=info logger=scheduler msg="tick" duration=457ms
+ts=2026-11-13T09:12:31.528Z level=info logger=http msg="compaction done" duration=166ms
+ts=2026-11-13T09:12:32.309Z level=info logger=scheduler msg="compaction done" duration=285ms
+ts=2026-11-13T09:12:32.310Z level=error logger=http msg="queue depth high" duration=322ms
+ts=2026-11-13T09:12:32.310Z level=info logger=store msg="request took 41 ms" duration=381ms
+ts=2026-11-13T09:12:32.314Z level=info logger=store msg="queue depth high" duration=259ms
+ts=2026-11-13T09:12:32.317Z level=warn logger=http msg="tick" duration=373ms
+ts=2026-11-13T09:12:32.324Z level=debug logger=store msg="request took 41 ms" duration=89ms
+ts=2026-11-13T09:12:32.336Z level=info logger=scheduler msg="compaction done" duration=149ms
+ts=2026-11-13T09:12:32.345Z level=info logger=http msg="tick" duration=52ms
+ts=2026-11-13T09:12:32.346Z level=error logger=store msg="queue depth high" duration=104ms
+ts=2026-11-13T09:12:32.351Z level=debug logger=http msg="queue depth high" duration=191ms
+ts=2026-11-13T09:12:32.363Z level=info logger=http msg="tick" duration=324ms
+ts=2026-11-13T09:12:33.104Z level=trace logger=store msg="compaction done" duration=449ms
+ts=2026-11-13T09:12:33.116Z level=info logger=scheduler msg="queue depth high" duration=446ms
+ts=2026-11-13T09:12:33.120Z level=trace logger=scheduler msg="queue depth high" duration=321ms
+ts=2026-11-13T09:12:33.122Z level=trace logger=store msg="request took 41 ms" duration=237ms
+ts=2026-11-13T09:12:33.128Z level=warn logger=http msg="compaction done" duration=395ms
+ts=2026-11-13T09:12:33.138Z level=error logger=scheduler msg="tick" duration=53ms
+ts=2026-11-13T09:12:33.140Z level=debug logger=scheduler msg="request took 41 ms" duration=154ms
+ts=2026-11-13T09:12:33.146Z level=info logger=http msg="compaction done" duration=398ms
+ts=2026-11-13T09:12:33.156Z level=debug logger=store msg="compaction done" duration=13ms
+ts=2026-11-13T09:12:33.163Z level=info logger=store msg="request took 41 ms" duration=349ms
+ts=2026-11-13T09:12:33.164Z level=info logger=store msg="tick" duration=458ms
+ts=2026-11-13T09:12:33.172Z level=info logger=store msg="tick" duration=21ms
+ts=2026-11-13T09:12:33.174Z level=error logger=scheduler msg="tick" duration=8ms
+ts=2026-11-13T09:12:33.178Z level=trace logger=http msg="tick" duration=2ms
+ts=2026-11-13T09:12:33.183Z level=info logger=store msg="queue depth high" duration=311ms
+ts=2026-11-13T09:12:33.189Z level=info logger=http msg="queue depth high" duration=17ms
+ts=2026-11-13T09:12:33.193Z level=info logger=scheduler msg="request took 41 ms" duration=211ms
+ts=2026-11-13T09:12:33.194Z level=info logger=store msg="request took 41 ms" duration=354ms
+ts=2026-11-13T09:12:33.201Z level=debug logger=scheduler msg="tick" duration=405ms
+ts=2026-11-13T09:12:33.204Z level=info logger=http msg="compaction done" duration=272ms
+ts=2026-11-13T09:12:33.205Z level=info logger=http msg="compaction done" duration=252ms
+ts=2026-11-13T09:12:33.207Z level=info logger=store msg="tick" duration=131ms
+ts=2026-11-13T09:12:33.218Z level=debug logger=store msg="tick" duration=220ms
+ts=2026-11-13T09:12:33.224Z level=debug logger=http msg="compaction done" duration=130ms
+ts=2026-11-13T09:12:33.226Z level=info logger=scheduler msg="request took 41 ms" duration=44ms
+ts=2026-11-13T09:12:33.233Z level=info logger=store msg="tick" duration=241ms
+ts=2026-11-13T09:12:33.239Z level=error logger=scheduler msg="request took 41 ms" duration=145ms
+ts=2026-11-13T09:12:33.239Z level=info logger=store msg="queue depth high" duration=491ms
+ts=2026-11-13T09:12:33.243Z level=info logger=store msg="tick" duration=342ms
+ts=2026-11-13T09:12:33.252Z level=debug logger=store msg="tick" duration=14ms
+ts=2026-11-13T09:12:33.260Z level=error logger=http msg="tick" duration=97ms
+ts=2026-11-13T09:12:33.264Z level=debug logger=scheduler msg="compaction done" duration=340ms
+ts=2026-11-13T09:12:33.264Z level=info logger=http msg="tick" duration=161ms
+ts=2026-11-13T09:12:33.273Z level=debug logger=store msg="queue depth high" duration=301ms
+ts=2026-11-13T09:12:33.280Z level=error logger=store msg="tick" duration=463ms
+ts=2026-11-13T09:12:33.287Z level=trace logger=http msg="compaction done" duration=187ms
+ts=2026-11-13T09:12:33.299Z level=debug logger=scheduler msg="queue depth high" duration=147ms
+ts=2026-11-13T09:12:33.304Z level=error logger=http msg="tick" duration=40ms
+ts=2026-11-13T09:12:33.310Z level=debug logger=scheduler msg="request took 41 ms" duration=91ms
+ts=2026-11-13T09:12:33.322Z level=warn logger=store msg="compaction done" duration=60ms
+ts=2026-11-13T09:12:33.330Z level=trace logger=store msg="compaction done" duration=371ms
+ts=2026-11-13T09:12:33.335Z level=debug logger=http msg="queue depth high" duration=264ms
+ts=2026-11-13T09:12:33.346Z level=info logger=scheduler msg="queue depth high" duration=119ms
+ts=2026-11-13T09:12:33.352Z level=trace logger=scheduler msg="tick" duration=320ms
+ts=2026-11-13T09:12:33.364Z level=trace logger=scheduler msg="request took 41 ms" duration=280ms
+ts=2026-11-13T09:12:33.373Z level=warn logger=http msg="tick" duration=351ms
+ts=2026-11-13T09:12:33.378Z level=trace logger=store msg="queue depth high" duration=341ms
+ts=2026-11-13T09:12:33.388Z level=warn logger=http msg="queue depth high" duration=82ms
+ts=2026-11-13T09:12:33.397Z level=warn logger=http msg="queue depth high" duration=263ms
+ts=2026-11-13T09:12:33.401Z level=info logger=http msg="request took 41 ms" duration=414ms
+ts=2026-11-13T09:12:33.405Z level=info logger=scheduler msg="request took 41 ms" duration=395ms
+ts=2026-11-13T09:12:33.416Z level=info logger=http msg="request took 41 ms" duration=495ms
+ts=2026-11-13T09:12:33.421Z level=info logger=scheduler msg="compaction done" duration=337ms
+ts=2026-11-13T09:12:33.432Z level=trace logger=http msg="queue depth high" duration=427ms
+ts=2026-11-13T09:12:33.442Z level=trace logger=store msg="queue depth high" duration=481ms
+ts=2026-11-13T09:12:33.448Z level=info logger=store msg="queue depth high" duration=308ms
+ts=2026-11-13T09:12:33.454Z level=error logger=store msg="queue depth high" duration=88ms
+ts=2026-11-13T09:12:33.458Z level=debug logger=store msg="queue depth high" duration=394ms
+ts=2026-11-13T09:12:33.460Z level=info logger=store msg="tick" duration=171ms
+ts=2026-11-13T09:12:33.467Z level=info logger=store msg="queue depth high" duration=406ms
+ts=2026-11-13T09:12:33.468Z level=info logger=http msg="queue depth high" duration=249ms
+ts=2026-11-13T09:12:33.476Z level=warn logger=store msg="tick" duration=362ms
+ts=2026-11-13T09:12:33.480Z level=trace logger=http msg="request took 41 ms" duration=6ms
+ts=2026-11-13T09:12:33.490Z level=trace logger=http msg="request took 41 ms" duration=169ms
+ts=2026-11-13T09:12:33.497Z level=error logger=http msg="compaction done" duration=204ms
+ts=2026-11-13T09:12:33.509Z level=info logger=store msg="request took 41 ms" duration=337ms
+ts=2026-11-13T09:12:33.509Z level=info logger=scheduler msg="compaction done" duration=408ms
+ts=2026-11-13T09:12:33.521Z level=error logger=http msg="request took 41 ms" duration=323ms
+ts=2026-11-13T09:12:34.760Z level=info logger=http msg="request took 41 ms" duration=20ms
+ts=2026-11-13T09:12:34.769Z level=warn logger=store msg="compaction done" duration=121ms
+ts=2026-11-13T09:12:34.779Z level=warn logger=http msg="request took 41 ms" duration=55ms
+ts=2026-11-13T09:12:34.786Z level=info logger=http msg="request took 41 ms" duration=66ms
+ts=2026-11-13T09:12:34.791Z level=info logger=store msg="request took 41 ms" duration=353ms
+ts=2026-11-13T09:12:34.795Z level=info logger=store msg="queue depth high" duration=273ms
+ts=2026-11-13T09:12:34.801Z level=debug logger=http msg="tick" duration=279ms
+ts=2026-11-13T09:12:34.803Z level=debug logger=http msg="tick" duration=10ms
+ts=2026-11-13T09:12:34.803Z level=warn logger=scheduler msg="tick" duration=89ms
+ts=2026-11-13T09:12:34.805Z level=warn logger=store msg="compaction done" duration=246ms
+ts=2026-11-13T09:12:34.813Z level=debug logger=http msg="request took 41 ms" duration=68ms
+ts=2026-11-13T09:12:34.818Z level=debug logger=scheduler msg="tick" duration=274ms
+ts=2026-11-13T09:12:34.824Z level=warn logger=store msg="queue depth high" duration=431ms
+ts=2026-11-13T09:12:34.831Z level=warn logger=store msg="request took 41 ms" duration=284ms
+ts=2026-11-13T09:12:34.836Z level=debug logger=store msg="tick" duration=87ms
+ts=2026-11-13T09:12:34.846Z level=warn logger=scheduler msg="queue depth high" duration=368ms
+ts=2026-11-13T09:12:34.856Z level=info logger=http msg="tick" duration=447ms
+ts=2026-11-13T09:12:34.866Z level=debug logger=http msg="request took 41 ms" duration=282ms
+ts=2026-11-13T09:12:34.875Z level=warn logger=scheduler msg="tick" duration=110ms
+ts=2026-11-13T09:12:34.885Z level=trace logger=http msg="request took 41 ms" duration=452ms
+ts=2026-11-13T09:12:34.891Z level=debug logger=http msg="request took 41 ms" duration=409ms
+ts=2026-11-13T09:12:35.659Z level=debug logger=http msg="queue depth high" duration=110ms
+ts=2026-11-13T09:12:35.668Z level=info logger=scheduler msg="request took 41 ms" duration=153ms
+ts=2026-11-13T09:12:35.673Z level=info logger=http msg="tick" duration=30ms
+ts=2026-11-13T09:12:35.680Z level=info logger=http msg="request took 41 ms" duration=215ms
+ts=2026-11-13T09:12:35.691Z level=trace logger=scheduler msg="tick" duration=66ms
+ts=2026-11-13T09:12:35.700Z level=warn logger=scheduler msg="queue depth high" duration=327ms
+ts=2026-11-13T09:12:35.708Z level=debug logger=http msg="tick" duration=117ms
+ts=2026-11-13T09:12:35.708Z level=debug logger=scheduler msg="queue depth high" duration=244ms
+ts=2026-11-13T09:12:35.720Z level=info logger=store msg="queue depth high" duration=420ms
+ts=2026-11-13T09:12:36.312Z level=debug logger=http msg="queue depth high" duration=267ms
+ts=2026-11-13T09:12:36.315Z level=info logger=store msg="request took 41 ms" duration=129ms
+ts=2026-11-13T09:12:36.322Z level=error logger=store msg="request took 41 ms" duration=267ms
+ts=2026-11-13T09:12:36.327Z level=error logger=store msg="request took 41 ms" duration=246ms
+ts=2026-11-13T09:12:36.331Z level=trace logger=scheduler msg="tick" duration=79ms
+ts=2026-11-13T09:12:36.336Z level=info logger=http msg="compaction done" duration=369ms
+ts=2026-11-13T09:12:36.340Z level=debug logger=scheduler msg="compaction done" duration=129ms
+ts=2026-11-13T09:12:36.340Z level=trace logger=store msg="compaction done" duration=92ms
+ts=2026-11-13T09:12:36.349Z level=error logger=http msg="queue depth high" duration=436ms
+ts=2026-11-13T09:12:36.350Z level=trace logger=scheduler msg="request took 41 ms" duration=257ms
+ts=2026-11-13T09:12:36.361Z level=warn logger=store msg="request took 41 ms" duration=206ms
+ts=2026-11-13T09:12:36.368Z level=warn logger=http msg="queue depth high" duration=231ms
+ts=2026-11-13T09:12:36.368Z level=warn logger=http msg="queue depth high" duration=55ms
+ts=2026-11-13T09:12:36.377Z level=debug logger=scheduler msg="queue depth high" duration=493ms
+ts=2026-11-13T09:12:36.377Z level=info logger=store msg="queue depth high" duration=169ms
+ts=2026-11-13T09:12:36.379Z level=info logger=http msg="compaction done" duration=280ms
+ts=2026-11-13T09:12:36.388Z level=trace logger=scheduler msg="tick" duration=436ms
+ts=2026-11-13T09:12:36.388Z level=trace logger=scheduler msg="queue depth high" duration=175ms
+ts=2026-11-13T09:12:36.389Z level=trace logger=http msg="queue depth high" duration=479ms
+ts=2026-11-13T09:12:36.393Z level=error logger=scheduler msg="queue depth high" duration=355ms
+ts=2026-11-13T09:12:36.400Z level=info logger=scheduler msg="queue depth high" duration=333ms
+ts=2026-11-13T09:12:36.411Z level=debug logger=store msg="request took 41 ms" duration=188ms
+ts=2026-11-13T09:12:36.415Z level=error logger=http msg="request took 41 ms" duration=194ms
+ts=2026-11-13T09:12:36.423Z level=info logger=http msg="compaction done" duration=221ms
+ts=2026-11-13T09:12:36.429Z level=warn logger=scheduler msg="tick" duration=82ms
+ts=2026-11-13T09:12:36.435Z level=info logger=scheduler msg="compaction done" duration=162ms
+ts=2026-11-13T09:12:36.442Z level=debug logger=store msg="queue depth high" duration=4ms
+ts=2026-11-13T09:12:36.448Z level=debug logger=scheduler msg="tick" duration=490ms
+ts=2026-11-13T09:12:36.452Z level=info logger=scheduler msg="compaction done" duration=274ms
+ts=2026-11-13T09:12:36.462Z level=info logger=http msg="compaction done" duration=440ms
+ts=2026-11-13T09:12:36.474Z level=info logger=http msg="queue depth high" duration=337ms
+ts=2026-11-13T09:12:36.476Z level=trace logger=store msg="request took 41 ms" duration=387ms
+ts=2026-11-13T09:12:36.476Z level=info logger=http msg="compaction done" duration=492ms
+ts=2026-11-13T09:12:36.477Z level=debug logger=scheduler msg="queue depth high" duration=104ms
+ts=2026-11-13T09:12:36.484Z level=info logger=store msg="tick" duration=279ms
+ts=2026-11-13T09:12:36.492Z level=debug logger=store msg="queue depth high" duration=48ms
+ts=2026-11-13T09:12:36.503Z level=info logger=http msg="request took 41 ms" duration=261ms
+ts=2026-11-13T09:12:36.505Z level=info logger=store msg="request took 41 ms" duration=328ms
+ts=2026-11-13T09:12:36.507Z level=debug logger=http msg="compaction done" duration=175ms
+ts=2026-11-13T09:12:36.512Z level=debug logger=scheduler msg="request took 41 ms" duration=465ms
+ts=2026-11-13T09:12:36.520Z level=info logger=http msg="tick" duration=408ms
+ts=2026-11-13T09:12:36.528Z level=info logger=scheduler msg="queue depth high" duration=258ms
+ts=2026-11-13T09:12:36.535Z level=warn logger=scheduler msg="queue depth high" duration=266ms
+ts=2026-11-13T09:12:36.535Z level=info logger=http msg="compaction done" duration=203ms
+ts=2026-11-13T09:12:36.537Z level=warn logger=scheduler msg="request took 41 ms" duration=11ms
+ts=2026-11-13T09:12:36.543Z level=debug logger=http msg="request took 41 ms" duration=395ms
+ts=2026-11-13T09:12:36.546Z level=error logger=scheduler msg="tick" duration=45ms
+ts=2026-11-13T09:12:36.556Z level=info logger=store msg="request took 41 ms" duration=64ms
+ts=2026-11-13T09:12:36.556Z level=trace logger=scheduler msg="compaction done" duration=455ms
+ts=2026-11-13T09:12:36.568Z level=debug logger=store msg="compaction done" duration=456ms
+ts=2026-11-13T09:12:36.571Z level=warn logger=scheduler msg="queue depth high" duration=311ms
+ts=2026-11-13T09:12:36.577Z level=info logger=scheduler msg="tick" duration=309ms
+ts=2026-11-13T09:12:36.585Z level=info logger=store msg="tick" duration=488ms
+ts=2026-11-13T09:12:36.587Z level=trace logger=store msg="compaction done" duration=474ms
+ts=2026-11-13T09:12:36.593Z level=error logger=scheduler msg="tick" duration=202ms
+ts=2026-11-13T09:12:36.593Z level=warn logger=store msg="compaction done" duration=251ms
+ts=2026-11-13T09:12:36.593Z level=warn logger=http msg="compaction done" duration=361ms
+ts=2026-11-13T09:12:36.602Z level=error logger=scheduler msg="compaction done" duration=58ms
+ts=2026-11-13T09:12:36.608Z level=info logger=http msg="queue depth high" duration=79ms
+ts=2026-11-13T09:12:36.620Z level=info logger=scheduler msg="request took 41 ms" duration=365ms
+ts=2026-11-13T09:12:36.628Z level=warn logger=http msg="compaction done" duration=26ms
+ts=2026-11-13T09:12:36.638Z level=info logger=scheduler msg="tick" duration=379ms
+ts=2026-11-13T09:12:36.647Z level=info logger=scheduler msg="tick" duration=427ms
+ts=2026-11-13T09:12:36.649Z level=warn logger=scheduler msg="tick" duration=121ms
+ts=2026-11-13T09:12:36.657Z level=debug logger=scheduler msg="queue depth high" duration=417ms
+ts=2026-11-13T09:12:36.662Z level=warn logger=http msg="request took 41 ms" duration=160ms
+ts=2026-11-13T09:12:36.669Z level=info logger=http msg="queue depth high" duration=183ms
+ts=2026-11-13T09:12:36.674Z level=trace logger=http msg="compaction done" duration=284ms
+ts=2026-11-13T09:12:36.682Z level=debug logger=http msg="request took 41 ms" duration=467ms
+ts=2026-11-13T09:12:36.693Z level=info logger=http msg="compaction done" duration=372ms
+ts=2026-11-13T09:12:38.176Z level=warn logger=store msg="tick" duration=288ms
+ts=2026-11-13T09:12:38.182Z level=trace logger=store msg="queue depth high" duration=455ms
+ts=2026-11-13T09:12:38.191Z level=info logger=store msg="compaction done" duration=329ms
+ts=2026-11-13T09:12:38.202Z level=debug logger=scheduler msg="tick" duration=456ms
+ts=2026-11-13T09:12:38.214Z level=trace logger=store msg="tick" duration=267ms
+ts=2026-11-13T09:12:38.226Z level=debug logger=scheduler msg="tick" duration=12ms
+ts=2026-11-13T09:12:38.237Z level=info logger=store msg="queue depth high" duration=478ms
+ts=2026-11-13T09:12:38.246Z level=error logger=scheduler msg="request took 41 ms" duration=458ms
+ts=2026-11-13T09:12:38.250Z level=info logger=store msg="compaction done" duration=273ms
+ts=2026-11-13T09:12:38.258Z level=info logger=http msg="compaction done" duration=232ms
+ts=2026-11-13T09:12:38.269Z level=debug logger=scheduler msg="queue depth high" duration=18ms
+ts=2026-11-13T09:12:38.279Z level=info logger=scheduler msg="queue depth high" duration=29ms
+ts=2026-11-13T09:12:38.284Z level=info logger=store msg="tick" duration=115ms
+ts=2026-11-13T09:12:38.286Z level=info logger=store msg="request took 41 ms" duration=198ms
+ts=2026-11-13T09:12:38.288Z level=debug logger=http msg="compaction done" duration=468ms
+ts=2026-11-13T09:12:38.296Z level=debug logger=scheduler msg="request took 41 ms" duration=191ms
+ts=2026-11-13T09:12:38.301Z level=error logger=scheduler msg="queue depth high" duration=68ms
+ts=2026-11-13T09:12:38.313Z level=trace logger=scheduler msg="request took 41 ms" duration=444ms
+ts=2026-11-13T09:12:38.320Z level=info logger=http msg="queue depth high" duration=11ms
+ts=2026-11-13T09:12:38.329Z level=info logger=http msg="compaction done" duration=150ms
+ts=2026-11-13T09:12:38.337Z level=warn logger=http msg="request took 41 ms" duration=233ms
+ts=2026-11-13T09:12:38.340Z level=info logger=http msg="queue depth high" duration=126ms
+ts=2026-11-13T09:12:38.341Z level=debug logger=store msg="request took 41 ms" duration=223ms
+ts=2026-11-13T09:12:38.350Z level=info logger=store msg="request took 41 ms" duration=207ms
+ts=2026-11-13T09:12:38.350Z level=error logger=scheduler msg="request took 41 ms" duration=471ms
+ts=2026-11-13T09:12:38.353Z level=info logger=http msg="queue depth high" duration=198ms
+ts=2026-11-13T09:12:38.365Z level=info logger=store msg="compaction done" duration=263ms
+ts=2026-11-13T09:12:38.371Z level=debug logger=http msg="queue depth high" duration=448ms
+ts=2026-11-13T09:12:38.375Z level=warn logger=store msg="tick" duration=388ms
+ts=2026-11-13T09:12:38.375Z level=trace logger=http msg="request took 41 ms" duration=477ms
+ts=2026-11-13T09:12:39.713Z level=info logger=store msg="compaction done" duration=193ms
+ts=2026-11-13T09:12:39.721Z level=info logger=http msg="queue depth high" duration=426ms
+ts=2026-11-13T09:12:39.726Z level=error logger=store msg="compaction done" duration=378ms
+ts=2026-11-13T09:12:39.726Z level=debug logger=store msg="tick" duration=205ms
+ts=2026-11-13T09:12:40.739Z level=info logger=scheduler msg="compaction done" duration=120ms
+ts=2026-11-13T09:12:40.740Z level=info logger=store msg="tick" duration=308ms
+ts=2026-11-13T09:12:40.748Z level=info logger=store msg="tick" duration=235ms
+ts=2026-11-13T09:12:40.756Z level=error logger=store msg="tick" duration=81ms
+ts=2026-11-13T09:12:40.766Z level=info logger=http msg="compaction done" duration=53ms
+ts=2026-11-13T09:12:40.774Z level=info logger=scheduler msg="tick" duration=425ms
+ts=2026-11-13T09:12:40.776Z level=trace logger=http msg="request took 41 ms" duration=404ms
+ts=2026-11-13T09:12:40.779Z level=trace logger=scheduler msg="compaction done" duration=420ms
+ts=2026-11-13T09:12:40.790Z level=info logger=store msg="queue depth high" duration=335ms
+ts=2026-11-13T09:12:40.800Z level=info logger=scheduler msg="compaction done" duration=81ms
+ts=2026-11-13T09:12:40.812Z level=debug logger=http msg="compaction done" duration=467ms
+ts=2026-11-13T09:12:40.822Z level=debug logger=scheduler msg="request took 41 ms" duration=169ms
+ts=2026-11-13T09:12:40.824Z level=info logger=scheduler msg="compaction done" duration=35ms
+ts=2026-11-13T09:12:40.836Z level=info logger=scheduler msg="request took 41 ms" duration=414ms
+ts=2026-11-13T09:12:40.847Z level=info logger=http msg="queue depth high" duration=212ms
+ts=2026-11-13T09:12:40.849Z level=warn logger=http msg="compaction done" duration=91ms
+ts=2026-11-13T09:12:40.861Z level=error logger=http msg="request took 41 ms" duration=437ms
+ts=2026-11-13T09:12:40.868Z level=info logger=scheduler msg="queue depth high" duration=477ms
+ts=2026-11-13T09:12:40.868Z level=info logger=scheduler msg="queue depth high" duration=226ms
+ts=2026-11-13T09:12:40.871Z level=trace logger=store msg="compaction done" duration=317ms
+ts=2026-11-13T09:12:40.878Z level=info logger=store msg="tick" duration=298ms
+ts=2026-11-13T09:12:40.888Z level=trace logger=scheduler msg="compaction done" duration=83ms
+ts=2026-11-13T09:12:40.890Z level=info logger=scheduler msg="request took 41 ms" duration=107ms
+ts=2026-11-13T09:12:40.890Z level=debug logger=scheduler msg="tick" duration=323ms
+ts=2026-11-13T09:12:40.899Z level=trace logger=store msg="tick" duration=414ms
+ts=2026-11-13T09:12:42.319Z level=error logger=http msg="compaction done" duration=371ms
+ts=2026-11-13T09:12:42.320Z level=error logger=http msg="queue depth high" duration=300ms
+ts=2026-11-13T09:12:42.321Z level=debug logger=scheduler msg="tick" duration=10ms
+ts=2026-11-13T09:12:42.333Z level=error logger=store msg="queue depth high" duration=68ms
+ts=2026-11-13T09:12:42.341Z level=info logger=scheduler msg="queue depth high" duration=21ms
+ts=2026-11-13T09:12:42.348Z level=trace logger=store msg="queue depth high" duration=151ms
+ts=2026-11-13T09:12:42.359Z level=info logger=http msg="request took 41 ms" duration=180ms
+ts=2026-11-13T09:12:42.367Z level=info logger=scheduler msg="tick" duration=44ms
+ts=2026-11-13T09:12:42.372Z level=info logger=store msg="queue depth high" duration=419ms
+ts=2026-11-13T09:12:42.377Z level=warn logger=scheduler msg="request took 41 ms" duration=314ms
+ts=2026-11-13T09:12:42.387Z level=debug logger=http msg="request took 41 ms" duration=300ms
+ts=2026-11-13T09:12:42.395Z level=info logger=http msg="tick" duration=261ms
+ts=2026-11-13T09:12:42.404Z level=info logger=store msg="compaction done" duration=414ms
+ts=2026-11-13T09:12:42.411Z level=debug logger=http msg="queue depth high" duration=305ms
+ts=2026-11-13T09:12:42.422Z level=info logger=scheduler msg="request took 41 ms" duration=58ms
+ts=2026-11-13T09:12:42.430Z level=debug logger=scheduler msg="queue depth high" duration=384ms
+ts=2026-11-13T09:12:42.441Z level=info logger=scheduler msg="tick" duration=183ms
+ts=2026-11-13T09:12:42.443Z level=info logger=store msg="compaction done" duration=458ms
+ts=2026-11-13T09:12:42.450Z level=debug logger=http msg="request took 41 ms" duration=323ms
+ts=2026-11-13T09:12:42.461Z level=info logger=http msg="tick" duration=306ms

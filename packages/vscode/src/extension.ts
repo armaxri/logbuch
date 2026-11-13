@@ -54,10 +54,15 @@ async function openWorkspaceConfig() {
   await vscode.window.showTextDocument(uri);
 }
 
-/** Settings first, then workspace files on top (later wins). */
-async function resolveConfig(): Promise<LogbuchConfig> {
-  let config: LogbuchConfig = vscode.workspace.getConfiguration('logbuch').get<LogbuchConfig>('config') ?? {};
-  for (const folder of vscode.workspace.workspaceFolders ?? []) {
+/**
+ * Settings first, then the config files of the workspace folder that contains the log
+ * (in a multi-root workspace each folder keeps its own configuration).
+ */
+async function resolveConfig(doc?: vscode.Uri): Promise<LogbuchConfig> {
+  let config: LogbuchConfig = vscode.workspace.getConfiguration('logbuch', doc).get<LogbuchConfig>('config') ?? {};
+  const own = doc && vscode.workspace.getWorkspaceFolder(doc);
+  const folders = own ? [own] : (vscode.workspace.workspaceFolders ?? []).slice(0, 1);
+  for (const folder of folders) {
     for (const rel of WORKSPACE_CONFIG_FILES) {
       try {
         const raw = await vscode.workspace.fs.readFile(vscode.Uri.joinPath(folder.uri, rel));
@@ -90,7 +95,7 @@ class LogbuchEditorProvider implements vscode.CustomReadonlyEditorProvider<LogDo
     const post = (msg: unknown) => webview.postMessage(msg);
     const sendConfig = async () => {
       const tz = vscode.workspace.getConfiguration('logbuch').get<string>('timeZone') || undefined;
-      post({ type: 'config', config: await resolveConfig(), timeZone: tz });
+      post({ type: 'config', config: await resolveConfig(doc.uri), timeZone: tz });
     };
 
     const loadAll = async () => {
@@ -145,13 +150,14 @@ class LogbuchEditorProvider implements vscode.CustomReadonlyEditorProvider<LogDo
           watcher = watch(doc.uri.fsPath, () => { clearTimeout(timer); timer = setTimeout(tail, 100); });
         }
       } else if (m.type === 'openSource' && m.file) {
-        await openSource(m.file, m.line);
+        await openSource(m.file, m.line, vscode.workspace.getWorkspaceFolder(doc.uri));
       } else if (m.type === 'configError') {
         vscode.window.showErrorMessage(`Logbuch configuration: ${m.message}`);
       }
     }));
 
-    const cfgWatchers = (vscode.workspace.workspaceFolders ?? []).flatMap((f) =>
+    const docFolder = vscode.workspace.getWorkspaceFolder(doc.uri);
+    const cfgWatchers = (docFolder ? [docFolder] : vscode.workspace.workspaceFolders ?? []).flatMap((f) =>
       WORKSPACE_CONFIG_FILES.map((rel) => vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(f, rel))));
     for (const w of cfgWatchers) { w.onDidChange(sendConfig); w.onDidCreate(sendConfig); w.onDidDelete(sendConfig); disposables.push(w); }
     disposables.push(vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration('logbuch')) sendConfig(); }));
@@ -180,9 +186,10 @@ logbuch-viewer{height:100vh;
 }
 
 /** Find a source file by name and open it at the line; offer a pick list for several hits. */
-async function openSource(file: string, line?: number) {
+async function openSource(file: string, line?: number, folder?: vscode.WorkspaceFolder) {
   const base = path.basename(file.replace(/\\/g, '/'));
-  const hits = await vscode.workspace.findFiles(`**/${base}`, '**/{node_modules,.git,dist,out,build}/**', 200);
+  const include = folder ? new vscode.RelativePattern(folder, `**/${base}`) : `**/${base}`;
+  const hits = await vscode.workspace.findFiles(include, '**/{node_modules,.git,dist,out,build}/**', 200);
   const norm = file.replace(/\\/g, '/');
   const score = (u: vscode.Uri) => {
     const p = u.path; let s = 0;

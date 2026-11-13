@@ -1,0 +1,400 @@
+<86>1 2026-11-13T09:12:42.472Z gw-01 sshd 9337 - - Started Daily apt download activities.
+<38>1 2026-11-13T09:12:42.476Z gw-01 CRON 7171 - - Connection closed by 10.0.0.12 port 51122
+<27>1 2026-11-13T09:12:42.486Z gw-01 CRON 5565 - - pam_unix(cron:session): session opened
+<38>1 2026-11-13T09:12:42.497Z gw-01 systemd 6610 - - pam_unix(cron:session): session opened
+<31>1 2026-11-13T09:12:42.508Z gw-01 sshd 4704 - - Connection closed by 10.0.0.12 port 51122
+<31>1 2026-11-13T09:12:42.508Z gw-01 CRON 6478 - - Started Daily apt download activities.
+<30>1 2026-11-13T09:12:42.519Z gw-01 sshd 1871 - - pam_unix(cron:session): session opened
+<86>1 2026-11-13T09:12:42.524Z gw-01 dockerd 8991 - - pam_unix(cron:session): session opened
+<38>1 2026-11-13T09:12:42.534Z gw-01 dockerd 9433 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:42.539Z gw-01 systemd 9469 - - Connection closed by 10.0.0.12 port 51122
+<38>1 2026-11-13T09:12:42.547Z gw-01 dockerd 4312 - - pam_unix(cron:session): session opened
+<28>1 2026-11-13T09:12:42.557Z gw-01 sshd 2375 - - Started Daily apt download activities.
+<30>1 2026-11-13T09:12:42.558Z gw-01 systemd 1039 - - pam_unix(cron:session): session opened
+<28>1 2026-11-13T09:12:42.561Z gw-01 systemd 9766 - - container health check passed
+<27>1 2026-11-13T09:12:42.565Z gw-01 dockerd 7764 - - pam_unix(cron:session): session opened
+<38>1 2026-11-13T09:12:42.573Z gw-01 sshd 8738 - - pam_unix(cron:session): session opened
+<31>1 2026-11-13T09:12:42.573Z gw-01 CRON 5876 - - Connection closed by 10.0.0.12 port 51122
+<86>1 2026-11-13T09:12:42.580Z gw-01 dockerd 1694 - - Started Daily apt download activities.
+<27>1 2026-11-13T09:12:42.584Z gw-01 CRON 7994 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:42.596Z gw-01 sshd 9180 - - container health check passed
+<86>1 2026-11-13T09:12:42.607Z gw-01 sshd 4277 - - Connection closed by 10.0.0.12 port 51122
+<31>1 2026-11-13T09:12:42.618Z gw-01 systemd 8701 - - pam_unix(cron:session): session opened
+<38>1 2026-11-13T09:12:42.626Z gw-01 dockerd 5581 - - container health check passed
+<38>1 2026-11-13T09:12:42.635Z gw-01 dockerd 9921 - - Started Daily apt download activities.
+<31>1 2026-11-13T09:12:42.646Z gw-01 dockerd 8160 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:42.658Z gw-01 sshd 4667 - - pam_unix(cron:session): session opened
+<86>1 2026-11-13T09:12:42.670Z gw-01 dockerd 8554 - - Started Daily apt download activities.
+<31>1 2026-11-13T09:12:42.681Z gw-01 CRON 9593 - - Connection closed by 10.0.0.12 port 51122
+<31>1 2026-11-13T09:12:42.692Z gw-01 systemd 1877 - - container health check passed
+<31>1 2026-11-13T09:12:42.700Z gw-01 systemd 412 - - container health check passed
+<38>1 2026-11-13T09:12:42.707Z gw-01 dockerd 9769 - - pam_unix(cron:session): session opened
+<28>1 2026-11-13T09:12:42.709Z gw-01 sshd 1375 - - Connection closed by 10.0.0.12 port 51122
+<86>1 2026-11-13T09:12:42.712Z gw-01 sshd 6708 - - Connection closed by 10.0.0.12 port 51122
+<86>1 2026-11-13T09:12:42.717Z gw-01 sshd 1619 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:42.720Z gw-01 sshd 5804 - - Connection closed by 10.0.0.12 port 51122
+<31>1 2026-11-13T09:12:42.724Z gw-01 CRON 5877 - - Started Daily apt download activities.
+<27>1 2026-11-13T09:12:42.724Z gw-01 CRON 3724 - - container health check passed
+<38>1 2026-11-13T09:12:42.727Z gw-01 systemd 8905 - - container health check passed
+<28>1 2026-11-13T09:12:42.738Z gw-01 CRON 8298 - - Started Daily apt download activities.
+<28>1 2026-11-13T09:12:42.747Z gw-01 CRON 6752 - - pam_unix(cron:session): session opened
+<27>1 2026-11-13T09:12:42.754Z gw-01 dockerd 2298 - - pam_unix(cron:session): session opened
+<38>1 2026-11-13T09:12:42.764Z gw-01 dockerd 4055 - - Started Daily apt download activities.
+<30>1 2026-11-13T09:12:42.768Z gw-01 CRON 3565 - - Connection closed by 10.0.0.12 port 51122
+<28>1 2026-11-13T09:12:42.773Z gw-01 dockerd 5313 - - Started Daily apt download activities.
+<30>1 2026-11-13T09:12:42.774Z gw-01 dockerd 8794 - - pam_unix(cron:session): session opened
+<86>1 2026-11-13T09:12:42.782Z gw-01 dockerd 7138 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:42.790Z gw-01 dockerd 3911 - - Connection closed by 10.0.0.12 port 51122
+<30>1 2026-11-13T09:12:42.801Z gw-01 dockerd 7490 - - Connection closed by 10.0.0.12 port 51122
+<31>1 2026-11-13T09:12:42.812Z gw-01 CRON 297 - - container health check passed
+<30>1 2026-11-13T09:12:42.819Z gw-01 dockerd 2718 - - Started Daily apt download activities.
+<27>1 2026-11-13T09:12:42.828Z gw-01 dockerd 1212 - - Connection closed by 10.0.0.12 port 51122
+<86>1 2026-11-13T09:12:42.836Z gw-01 sshd 2497 - - container health check passed
+<38>1 2026-11-13T09:12:42.842Z gw-01 CRON 871 - - container health check passed
+<30>1 2026-11-13T09:12:42.845Z gw-01 dockerd 812 - - pam_unix(cron:session): session opened
+<38>1 2026-11-13T09:12:42.845Z gw-01 dockerd 6833 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:42.847Z gw-01 systemd 9894 - - Started Daily apt download activities.
+<38>1 2026-11-13T09:12:42.847Z gw-01 systemd 2982 - - Started Daily apt download activities.
+<38>1 2026-11-13T09:12:42.858Z gw-01 CRON 8247 - - Started Daily apt download activities.
+<31>1 2026-11-13T09:12:42.870Z gw-01 dockerd 3894 - - Started Daily apt download activities.
+<31>1 2026-11-13T09:12:42.873Z gw-01 systemd 1471 - - Connection closed by 10.0.0.12 port 51122
+<31>1 2026-11-13T09:12:42.873Z gw-01 CRON 1151 - - container health check passed
+<28>1 2026-11-13T09:12:42.878Z gw-01 systemd 285 - - pam_unix(cron:session): session opened
+<38>1 2026-11-13T09:12:42.886Z gw-01 dockerd 4716 - - pam_unix(cron:session): session opened
+<86>1 2026-11-13T09:12:42.887Z gw-01 sshd 8122 - - Started Daily apt download activities.
+<31>1 2026-11-13T09:12:42.893Z gw-01 CRON 6078 - - container health check passed
+<86>1 2026-11-13T09:12:42.897Z gw-01 CRON 5247 - - Connection closed by 10.0.0.12 port 51122
+<31>1 2026-11-13T09:12:42.906Z gw-01 sshd 6111 - - container health check passed
+<30>1 2026-11-13T09:12:42.916Z gw-01 CRON 9387 - - Connection closed by 10.0.0.12 port 51122
+<28>1 2026-11-13T09:12:42.927Z gw-01 sshd 1680 - - pam_unix(cron:session): session opened
+<30>1 2026-11-13T09:12:42.938Z gw-01 systemd 661 - - Started Daily apt download activities.
+<28>1 2026-11-13T09:12:42.949Z gw-01 sshd 1194 - - Connection closed by 10.0.0.12 port 51122
+<31>1 2026-11-13T09:12:42.949Z gw-01 systemd 4621 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:42.954Z gw-01 dockerd 7563 - - container health check passed
+<30>1 2026-11-13T09:12:42.966Z gw-01 systemd 5043 - - pam_unix(cron:session): session opened
+<86>1 2026-11-13T09:12:42.971Z gw-01 sshd 3869 - - Started Daily apt download activities.
+<28>1 2026-11-13T09:12:42.971Z gw-01 dockerd 9274 - - pam_unix(cron:session): session opened
+<28>1 2026-11-13T09:12:42.979Z gw-01 dockerd 1856 - - Started Daily apt download activities.
+<38>1 2026-11-13T09:12:42.986Z gw-01 systemd 6843 - - Started Daily apt download activities.
+<28>1 2026-11-13T09:12:42.996Z gw-01 dockerd 2536 - - Started Daily apt download activities.
+<27>1 2026-11-13T09:12:42.996Z gw-01 dockerd 8990 - - pam_unix(cron:session): session opened
+<38>1 2026-11-13T09:12:42.996Z gw-01 dockerd 1135 - - Connection closed by 10.0.0.12 port 51122
+<86>1 2026-11-13T09:12:42.998Z gw-01 sshd 2619 - - container health check passed
+<31>1 2026-11-13T09:12:43.003Z gw-01 dockerd 4506 - - Connection closed by 10.0.0.12 port 51122
+<38>1 2026-11-13T09:12:43.006Z gw-01 sshd 4247 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:43.014Z gw-01 sshd 1658 - - container health check passed
+<27>1 2026-11-13T09:12:43.018Z gw-01 dockerd 6449 - - Started Daily apt download activities.
+<30>1 2026-11-13T09:12:43.025Z gw-01 dockerd 9127 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:44.108Z gw-01 CRON 273 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:44.109Z gw-01 systemd 3315 - - Connection closed by 10.0.0.12 port 51122
+<27>1 2026-11-13T09:12:44.115Z gw-01 systemd 9127 - - pam_unix(cron:session): session opened
+<28>1 2026-11-13T09:12:44.117Z gw-01 CRON 5093 - - container health check passed
+<30>1 2026-11-13T09:12:44.118Z gw-01 sshd 7452 - - pam_unix(cron:session): session opened
+<30>1 2026-11-13T09:12:44.120Z gw-01 CRON 5271 - - container health check passed
+<38>1 2026-11-13T09:12:44.129Z gw-01 sshd 931 - - Connection closed by 10.0.0.12 port 51122
+<86>1 2026-11-13T09:12:44.139Z gw-01 systemd 3492 - - container health check passed
+<28>1 2026-11-13T09:12:44.144Z gw-01 sshd 2394 - - container health check passed
+<31>1 2026-11-13T09:12:44.148Z gw-01 systemd 2097 - - Started Daily apt download activities.
+<30>1 2026-11-13T09:12:44.156Z gw-01 CRON 1776 - - pam_unix(cron:session): session opened
+<31>1 2026-11-13T09:12:44.168Z gw-01 systemd 6452 - - Connection closed by 10.0.0.12 port 51122
+<28>1 2026-11-13T09:12:44.178Z gw-01 CRON 6035 - - Started Daily apt download activities.
+<27>1 2026-11-13T09:12:44.181Z gw-01 dockerd 8784 - - Connection closed by 10.0.0.12 port 51122
+<31>1 2026-11-13T09:12:44.183Z gw-01 dockerd 8821 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:44.194Z gw-01 systemd 4643 - - pam_unix(cron:session): session opened
+<86>1 2026-11-13T09:12:44.201Z gw-01 CRON 6868 - - Connection closed by 10.0.0.12 port 51122
+<30>1 2026-11-13T09:12:44.207Z gw-01 sshd 1613 - - container health check passed
+<38>1 2026-11-13T09:12:44.208Z gw-01 sshd 3928 - - Started Daily apt download activities.
+<38>1 2026-11-13T09:12:44.208Z gw-01 dockerd 1553 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:44.219Z gw-01 sshd 9272 - - container health check passed
+<31>1 2026-11-13T09:12:44.220Z gw-01 systemd 9606 - - container health check passed
+<86>1 2026-11-13T09:12:44.220Z gw-01 dockerd 724 - - container health check passed
+<27>1 2026-11-13T09:12:44.224Z gw-01 systemd 7211 - - container health check passed
+<38>1 2026-11-13T09:12:44.231Z gw-01 sshd 1449 - - Connection closed by 10.0.0.12 port 51122
+<28>1 2026-11-13T09:12:44.239Z gw-01 sshd 112 - - Started Daily apt download activities.
+<31>1 2026-11-13T09:12:44.248Z gw-01 dockerd 6460 - - container health check passed
+<28>1 2026-11-13T09:12:44.250Z gw-01 CRON 896 - - Started Daily apt download activities.
+<27>1 2026-11-13T09:12:44.261Z gw-01 CRON 1753 - - container health check passed
+<31>1 2026-11-13T09:12:44.261Z gw-01 systemd 4093 - - container health check passed
+<31>1 2026-11-13T09:12:44.263Z gw-01 systemd 4136 - - container health check passed
+<86>1 2026-11-13T09:12:44.269Z gw-01 CRON 5517 - - pam_unix(cron:session): session opened
+<38>1 2026-11-13T09:12:44.269Z gw-01 dockerd 2541 - - container health check passed
+<38>1 2026-11-13T09:12:44.271Z gw-01 systemd 603 - - Connection closed by 10.0.0.12 port 51122
+<38>1 2026-11-13T09:12:44.279Z gw-01 CRON 1775 - - pam_unix(cron:session): session opened
+<30>1 2026-11-13T09:12:44.280Z gw-01 CRON 2885 - - Started Daily apt download activities.
+<31>1 2026-11-13T09:12:44.284Z gw-01 CRON 9737 - - container health check passed
+<27>1 2026-11-13T09:12:44.293Z gw-01 systemd 4577 - - Connection closed by 10.0.0.12 port 51122
+<28>1 2026-11-13T09:12:44.299Z gw-01 CRON 2102 - - Connection closed by 10.0.0.12 port 51122
+<38>1 2026-11-13T09:12:44.306Z gw-01 CRON 5659 - - container health check passed
+<86>1 2026-11-13T09:12:44.316Z gw-01 sshd 5368 - - Started Daily apt download activities.
+<28>1 2026-11-13T09:12:44.318Z gw-01 sshd 1980 - - pam_unix(cron:session): session opened
+<31>1 2026-11-13T09:12:44.321Z gw-01 systemd 7581 - - pam_unix(cron:session): session opened
+<30>1 2026-11-13T09:12:44.677Z gw-01 CRON 9751 - - Connection closed by 10.0.0.12 port 51122
+<31>1 2026-11-13T09:12:44.684Z gw-01 systemd 6901 - - container health check passed
+<28>1 2026-11-13T09:12:44.694Z gw-01 sshd 1013 - - pam_unix(cron:session): session opened
+<28>1 2026-11-13T09:12:44.705Z gw-01 CRON 6780 - - container health check passed
+<28>1 2026-11-13T09:12:44.707Z gw-01 dockerd 2593 - - Connection closed by 10.0.0.12 port 51122
+<38>1 2026-11-13T09:12:44.708Z gw-01 sshd 1744 - - container health check passed
+<28>1 2026-11-13T09:12:44.715Z gw-01 sshd 5104 - - container health check passed
+<38>1 2026-11-13T09:12:44.724Z gw-01 CRON 1999 - - Connection closed by 10.0.0.12 port 51122
+<30>1 2026-11-13T09:12:44.724Z gw-01 sshd 6450 - - container health check passed
+<28>1 2026-11-13T09:12:45.953Z gw-01 systemd 5412 - - Connection closed by 10.0.0.12 port 51122
+<86>1 2026-11-13T09:12:45.964Z gw-01 CRON 7949 - - container health check passed
+<31>1 2026-11-13T09:12:45.974Z gw-01 systemd 5366 - - Connection closed by 10.0.0.12 port 51122
+<38>1 2026-11-13T09:12:45.980Z gw-01 systemd 9785 - - pam_unix(cron:session): session opened
+<28>1 2026-11-13T09:12:45.987Z gw-01 sshd 2222 - - pam_unix(cron:session): session opened
+<30>1 2026-11-13T09:12:45.987Z gw-01 CRON 5333 - - Started Daily apt download activities.
+<38>1 2026-11-13T09:12:45.993Z gw-01 sshd 1434 - - Connection closed by 10.0.0.12 port 51122
+<86>1 2026-11-13T09:12:45.995Z gw-01 CRON 6278 - - container health check passed
+<38>1 2026-11-13T09:12:45.995Z gw-01 sshd 2624 - - pam_unix(cron:session): session opened
+<86>1 2026-11-13T09:12:46.005Z gw-01 sshd 1159 - - pam_unix(cron:session): session opened
+<28>1 2026-11-13T09:12:46.014Z gw-01 CRON 4807 - - container health check passed
+<38>1 2026-11-13T09:12:46.020Z gw-01 dockerd 2612 - - pam_unix(cron:session): session opened
+<27>1 2026-11-13T09:12:46.024Z gw-01 systemd 579 - - container health check passed
+<31>1 2026-11-13T09:12:46.029Z gw-01 CRON 1722 - - Connection closed by 10.0.0.12 port 51122
+<38>1 2026-11-13T09:12:46.029Z gw-01 CRON 3523 - - Started Daily apt download activities.
+<28>1 2026-11-13T09:12:46.036Z gw-01 dockerd 1709 - - container health check passed
+<38>1 2026-11-13T09:12:46.043Z gw-01 CRON 1695 - - Started Daily apt download activities.
+<30>1 2026-11-13T09:12:46.044Z gw-01 CRON 4418 - - Connection closed by 10.0.0.12 port 51122
+<30>1 2026-11-13T09:12:46.049Z gw-01 sshd 3845 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:46.061Z gw-01 systemd 6064 - - container health check passed
+<28>1 2026-11-13T09:12:46.064Z gw-01 CRON 7216 - - pam_unix(cron:session): session opened
+<30>1 2026-11-13T09:12:46.075Z gw-01 sshd 9076 - - pam_unix(cron:session): session opened
+<86>1 2026-11-13T09:12:46.084Z gw-01 CRON 4012 - - Connection closed by 10.0.0.12 port 51122
+<38>1 2026-11-13T09:12:46.669Z gw-01 systemd 3159 - - Started Daily apt download activities.
+<27>1 2026-11-13T09:12:46.675Z gw-01 systemd 6310 - - container health check passed
+<31>1 2026-11-13T09:12:46.679Z gw-01 CRON 8095 - - Connection closed by 10.0.0.12 port 51122
+<31>1 2026-11-13T09:12:46.689Z gw-01 systemd 8861 - - container health check passed
+<28>1 2026-11-13T09:12:46.691Z gw-01 systemd 6420 - - Started Daily apt download activities.
+<30>1 2026-11-13T09:12:46.697Z gw-01 CRON 9908 - - Connection closed by 10.0.0.12 port 51122
+<27>1 2026-11-13T09:12:46.698Z gw-01 sshd 2979 - - Started Daily apt download activities.
+<28>1 2026-11-13T09:12:46.706Z gw-01 CRON 2470 - - pam_unix(cron:session): session opened
+<27>1 2026-11-13T09:12:46.710Z gw-01 dockerd 2684 - - pam_unix(cron:session): session opened
+<38>1 2026-11-13T09:12:46.713Z gw-01 systemd 2127 - - Connection closed by 10.0.0.12 port 51122
+<27>1 2026-11-13T09:12:47.310Z gw-01 systemd 5912 - - container health check passed
+<38>1 2026-11-13T09:12:47.316Z gw-01 CRON 1065 - - Started Daily apt download activities.
+<30>1 2026-11-13T09:12:47.320Z gw-01 systemd 1537 - - pam_unix(cron:session): session opened
+<27>1 2026-11-13T09:12:47.324Z gw-01 systemd 8947 - - Started Daily apt download activities.
+<31>1 2026-11-13T09:12:47.329Z gw-01 dockerd 2949 - - container health check passed
+<38>1 2026-11-13T09:12:47.920Z gw-01 sshd 2957 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:47.927Z gw-01 sshd 7552 - - container health check passed
+<28>1 2026-11-13T09:12:47.939Z gw-01 dockerd 1348 - - pam_unix(cron:session): session opened
+<27>1 2026-11-13T09:12:47.942Z gw-01 sshd 7180 - - pam_unix(cron:session): session opened
+<27>1 2026-11-13T09:12:47.954Z gw-01 systemd 1575 - - Started Daily apt download activities.
+<38>1 2026-11-13T09:12:47.962Z gw-01 sshd 4816 - - Started Daily apt download activities.
+<30>1 2026-11-13T09:12:47.965Z gw-01 systemd 6210 - - Connection closed by 10.0.0.12 port 51122
+<38>1 2026-11-13T09:12:47.966Z gw-01 sshd 8816 - - Started Daily apt download activities.
+<27>1 2026-11-13T09:12:47.971Z gw-01 systemd 1922 - - Connection closed by 10.0.0.12 port 51122
+<30>1 2026-11-13T09:12:47.983Z gw-01 CRON 4173 - - pam_unix(cron:session): session opened
+<30>1 2026-11-13T09:12:47.990Z gw-01 sshd 9720 - - pam_unix(cron:session): session opened
+<28>1 2026-11-13T09:12:47.993Z gw-01 sshd 175 - - Connection closed by 10.0.0.12 port 51122
+<27>1 2026-11-13T09:12:47.996Z gw-01 dockerd 8196 - - Started Daily apt download activities.
+<30>1 2026-11-13T09:12:48.005Z gw-01 dockerd 4202 - - container health check passed
+<86>1 2026-11-13T09:12:48.017Z gw-01 CRON 7517 - - Started Daily apt download activities.
+<28>1 2026-11-13T09:12:48.027Z gw-01 dockerd 3668 - - pam_unix(cron:session): session opened
+<31>1 2026-11-13T09:12:48.028Z gw-01 systemd 3854 - - container health check passed
+<30>1 2026-11-13T09:12:48.032Z gw-01 dockerd 1676 - - pam_unix(cron:session): session opened
+<30>1 2026-11-13T09:12:49.072Z gw-01 sshd 9236 - - container health check passed
+<28>1 2026-11-13T09:12:49.077Z gw-01 CRON 3773 - - Connection closed by 10.0.0.12 port 51122
+<38>1 2026-11-13T09:12:49.082Z gw-01 CRON 4202 - - pam_unix(cron:session): session opened
+<38>1 2026-11-13T09:12:49.574Z gw-01 sshd 2740 - - Connection closed by 10.0.0.12 port 51122
+<28>1 2026-11-13T09:12:50.505Z gw-01 sshd 2652 - - container health check passed
+<86>1 2026-11-13T09:12:50.511Z gw-01 CRON 2076 - - pam_unix(cron:session): session opened
+<27>1 2026-11-13T09:12:50.514Z gw-01 dockerd 5022 - - Connection closed by 10.0.0.12 port 51122
+<28>1 2026-11-13T09:12:50.523Z gw-01 dockerd 1405 - - container health check passed
+<86>1 2026-11-13T09:12:50.532Z gw-01 systemd 5037 - - container health check passed
+<86>1 2026-11-13T09:12:50.537Z gw-01 sshd 2516 - - Started Daily apt download activities.
+<38>1 2026-11-13T09:12:50.547Z gw-01 systemd 8628 - - container health check passed
+<31>1 2026-11-13T09:12:50.548Z gw-01 systemd 8471 - - Connection closed by 10.0.0.12 port 51122
+<31>1 2026-11-13T09:12:50.555Z gw-01 systemd 6982 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:50.563Z gw-01 sshd 8696 - - Started Daily apt download activities.
+<38>1 2026-11-13T09:12:50.563Z gw-01 CRON 8412 - - Connection closed by 10.0.0.12 port 51122
+<28>1 2026-11-13T09:12:50.572Z gw-01 dockerd 7270 - - pam_unix(cron:session): session opened
+<28>1 2026-11-13T09:12:50.577Z gw-01 CRON 2331 - - Connection closed by 10.0.0.12 port 51122
+<86>1 2026-11-13T09:12:50.585Z gw-01 dockerd 4867 - - pam_unix(cron:session): session opened
+<31>1 2026-11-13T09:12:50.593Z gw-01 sshd 2360 - - Started Daily apt download activities.
+<30>1 2026-11-13T09:12:50.601Z gw-01 sshd 638 - - container health check passed
+<31>1 2026-11-13T09:12:50.612Z gw-01 sshd 6206 - - pam_unix(cron:session): session opened
+<30>1 2026-11-13T09:12:50.614Z gw-01 sshd 6901 - - container health check passed
+<30>1 2026-11-13T09:12:50.623Z gw-01 dockerd 1894 - - pam_unix(cron:session): session opened
+<30>1 2026-11-13T09:12:50.630Z gw-01 sshd 5878 - - Started Daily apt download activities.
+<31>1 2026-11-13T09:12:50.630Z gw-01 systemd 7185 - - pam_unix(cron:session): session opened
+<86>1 2026-11-13T09:12:50.634Z gw-01 CRON 9213 - - pam_unix(cron:session): session opened
+<86>1 2026-11-13T09:12:50.644Z gw-01 dockerd 9252 - - pam_unix(cron:session): session opened
+<86>1 2026-11-13T09:12:50.653Z gw-01 systemd 1691 - - container health check passed
+<30>1 2026-11-13T09:12:50.657Z gw-01 dockerd 191 - - Connection closed by 10.0.0.12 port 51122
+<86>1 2026-11-13T09:12:50.665Z gw-01 systemd 4485 - - Connection closed by 10.0.0.12 port 51122
+<86>1 2026-11-13T09:12:50.668Z gw-01 sshd 7046 - - Connection closed by 10.0.0.12 port 51122
+<31>1 2026-11-13T09:12:50.680Z gw-01 dockerd 2168 - - Started Daily apt download activities.
+<27>1 2026-11-13T09:12:50.691Z gw-01 sshd 165 - - Connection closed by 10.0.0.12 port 51122
+<86>1 2026-11-13T09:12:50.692Z gw-01 sshd 9712 - - container health check passed
+<31>1 2026-11-13T09:12:50.704Z gw-01 systemd 2826 - - container health check passed
+<27>1 2026-11-13T09:12:50.716Z gw-01 systemd 3692 - - pam_unix(cron:session): session opened
+<28>1 2026-11-13T09:12:50.726Z gw-01 CRON 3591 - - pam_unix(cron:session): session opened
+<31>1 2026-11-13T09:12:50.735Z gw-01 systemd 2138 - - Connection closed by 10.0.0.12 port 51122
+<30>1 2026-11-13T09:12:50.745Z gw-01 dockerd 1775 - - pam_unix(cron:session): session opened
+<31>1 2026-11-13T09:12:51.089Z gw-01 systemd 7965 - - pam_unix(cron:session): session opened
+<31>1 2026-11-13T09:12:51.101Z gw-01 sshd 4911 - - pam_unix(cron:session): session opened
+<27>1 2026-11-13T09:12:51.109Z gw-01 CRON 6636 - - pam_unix(cron:session): session opened
+<86>1 2026-11-13T09:12:51.110Z gw-01 dockerd 4152 - - Started Daily apt download activities.
+<38>1 2026-11-13T09:12:51.115Z gw-01 CRON 2884 - - Connection closed by 10.0.0.12 port 51122
+<38>1 2026-11-13T09:12:51.117Z gw-01 sshd 1142 - - Started Daily apt download activities.
+<38>1 2026-11-13T09:12:51.117Z gw-01 systemd 7119 - - container health check passed
+<28>1 2026-11-13T09:12:51.125Z gw-01 dockerd 550 - - Connection closed by 10.0.0.12 port 51122
+<30>1 2026-11-13T09:12:51.131Z gw-01 dockerd 6392 - - pam_unix(cron:session): session opened
+<38>1 2026-11-13T09:12:51.143Z gw-01 dockerd 8969 - - pam_unix(cron:session): session opened
+<27>1 2026-11-13T09:12:51.150Z gw-01 systemd 6461 - - Connection closed by 10.0.0.12 port 51122
+<30>1 2026-11-13T09:12:51.151Z gw-01 sshd 9549 - - Started Daily apt download activities.
+<28>1 2026-11-13T09:12:51.151Z gw-01 sshd 7796 - - Started Daily apt download activities.
+<38>1 2026-11-13T09:12:51.154Z gw-01 systemd 7622 - - container health check passed
+<31>1 2026-11-13T09:12:51.161Z gw-01 dockerd 4385 - - pam_unix(cron:session): session opened
+<31>1 2026-11-13T09:12:51.166Z gw-01 dockerd 5221 - - container health check passed
+<28>1 2026-11-13T09:12:51.178Z gw-01 CRON 2522 - - container health check passed
+<31>1 2026-11-13T09:12:51.178Z gw-01 sshd 3001 - - Started Daily apt download activities.
+<27>1 2026-11-13T09:12:51.190Z gw-01 sshd 4457 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:51.199Z gw-01 sshd 194 - - pam_unix(cron:session): session opened
+<86>1 2026-11-13T09:12:51.209Z gw-01 CRON 848 - - Started Daily apt download activities.
+<28>1 2026-11-13T09:12:51.217Z gw-01 dockerd 117 - - Connection closed by 10.0.0.12 port 51122
+<31>1 2026-11-13T09:12:51.222Z gw-01 sshd 1963 - - container health check passed
+<28>1 2026-11-13T09:12:51.226Z gw-01 sshd 3903 - - pam_unix(cron:session): session opened
+<86>1 2026-11-13T09:12:51.229Z gw-01 CRON 8961 - - Connection closed by 10.0.0.12 port 51122
+<38>1 2026-11-13T09:12:51.236Z gw-01 CRON 7345 - - Started Daily apt download activities.
+<27>1 2026-11-13T09:12:51.247Z gw-01 CRON 2772 - - pam_unix(cron:session): session opened
+<28>1 2026-11-13T09:12:51.249Z gw-01 systemd 4771 - - pam_unix(cron:session): session opened
+<86>1 2026-11-13T09:12:51.250Z gw-01 CRON 7767 - - container health check passed
+<31>1 2026-11-13T09:12:51.251Z gw-01 sshd 7839 - - pam_unix(cron:session): session opened
+<30>1 2026-11-13T09:12:51.253Z gw-01 CRON 5553 - - Started Daily apt download activities.
+<31>1 2026-11-13T09:12:51.258Z gw-01 sshd 1209 - - Started Daily apt download activities.
+<30>1 2026-11-13T09:12:51.269Z gw-01 dockerd 5076 - - pam_unix(cron:session): session opened
+<30>1 2026-11-13T09:12:51.280Z gw-01 systemd 7291 - - pam_unix(cron:session): session opened
+<86>1 2026-11-13T09:12:51.289Z gw-01 sshd 5032 - - Connection closed by 10.0.0.12 port 51122
+<31>1 2026-11-13T09:12:51.293Z gw-01 CRON 327 - - container health check passed
+<30>1 2026-11-13T09:12:51.302Z gw-01 sshd 4431 - - container health check passed
+<30>1 2026-11-13T09:12:51.309Z gw-01 systemd 2443 - - pam_unix(cron:session): session opened
+<28>1 2026-11-13T09:12:52.327Z gw-01 CRON 199 - - container health check passed
+<38>1 2026-11-13T09:12:52.334Z gw-01 sshd 5735 - - Started Daily apt download activities.
+<30>1 2026-11-13T09:12:52.335Z gw-01 sshd 1179 - - Connection closed by 10.0.0.12 port 51122
+<38>1 2026-11-13T09:12:52.339Z gw-01 dockerd 9478 - - Connection closed by 10.0.0.12 port 51122
+<28>1 2026-11-13T09:12:52.342Z gw-01 sshd 7284 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:52.342Z gw-01 systemd 4896 - - Started Daily apt download activities.
+<30>1 2026-11-13T09:12:52.353Z gw-01 sshd 4570 - - Connection closed by 10.0.0.12 port 51122
+<38>1 2026-11-13T09:12:52.354Z gw-01 sshd 8437 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:52.360Z gw-01 systemd 9896 - - container health check passed
+<28>1 2026-11-13T09:12:52.361Z gw-01 dockerd 5380 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:52.362Z gw-01 sshd 4484 - - pam_unix(cron:session): session opened
+<31>1 2026-11-13T09:12:52.366Z gw-01 dockerd 3582 - - Started Daily apt download activities.
+<31>1 2026-11-13T09:12:52.373Z gw-01 systemd 6222 - - Started Daily apt download activities.
+<28>1 2026-11-13T09:12:52.385Z gw-01 CRON 2561 - - Connection closed by 10.0.0.12 port 51122
+<28>1 2026-11-13T09:12:52.389Z gw-01 systemd 1126 - - container health check passed
+<38>1 2026-11-13T09:12:52.391Z gw-01 sshd 4390 - - pam_unix(cron:session): session opened
+<28>1 2026-11-13T09:12:52.399Z gw-01 systemd 8481 - - Started Daily apt download activities.
+<30>1 2026-11-13T09:12:52.408Z gw-01 systemd 5543 - - Connection closed by 10.0.0.12 port 51122
+<86>1 2026-11-13T09:12:52.412Z gw-01 dockerd 1502 - - container health check passed
+<28>1 2026-11-13T09:12:52.417Z gw-01 dockerd 7096 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:52.426Z gw-01 CRON 9529 - - pam_unix(cron:session): session opened
+<27>1 2026-11-13T09:12:52.435Z gw-01 systemd 6334 - - Connection closed by 10.0.0.12 port 51122
+<27>1 2026-11-13T09:12:52.435Z gw-01 sshd 4586 - - Connection closed by 10.0.0.12 port 51122
+<30>1 2026-11-13T09:12:52.437Z gw-01 dockerd 2149 - - Connection closed by 10.0.0.12 port 51122
+<31>1 2026-11-13T09:12:52.440Z gw-01 sshd 183 - - container health check passed
+<86>1 2026-11-13T09:12:52.441Z gw-01 dockerd 6411 - - container health check passed
+<28>1 2026-11-13T09:12:52.445Z gw-01 sshd 5469 - - container health check passed
+<28>1 2026-11-13T09:12:52.448Z gw-01 sshd 9333 - - Started Daily apt download activities.
+<31>1 2026-11-13T09:12:52.451Z gw-01 CRON 1564 - - Started Daily apt download activities.
+<38>1 2026-11-13T09:12:52.461Z gw-01 CRON 2084 - - pam_unix(cron:session): session opened
+<86>1 2026-11-13T09:12:52.472Z gw-01 sshd 1400 - - Connection closed by 10.0.0.12 port 51122
+<30>1 2026-11-13T09:12:52.477Z gw-01 dockerd 2841 - - Started Daily apt download activities.
+<30>1 2026-11-13T09:12:52.486Z gw-01 CRON 9446 - - Started Daily apt download activities.
+<31>1 2026-11-13T09:12:52.496Z gw-01 CRON 628 - - container health check passed
+<38>1 2026-11-13T09:12:52.501Z gw-01 sshd 7219 - - Started Daily apt download activities.
+<28>1 2026-11-13T09:12:52.506Z gw-01 CRON 5428 - - pam_unix(cron:session): session opened
+<31>1 2026-11-13T09:12:52.509Z gw-01 sshd 8480 - - container health check passed
+<86>1 2026-11-13T09:12:52.512Z gw-01 CRON 6169 - - container health check passed
+<30>1 2026-11-13T09:12:52.524Z gw-01 dockerd 1553 - - container health check passed
+<31>1 2026-11-13T09:12:52.524Z gw-01 dockerd 1549 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:52.530Z gw-01 dockerd 8412 - - Connection closed by 10.0.0.12 port 51122
+<38>1 2026-11-13T09:12:52.531Z gw-01 sshd 3472 - - pam_unix(cron:session): session opened
+<27>1 2026-11-13T09:12:52.538Z gw-01 systemd 2532 - - pam_unix(cron:session): session opened
+<27>1 2026-11-13T09:12:52.545Z gw-01 systemd 4190 - - pam_unix(cron:session): session opened
+<27>1 2026-11-13T09:12:52.545Z gw-01 sshd 1081 - - Started Daily apt download activities.
+<27>1 2026-11-13T09:12:52.547Z gw-01 systemd 8021 - - Connection closed by 10.0.0.12 port 51122
+<30>1 2026-11-13T09:12:52.559Z gw-01 systemd 8353 - - container health check passed
+<27>1 2026-11-13T09:12:52.567Z gw-01 dockerd 1360 - - pam_unix(cron:session): session opened
+<30>1 2026-11-13T09:12:52.575Z gw-01 sshd 3949 - - Started Daily apt download activities.
+<30>1 2026-11-13T09:12:52.582Z gw-01 systemd 3136 - - container health check passed
+<38>1 2026-11-13T09:12:52.594Z gw-01 dockerd 1437 - - Connection closed by 10.0.0.12 port 51122
+<30>1 2026-11-13T09:12:53.184Z gw-01 sshd 3573 - - container health check passed
+<38>1 2026-11-13T09:12:53.187Z gw-01 CRON 2701 - - container health check passed
+<27>1 2026-11-13T09:12:53.192Z gw-01 sshd 2692 - - container health check passed
+<30>1 2026-11-13T09:12:53.196Z gw-01 systemd 4876 - - container health check passed
+<27>1 2026-11-13T09:12:53.204Z gw-01 systemd 5108 - - container health check passed
+<30>1 2026-11-13T09:12:53.215Z gw-01 dockerd 3646 - - container health check passed
+<30>1 2026-11-13T09:12:53.224Z gw-01 systemd 9039 - - container health check passed
+<27>1 2026-11-13T09:12:53.230Z gw-01 sshd 7013 - - Started Daily apt download activities.
+<27>1 2026-11-13T09:12:53.240Z gw-01 sshd 2383 - - container health check passed
+<38>1 2026-11-13T09:12:53.247Z gw-01 dockerd 7675 - - Started Daily apt download activities.
+<28>1 2026-11-13T09:12:53.258Z gw-01 sshd 9982 - - pam_unix(cron:session): session opened
+<86>1 2026-11-13T09:12:53.268Z gw-01 systemd 9944 - - container health check passed
+<28>1 2026-11-13T09:12:53.274Z gw-01 dockerd 3213 - - pam_unix(cron:session): session opened
+<38>1 2026-11-13T09:12:53.286Z gw-01 CRON 9983 - - Connection closed by 10.0.0.12 port 51122
+<30>1 2026-11-13T09:12:53.296Z gw-01 sshd 1693 - - Connection closed by 10.0.0.12 port 51122
+<27>1 2026-11-13T09:12:53.305Z gw-01 dockerd 7198 - - Started Daily apt download activities.
+<38>1 2026-11-13T09:12:53.317Z gw-01 dockerd 9496 - - Started Daily apt download activities.
+<31>1 2026-11-13T09:12:53.320Z gw-01 sshd 8286 - - Started Daily apt download activities.
+<28>1 2026-11-13T09:12:53.321Z gw-01 sshd 433 - - Started Daily apt download activities.
+<38>1 2026-11-13T09:12:53.332Z gw-01 dockerd 7678 - - Started Daily apt download activities.
+<27>1 2026-11-13T09:12:53.339Z gw-01 systemd 4854 - - Connection closed by 10.0.0.12 port 51122
+<30>1 2026-11-13T09:12:53.344Z gw-01 CRON 8461 - - Started Daily apt download activities.
+<30>1 2026-11-13T09:12:53.349Z gw-01 CRON 2702 - - Started Daily apt download activities.
+<27>1 2026-11-13T09:12:53.360Z gw-01 sshd 7219 - - Started Daily apt download activities.
+<30>1 2026-11-13T09:12:53.362Z gw-01 sshd 7751 - - pam_unix(cron:session): session opened
+<27>1 2026-11-13T09:12:53.368Z gw-01 CRON 472 - - Connection closed by 10.0.0.12 port 51122
+<27>1 2026-11-13T09:12:53.376Z gw-01 CRON 5051 - - Started Daily apt download activities.
+<28>1 2026-11-13T09:12:53.378Z gw-01 CRON 1503 - - Started Daily apt download activities.
+<28>1 2026-11-13T09:12:54.017Z gw-01 dockerd 1066 - - container health check passed
+<28>1 2026-11-13T09:12:54.024Z gw-01 sshd 8407 - - pam_unix(cron:session): session opened
+<27>1 2026-11-13T09:12:54.024Z gw-01 dockerd 2741 - - Connection closed by 10.0.0.12 port 51122
+<30>1 2026-11-13T09:12:54.030Z gw-01 sshd 6805 - - Started Daily apt download activities.
+<86>1 2026-11-13T09:12:54.033Z gw-01 systemd 5299 - - Started Daily apt download activities.
+<28>1 2026-11-13T09:12:54.040Z gw-01 sshd 9685 - - Connection closed by 10.0.0.12 port 51122
+<31>1 2026-11-13T09:12:54.046Z gw-01 dockerd 3578 - - container health check passed
+<28>1 2026-11-13T09:12:54.052Z gw-01 CRON 7542 - - Connection closed by 10.0.0.12 port 51122
+<30>1 2026-11-13T09:12:54.054Z gw-01 dockerd 5213 - - container health check passed
+<86>1 2026-11-13T09:12:54.060Z gw-01 systemd 2943 - - Started Daily apt download activities.
+<27>1 2026-11-13T09:12:54.062Z gw-01 sshd 4178 - - container health check passed
+<28>1 2026-11-13T09:12:54.856Z gw-01 sshd 5632 - - pam_unix(cron:session): session opened
+<28>1 2026-11-13T09:12:54.865Z gw-01 systemd 8690 - - pam_unix(cron:session): session opened
+<28>1 2026-11-13T09:12:54.866Z gw-01 CRON 7476 - - pam_unix(cron:session): session opened
+<28>1 2026-11-13T09:12:54.877Z gw-01 systemd 3493 - - container health check passed
+<86>1 2026-11-13T09:12:54.884Z gw-01 dockerd 7165 - - container health check passed
+<27>1 2026-11-13T09:12:54.892Z gw-01 CRON 8007 - - Connection closed by 10.0.0.12 port 51122
+<31>1 2026-11-13T09:12:54.895Z gw-01 dockerd 1263 - - container health check passed
+<31>1 2026-11-13T09:12:54.896Z gw-01 CRON 4759 - - pam_unix(cron:session): session opened
+<30>1 2026-11-13T09:12:54.900Z gw-01 CRON 4090 - - container health check passed
+<31>1 2026-11-13T09:12:54.910Z gw-01 dockerd 1286 - - container health check passed
+<38>1 2026-11-13T09:12:54.915Z gw-01 sshd 4753 - - pam_unix(cron:session): session opened
+<27>1 2026-11-13T09:12:54.918Z gw-01 systemd 261 - - pam_unix(cron:session): session opened
+<30>1 2026-11-13T09:12:54.920Z gw-01 dockerd 9709 - - Started Daily apt download activities.
+<38>1 2026-11-13T09:12:54.928Z gw-01 dockerd 6932 - - Connection closed by 10.0.0.12 port 51122
+<86>1 2026-11-13T09:12:54.939Z gw-01 CRON 6838 - - pam_unix(cron:session): session opened
+<38>1 2026-11-13T09:12:54.947Z gw-01 CRON 4598 - - container health check passed
+<27>1 2026-11-13T09:12:54.959Z gw-01 CRON 8857 - - pam_unix(cron:session): session opened
+<31>1 2026-11-13T09:12:56.444Z gw-01 systemd 1258 - - container health check passed
+<27>1 2026-11-13T09:12:57.717Z gw-01 sshd 3433 - - Connection closed by 10.0.0.12 port 51122
+<27>1 2026-11-13T09:12:57.719Z gw-01 systemd 8480 - - Connection closed by 10.0.0.12 port 51122
+<38>1 2026-11-13T09:12:57.721Z gw-01 sshd 437 - - container health check passed
+<38>1 2026-11-13T09:12:57.723Z gw-01 sshd 1366 - - Connection closed by 10.0.0.12 port 51122
+<27>1 2026-11-13T09:12:57.730Z gw-01 systemd 516 - - container health check passed
+<38>1 2026-11-13T09:12:57.741Z gw-01 CRON 6635 - - pam_unix(cron:session): session opened
+<31>1 2026-11-13T09:12:57.748Z gw-01 sshd 4155 - - Started Daily apt download activities.
+<31>1 2026-11-13T09:12:57.750Z gw-01 systemd 7648 - - Started Daily apt download activities.
+<27>1 2026-11-13T09:12:57.762Z gw-01 dockerd 1578 - - container health check passed
+<28>1 2026-11-13T09:12:57.768Z gw-01 sshd 8181 - - container health check passed
+<31>1 2026-11-13T09:12:57.774Z gw-01 CRON 2554 - - Connection closed by 10.0.0.12 port 51122
+<31>1 2026-11-13T09:12:57.779Z gw-01 sshd 7576 - - Connection closed by 10.0.0.12 port 51122
+<38>1 2026-11-13T09:12:57.788Z gw-01 dockerd 754 - - pam_unix(cron:session): session opened
+<86>1 2026-11-13T09:12:57.789Z gw-01 sshd 2998 - - Connection closed by 10.0.0.12 port 51122
+<28>1 2026-11-13T09:12:57.796Z gw-01 CRON 2575 - - container health check passed
+<31>1 2026-11-13T09:12:57.804Z gw-01 dockerd 1284 - - Started Daily apt download activities.
+<31>1 2026-11-13T09:12:57.814Z gw-01 sshd 2443 - - container health check passed
+<27>1 2026-11-13T09:12:57.824Z gw-01 sshd 2343 - - Connection closed by 10.0.0.12 port 51122
+<86>1 2026-11-13T09:12:57.824Z gw-01 sshd 3384 - - Started Daily apt download activities.
+<28>1 2026-11-13T09:12:57.835Z gw-01 sshd 874 - - Connection closed by 10.0.0.12 port 51122

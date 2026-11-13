@@ -1,0 +1,400 @@
+[2026-11-13T09:14:03Z DEBUG my_app::net] retry 2/5 after error
+2026-11-13T09:14:03.501123Z  ERROR hyper::server: worker took 3 ms
+[2026-11-13T09:14:03Z DEBUG my_app::net] retry 2/5 after error
+[2026-11-13T09:14:03Z INFO  my_app] retry 2/5 after error
+2026-11-13T09:14:03.509123Z  ERROR hyper::server: accepted connection
+2026-11-13T09:14:03.510123Z  DEBUG tokio::runtime: parsed chunk of 4096 lines
+[2026-11-13T09:14:03Z TRACE my_app::net] retry 2/5 after error
+2026-11-13T09:14:03.515123Z   INFO hyper::server: parsed chunk of 4096 lines
+[2026-11-13T09:14:03Z DEBUG my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:03.533123Z  DEBUG logbuch::parser: worker took 3 ms
+[2026-11-13T09:14:03Z ERROR my_app::net] listening on 0.0.0.0:3000
+[2026-11-13T09:14:03Z INFO  my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:03.552123Z  DEBUG tokio::runtime: accepted connection
+[2026-11-13T09:14:03Z INFO  my_app::net] retry 2/5 after error
+2026-11-13T09:14:03.564123Z   INFO tokio::runtime: worker took 3 ms
+2026-11-13T09:14:03.567123Z  DEBUG logbuch::parser: worker took 3 ms
+[2026-11-13T09:14:03Z DEBUG my_app::net] retry 2/5 after error
+2026-11-13T09:14:03.581123Z   WARN tokio::runtime: parsed chunk of 4096 lines
+2026-11-13T09:14:03.582123Z  TRACE hyper::server: worker took 3 ms
+2026-11-13T09:14:03.583123Z   WARN hyper::server: accepted connection
+[2026-11-13T09:14:03Z DEBUG my_app::net] retry 2/5 after error
+2026-11-13T09:14:03.595123Z   INFO logbuch::parser: worker took 3 ms
+[2026-11-13T09:14:03Z DEBUG my_app] retry 2/5 after error
+2026-11-13T09:14:03.609123Z   INFO hyper::server: worker took 3 ms
+2026-11-13T09:14:04.865123Z  ERROR hyper::server: parsed chunk of 4096 lines
+[2026-11-13T09:14:04Z WARN  my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:04Z INFO  my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:04.877123Z  ERROR hyper::server: worker took 3 ms
+2026-11-13T09:14:04.880123Z   INFO tokio::runtime: accepted connection
+[2026-11-13T09:14:04Z WARN  my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:04Z ERROR my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:04.888123Z   WARN tokio::runtime: worker took 3 ms
+[2026-11-13T09:14:04Z ERROR my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:04Z ERROR my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:04.902123Z   INFO hyper::server: worker took 3 ms
+[2026-11-13T09:14:04Z TRACE my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:04.916123Z   INFO logbuch::parser: accepted connection
+2026-11-13T09:14:04.921123Z   INFO hyper::server: accepted connection
+2026-11-13T09:14:04.932123Z   INFO tokio::runtime: accepted connection
+2026-11-13T09:14:04.942123Z  TRACE hyper::server: accepted connection
+2026-11-13T09:14:04.951123Z   INFO logbuch::parser: parsed chunk of 4096 lines
+2026-11-13T09:14:04.953123Z   INFO tokio::runtime: worker took 3 ms
+[2026-11-13T09:14:04Z WARN  my_app::net] retry 2/5 after error
+2026-11-13T09:14:04.963123Z   INFO tokio::runtime: worker took 3 ms
+[2026-11-13T09:14:04Z DEBUG my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:04Z DEBUG my_app::net] retry 2/5 after error
+2026-11-13T09:14:04.977123Z  DEBUG hyper::server: accepted connection
+[2026-11-13T09:14:04Z DEBUG my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:04Z INFO  my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:05.007123Z  TRACE tokio::runtime: parsed chunk of 4096 lines
+2026-11-13T09:14:05.015123Z  TRACE hyper::server: worker took 3 ms
+2026-11-13T09:14:05.021123Z   INFO tokio::runtime: accepted connection
+2026-11-13T09:14:05.028123Z  DEBUG hyper::server: parsed chunk of 4096 lines
+[2026-11-13T09:14:05Z WARN  my_app::net] listening on 0.0.0.0:3000
+[2026-11-13T09:14:05Z INFO  my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:05.053123Z   INFO tokio::runtime: accepted connection
+2026-11-13T09:14:05.056123Z   INFO logbuch::parser: worker took 3 ms
+2026-11-13T09:14:05.059123Z  TRACE tokio::runtime: parsed chunk of 4096 lines
+[2026-11-13T09:14:05Z ERROR my_app::net] retry 2/5 after error
+[2026-11-13T09:14:05Z TRACE my_app] retry 2/5 after error
+2026-11-13T09:14:05.089123Z   INFO hyper::server: accepted connection
+[2026-11-13T09:14:05Z WARN  my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:05.100123Z  DEBUG hyper::server: parsed chunk of 4096 lines
+[2026-11-13T09:14:05Z ERROR my_app] retry 2/5 after error
+2026-11-13T09:14:05.419123Z   INFO tokio::runtime: worker took 3 ms
+2026-11-13T09:14:05.426123Z  DEBUG hyper::server: accepted connection
+[2026-11-13T09:14:05Z DEBUG my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:05Z INFO  my_app::net] retry 2/5 after error
+2026-11-13T09:14:05.440123Z   INFO tokio::runtime: accepted connection
+2026-11-13T09:14:05.442123Z  ERROR tokio::runtime: parsed chunk of 4096 lines
+[2026-11-13T09:14:05Z WARN  my_app::net] retry 2/5 after error
+[2026-11-13T09:14:05Z ERROR my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:05.465123Z   INFO tokio::runtime: worker took 3 ms
+[2026-11-13T09:14:05Z DEBUG my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:05.477123Z  ERROR logbuch::parser: worker took 3 ms
+2026-11-13T09:14:05.479123Z  DEBUG tokio::runtime: parsed chunk of 4096 lines
+[2026-11-13T09:14:05Z ERROR my_app::net] listening on 0.0.0.0:3000
+[2026-11-13T09:14:05Z TRACE my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:05Z DEBUG my_app] retry 2/5 after error
+2026-11-13T09:14:05.506123Z   INFO tokio::runtime: worker took 3 ms
+[2026-11-13T09:14:06Z ERROR my_app] retry 2/5 after error
+2026-11-13T09:14:06.411123Z   WARN hyper::server: accepted connection
+[2026-11-13T09:14:07Z DEBUG my_app::net] retry 2/5 after error
+[2026-11-13T09:14:07Z DEBUG my_app] retry 2/5 after error
+2026-11-13T09:14:07.214123Z   WARN tokio::runtime: accepted connection
+[2026-11-13T09:14:07Z INFO  my_app::net] retry 2/5 after error
+2026-11-13T09:14:07.227123Z   INFO logbuch::parser: parsed chunk of 4096 lines
+2026-11-13T09:14:07.227123Z   INFO logbuch::parser: accepted connection
+2026-11-13T09:14:07.238123Z   INFO logbuch::parser: worker took 3 ms
+[2026-11-13T09:14:07Z INFO  my_app::net] listening on 0.0.0.0:3000
+[2026-11-13T09:14:07Z DEBUG my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:07.266123Z   WARN tokio::runtime: worker took 3 ms
+2026-11-13T09:14:07.274123Z  DEBUG logbuch::parser: worker took 3 ms
+[2026-11-13T09:14:07Z TRACE my_app] retry 2/5 after error
+2026-11-13T09:14:07.289123Z  TRACE tokio::runtime: worker took 3 ms
+[2026-11-13T09:14:07Z INFO  my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:07.302123Z  ERROR tokio::runtime: worker took 3 ms
+2026-11-13T09:14:07.302123Z   INFO tokio::runtime: parsed chunk of 4096 lines
+[2026-11-13T09:14:07Z WARN  my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:07.307123Z  DEBUG logbuch::parser: parsed chunk of 4096 lines
+2026-11-13T09:14:07.313123Z   INFO logbuch::parser: parsed chunk of 4096 lines
+2026-11-13T09:14:07.320123Z   INFO hyper::server: worker took 3 ms
+2026-11-13T09:14:07.320123Z  DEBUG hyper::server: parsed chunk of 4096 lines
+[2026-11-13T09:14:07Z WARN  my_app::net] retry 2/5 after error
+[2026-11-13T09:14:07Z INFO  my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:07.334123Z  DEBUG hyper::server: worker took 3 ms
+[2026-11-13T09:14:07Z DEBUG my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:07.347123Z   INFO hyper::server: parsed chunk of 4096 lines
+[2026-11-13T09:14:07Z WARN  my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:07.369123Z  ERROR tokio::runtime: parsed chunk of 4096 lines
+[2026-11-13T09:14:07Z WARN  my_app] retry 2/5 after error
+2026-11-13T09:14:07.389123Z   INFO tokio::runtime: worker took 3 ms
+[2026-11-13T09:14:07Z INFO  my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:07Z INFO  my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:07.409123Z  TRACE hyper::server: parsed chunk of 4096 lines
+[2026-11-13T09:14:07Z ERROR my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:07.417123Z   INFO hyper::server: parsed chunk of 4096 lines
+[2026-11-13T09:14:07Z INFO  my_app::net] retry 2/5 after error
+2026-11-13T09:14:07.888123Z  DEBUG logbuch::parser: accepted connection
+[2026-11-13T09:14:07Z DEBUG my_app] retry 2/5 after error
+2026-11-13T09:14:08.584123Z   INFO logbuch::parser: worker took 3 ms
+[2026-11-13T09:14:08Z WARN  my_app::net] listening on 0.0.0.0:3000
+[2026-11-13T09:14:08Z INFO  my_app] retry 2/5 after error
+2026-11-13T09:14:08.593123Z  ERROR tokio::runtime: worker took 3 ms
+2026-11-13T09:14:08.604123Z   INFO tokio::runtime: accepted connection
+2026-11-13T09:14:08.612123Z  DEBUG logbuch::parser: accepted connection
+[2026-11-13T09:14:08Z DEBUG my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:08Z ERROR my_app::net] retry 2/5 after error
+[2026-11-13T09:14:08Z INFO  my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:08.632123Z  ERROR logbuch::parser: accepted connection
+[2026-11-13T09:14:09Z DEBUG my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:09.635123Z   WARN hyper::server: worker took 3 ms
+2026-11-13T09:14:09.640123Z  DEBUG logbuch::parser: parsed chunk of 4096 lines
+2026-11-13T09:14:09.646123Z  DEBUG hyper::server: worker took 3 ms
+[2026-11-13T09:14:09Z WARN  my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:09.652123Z  DEBUG logbuch::parser: accepted connection
+2026-11-13T09:14:09.660123Z   WARN hyper::server: worker took 3 ms
+2026-11-13T09:14:09.666123Z   WARN logbuch::parser: worker took 3 ms
+2026-11-13T09:14:09.678123Z  DEBUG hyper::server: worker took 3 ms
+[2026-11-13T09:14:09Z DEBUG my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:09Z WARN  my_app::net] listening on 0.0.0.0:3000
+[2026-11-13T09:14:09Z INFO  my_app] retry 2/5 after error
+2026-11-13T09:14:09.713123Z  TRACE logbuch::parser: parsed chunk of 4096 lines
+2026-11-13T09:14:09.724123Z   INFO tokio::runtime: worker took 3 ms
+[2026-11-13T09:14:10Z INFO  my_app] retry 2/5 after error
+2026-11-13T09:14:10.102123Z   INFO logbuch::parser: parsed chunk of 4096 lines
+2026-11-13T09:14:10.114123Z  DEBUG tokio::runtime: accepted connection
+[2026-11-13T09:14:10Z TRACE my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:10.128123Z   INFO logbuch::parser: accepted connection
+[2026-11-13T09:14:10Z INFO  my_app] retry 2/5 after error
+2026-11-13T09:14:10.146123Z   INFO logbuch::parser: parsed chunk of 4096 lines
+[2026-11-13T09:14:10Z TRACE my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:10.156123Z  TRACE hyper::server: worker took 3 ms
+2026-11-13T09:14:10.158123Z  DEBUG hyper::server: parsed chunk of 4096 lines
+2026-11-13T09:14:10.165123Z  DEBUG logbuch::parser: accepted connection
+[2026-11-13T09:14:10Z TRACE my_app::net] retry 2/5 after error
+[2026-11-13T09:14:10Z INFO  my_app::net] retry 2/5 after error
+[2026-11-13T09:14:10Z INFO  my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:10Z INFO  my_app] retry 2/5 after error
+[2026-11-13T09:14:10Z DEBUG my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:10.196123Z   INFO logbuch::parser: parsed chunk of 4096 lines
+[2026-11-13T09:14:10Z DEBUG my_app::net] listening on 0.0.0.0:3000
+[2026-11-13T09:14:10Z TRACE my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:10Z TRACE my_app::net] listening on 0.0.0.0:3000
+[2026-11-13T09:14:10Z WARN  my_app] retry 2/5 after error
+[2026-11-13T09:14:10Z ERROR my_app::net] retry 2/5 after error
+2026-11-13T09:14:10.748123Z  DEBUG logbuch::parser: accepted connection
+2026-11-13T09:14:10.755123Z   INFO hyper::server: worker took 3 ms
+2026-11-13T09:14:10.762123Z   WARN logbuch::parser: accepted connection
+2026-11-13T09:14:10.770123Z   INFO hyper::server: worker took 3 ms
+2026-11-13T09:14:10.778123Z  DEBUG tokio::runtime: parsed chunk of 4096 lines
+[2026-11-13T09:14:10Z INFO  my_app::net] retry 2/5 after error
+[2026-11-13T09:14:10Z DEBUG my_app] retry 2/5 after error
+2026-11-13T09:14:10.791123Z  DEBUG hyper::server: worker took 3 ms
+2026-11-13T09:14:10.796123Z  ERROR tokio::runtime: parsed chunk of 4096 lines
+[2026-11-13T09:14:10Z DEBUG my_app::net] retry 2/5 after error
+2026-11-13T09:14:10.804123Z  ERROR hyper::server: accepted connection
+2026-11-13T09:14:10.813123Z   INFO logbuch::parser: accepted connection
+2026-11-13T09:14:10.816123Z  ERROR hyper::server: worker took 3 ms
+2026-11-13T09:14:10.826123Z   INFO hyper::server: accepted connection
+2026-11-13T09:14:10.835123Z  DEBUG hyper::server: worker took 3 ms
+[2026-11-13T09:14:10Z DEBUG my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:10.846123Z   INFO hyper::server: worker took 3 ms
+[2026-11-13T09:14:10Z DEBUG my_app::net] retry 2/5 after error
+[2026-11-13T09:14:10Z INFO  my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:10.853123Z   INFO tokio::runtime: accepted connection
+2026-11-13T09:14:10.860123Z   INFO hyper::server: parsed chunk of 4096 lines
+[2026-11-13T09:14:10Z DEBUG my_app] retry 2/5 after error
+[2026-11-13T09:14:10Z WARN  my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:10Z DEBUG my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:10.875123Z   WARN logbuch::parser: parsed chunk of 4096 lines
+2026-11-13T09:14:10.883123Z   INFO logbuch::parser: worker took 3 ms
+[2026-11-13T09:14:10Z TRACE my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:10.903123Z   INFO tokio::runtime: parsed chunk of 4096 lines
+2026-11-13T09:14:10.903123Z  DEBUG hyper::server: worker took 3 ms
+[2026-11-13T09:14:10Z DEBUG my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:10.908123Z   INFO logbuch::parser: parsed chunk of 4096 lines
+2026-11-13T09:14:10.912123Z   INFO hyper::server: worker took 3 ms
+2026-11-13T09:14:10.924123Z  DEBUG tokio::runtime: parsed chunk of 4096 lines
+2026-11-13T09:14:10.934123Z   INFO logbuch::parser: worker took 3 ms
+[2026-11-13T09:14:10Z DEBUG my_app] retry 2/5 after error
+[2026-11-13T09:14:10Z DEBUG my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:11.898123Z  TRACE tokio::runtime: parsed chunk of 4096 lines
+2026-11-13T09:14:11.900123Z   INFO logbuch::parser: parsed chunk of 4096 lines
+2026-11-13T09:14:11.903123Z  DEBUG logbuch::parser: parsed chunk of 4096 lines
+2026-11-13T09:14:11.905123Z   WARN logbuch::parser: worker took 3 ms
+[2026-11-13T09:14:11Z WARN  my_app] retry 2/5 after error
+[2026-11-13T09:14:11Z WARN  my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:11.927123Z   INFO logbuch::parser: accepted connection
+[2026-11-13T09:14:11Z WARN  my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:11.930123Z  ERROR logbuch::parser: parsed chunk of 4096 lines
+2026-11-13T09:14:11.931123Z  ERROR tokio::runtime: parsed chunk of 4096 lines
+2026-11-13T09:14:11.934123Z  DEBUG hyper::server: parsed chunk of 4096 lines
+2026-11-13T09:14:11.940123Z  TRACE tokio::runtime: worker took 3 ms
+[2026-11-13T09:14:11Z INFO  my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:11.949123Z  DEBUG hyper::server: parsed chunk of 4096 lines
+2026-11-13T09:14:12.543123Z  ERROR hyper::server: worker took 3 ms
+2026-11-13T09:14:12.544123Z   INFO tokio::runtime: accepted connection
+2026-11-13T09:14:12.554123Z   WARN tokio::runtime: parsed chunk of 4096 lines
+2026-11-13T09:14:12.558123Z  ERROR hyper::server: worker took 3 ms
+2026-11-13T09:14:12.568123Z   INFO tokio::runtime: parsed chunk of 4096 lines
+[2026-11-13T09:14:12Z INFO  my_app] retry 2/5 after error
+[2026-11-13T09:14:12Z ERROR my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:12.586123Z  DEBUG logbuch::parser: accepted connection
+[2026-11-13T09:14:12Z DEBUG my_app::net] listening on 0.0.0.0:3000
+[2026-11-13T09:14:12Z DEBUG my_app::net] listening on 0.0.0.0:3000
+[2026-11-13T09:14:12Z INFO  my_app] retry 2/5 after error
+[2026-11-13T09:14:12Z DEBUG my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:12Z ERROR my_app] retry 2/5 after error
+2026-11-13T09:14:12.644123Z   INFO logbuch::parser: worker took 3 ms
+2026-11-13T09:14:12.648123Z  TRACE hyper::server: worker took 3 ms
+[2026-11-13T09:14:12Z INFO  my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:12.662123Z   INFO tokio::runtime: parsed chunk of 4096 lines
+2026-11-13T09:14:12.673123Z   INFO logbuch::parser: parsed chunk of 4096 lines
+2026-11-13T09:14:13.921123Z   INFO hyper::server: accepted connection
+[2026-11-13T09:14:13Z DEBUG my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:13.930123Z   INFO hyper::server: worker took 3 ms
+[2026-11-13T09:14:13Z INFO  my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:13.939123Z   INFO tokio::runtime: worker took 3 ms
+[2026-11-13T09:14:13Z TRACE my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:13.952123Z  TRACE tokio::runtime: worker took 3 ms
+[2026-11-13T09:14:13Z ERROR my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:13.960123Z  DEBUG logbuch::parser: accepted connection
+2026-11-13T09:14:13.962123Z   INFO hyper::server: accepted connection
+[2026-11-13T09:14:13Z ERROR my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:13Z INFO  my_app] retry 2/5 after error
+[2026-11-13T09:14:13Z DEBUG my_app::net] retry 2/5 after error
+[2026-11-13T09:14:13Z WARN  my_app] retry 2/5 after error
+[2026-11-13T09:14:13Z TRACE my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:14Z INFO  my_app] retry 2/5 after error
+[2026-11-13T09:14:14Z DEBUG my_app] retry 2/5 after error
+2026-11-13T09:14:14.007123Z   INFO hyper::server: accepted connection
+2026-11-13T09:14:14.012123Z   INFO hyper::server: worker took 3 ms
+2026-11-13T09:14:14.019123Z  DEBUG logbuch::parser: parsed chunk of 4096 lines
+[2026-11-13T09:14:14Z DEBUG my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:14.032123Z   WARN logbuch::parser: parsed chunk of 4096 lines
+2026-11-13T09:14:14.036123Z   INFO tokio::runtime: worker took 3 ms
+[2026-11-13T09:14:14Z WARN  my_app::net] listening on 0.0.0.0:3000
+[2026-11-13T09:14:14Z INFO  my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:14.054123Z  TRACE logbuch::parser: parsed chunk of 4096 lines
+[2026-11-13T09:14:14Z INFO  my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:14Z INFO  my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:14Z INFO  my_app] retry 2/5 after error
+2026-11-13T09:14:14.820123Z  TRACE logbuch::parser: accepted connection
+[2026-11-13T09:14:14Z DEBUG my_app::net] retry 2/5 after error
+2026-11-13T09:14:14.823123Z   INFO logbuch::parser: parsed chunk of 4096 lines
+2026-11-13T09:14:14.827123Z   WARN hyper::server: worker took 3 ms
+2026-11-13T09:14:14.838123Z   INFO hyper::server: worker took 3 ms
+[2026-11-13T09:14:14Z TRACE my_app::net] retry 2/5 after error
+2026-11-13T09:14:14.857123Z   INFO logbuch::parser: worker took 3 ms
+[2026-11-13T09:14:14Z DEBUG my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:14Z WARN  my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:14Z INFO  my_app] retry 2/5 after error
+2026-11-13T09:14:14.884123Z   INFO hyper::server: accepted connection
+2026-11-13T09:14:14.886123Z  TRACE logbuch::parser: parsed chunk of 4096 lines
+[2026-11-13T09:14:14Z TRACE my_app] retry 2/5 after error
+2026-11-13T09:14:14.893123Z   INFO tokio::runtime: parsed chunk of 4096 lines
+[2026-11-13T09:14:14Z INFO  my_app] retry 2/5 after error
+2026-11-13T09:14:14.912123Z   INFO hyper::server: accepted connection
+2026-11-13T09:14:14.915123Z  ERROR logbuch::parser: accepted connection
+2026-11-13T09:14:14.915123Z  DEBUG hyper::server: parsed chunk of 4096 lines
+2026-11-13T09:14:14.921123Z  ERROR tokio::runtime: parsed chunk of 4096 lines
+2026-11-13T09:14:14.930123Z  DEBUG logbuch::parser: worker took 3 ms
+2026-11-13T09:14:14.932123Z   INFO logbuch::parser: parsed chunk of 4096 lines
+2026-11-13T09:14:14.938123Z  DEBUG tokio::runtime: accepted connection
+[2026-11-13T09:14:14Z INFO  my_app] retry 2/5 after error
+[2026-11-13T09:14:14Z DEBUG my_app::net] retry 2/5 after error
+[2026-11-13T09:14:15Z INFO  my_app::net] retry 2/5 after error
+2026-11-13T09:14:15.995123Z  TRACE hyper::server: parsed chunk of 4096 lines
+2026-11-13T09:14:16.003123Z   INFO hyper::server: parsed chunk of 4096 lines
+2026-11-13T09:14:16.009123Z   INFO tokio::runtime: parsed chunk of 4096 lines
+[2026-11-13T09:14:16Z INFO  my_app::net] retry 2/5 after error
+2026-11-13T09:14:16.872123Z   INFO tokio::runtime: parsed chunk of 4096 lines
+2026-11-13T09:14:16.883123Z   INFO tokio::runtime: worker took 3 ms
+[2026-11-13T09:14:16Z ERROR my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:16.893123Z   WARN hyper::server: parsed chunk of 4096 lines
+2026-11-13T09:14:16.898123Z   WARN logbuch::parser: worker took 3 ms
+2026-11-13T09:14:16.900123Z  TRACE logbuch::parser: parsed chunk of 4096 lines
+[2026-11-13T09:14:16Z DEBUG my_app::net] retry 2/5 after error
+2026-11-13T09:14:16.914123Z  DEBUG tokio::runtime: parsed chunk of 4096 lines
+2026-11-13T09:14:16.916123Z  TRACE tokio::runtime: worker took 3 ms
+[2026-11-13T09:14:16Z DEBUG my_app] retry 2/5 after error
+[2026-11-13T09:14:16Z INFO  my_app::net] retry 2/5 after error
+[2026-11-13T09:14:18Z INFO  my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:18.249123Z   INFO hyper::server: accepted connection
+2026-11-13T09:14:18.260123Z   INFO tokio::runtime: worker took 3 ms
+[2026-11-13T09:14:18Z INFO  my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:18Z INFO  my_app::net] retry 2/5 after error
+[2026-11-13T09:14:18Z WARN  my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:18.289123Z   WARN tokio::runtime: accepted connection
+2026-11-13T09:14:18.299123Z   WARN hyper::server: worker took 3 ms
+[2026-11-13T09:14:18Z ERROR my_app::net] retry 2/5 after error
+2026-11-13T09:14:18.310123Z  TRACE logbuch::parser: worker took 3 ms
+[2026-11-13T09:14:18Z INFO  my_app::net] listening on 0.0.0.0:3000
+[2026-11-13T09:14:18Z DEBUG my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:18Z ERROR my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:18.331123Z  DEBUG logbuch::parser: worker took 3 ms
+[2026-11-13T09:14:18Z ERROR my_app::net] retry 2/5 after error
+[2026-11-13T09:14:18Z WARN  my_app::net] retry 2/5 after error
+2026-11-13T09:14:18.351123Z  ERROR logbuch::parser: worker took 3 ms
+2026-11-13T09:14:18.357123Z   INFO tokio::runtime: worker took 3 ms
+2026-11-13T09:14:18.357123Z   WARN hyper::server: worker took 3 ms
+2026-11-13T09:14:18.360123Z  ERROR logbuch::parser: worker took 3 ms
+[2026-11-13T09:14:18Z DEBUG my_app::net] listening on 0.0.0.0:3000
+[2026-11-13T09:14:18Z TRACE my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:18.376123Z  DEBUG logbuch::parser: accepted connection
+[2026-11-13T09:14:18Z DEBUG my_app::net] retry 2/5 after error
+[2026-11-13T09:14:18Z INFO  my_app::net] retry 2/5 after error
+[2026-11-13T09:14:18Z INFO  my_app] listening on 0.0.0.0:3000
+[2026-11-13T09:14:18Z ERROR my_app::net] listening on 0.0.0.0:3000
+[2026-11-13T09:14:18Z INFO  my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:18.414123Z  TRACE hyper::server: worker took 3 ms
+2026-11-13T09:14:18.420123Z   INFO hyper::server: parsed chunk of 4096 lines
+2026-11-13T09:14:18.421123Z   INFO tokio::runtime: parsed chunk of 4096 lines
+2026-11-13T09:14:18.427123Z   INFO tokio::runtime: worker took 3 ms
+[2026-11-13T09:14:18Z WARN  my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:18.447123Z   WARN logbuch::parser: worker took 3 ms
+2026-11-13T09:14:18.449123Z   INFO logbuch::parser: worker took 3 ms
+2026-11-13T09:14:18.450123Z   INFO hyper::server: accepted connection
+2026-11-13T09:14:18.766123Z  ERROR tokio::runtime: accepted connection
+[2026-11-13T09:14:18Z INFO  my_app::net] retry 2/5 after error
+2026-11-13T09:14:18.782123Z   INFO logbuch::parser: accepted connection
+[2026-11-13T09:14:20Z TRACE my_app::net] retry 2/5 after error
+2026-11-13T09:14:20.051123Z   INFO hyper::server: parsed chunk of 4096 lines
+2026-11-13T09:14:20.063123Z   INFO hyper::server: parsed chunk of 4096 lines
+2026-11-13T09:14:20.073123Z   INFO hyper::server: worker took 3 ms
+2026-11-13T09:14:20.077123Z   INFO logbuch::parser: accepted connection
+2026-11-13T09:14:20.080123Z   INFO hyper::server: accepted connection
+2026-11-13T09:14:20.089123Z  ERROR logbuch::parser: worker took 3 ms
+2026-11-13T09:14:20.095123Z  ERROR hyper::server: accepted connection
+[2026-11-13T09:14:20Z TRACE my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:20.113123Z   INFO tokio::runtime: parsed chunk of 4096 lines
+[2026-11-13T09:14:20Z TRACE my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:20.120123Z  TRACE hyper::server: parsed chunk of 4096 lines
+[2026-11-13T09:14:20Z DEBUG my_app] retry 2/5 after error
+2026-11-13T09:14:20.128123Z  DEBUG hyper::server: worker took 3 ms
+2026-11-13T09:14:21.411123Z   INFO hyper::server: parsed chunk of 4096 lines
+2026-11-13T09:14:21.423123Z  DEBUG tokio::runtime: parsed chunk of 4096 lines
+2026-11-13T09:14:21.434123Z  DEBUG tokio::runtime: parsed chunk of 4096 lines
+[2026-11-13T09:14:21Z DEBUG my_app::net] listening on 0.0.0.0:3000
+[2026-11-13T09:14:21Z INFO  my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:21.445123Z   INFO hyper::server: accepted connection
+[2026-11-13T09:14:21Z INFO  my_app::net] retry 2/5 after error
+2026-11-13T09:14:21.457123Z   INFO hyper::server: worker took 3 ms
+2026-11-13T09:14:21.461123Z   INFO logbuch::parser: accepted connection
+2026-11-13T09:14:21.468123Z  ERROR tokio::runtime: parsed chunk of 4096 lines
+[2026-11-13T09:14:21Z DEBUG my_app] retry 2/5 after error
+[2026-11-13T09:14:21Z INFO  my_app::net] retry 2/5 after error
+[2026-11-13T09:14:21Z WARN  my_app::net] listening on 0.0.0.0:3000
+[2026-11-13T09:14:21Z INFO  my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:21.511123Z  TRACE hyper::server: accepted connection
+2026-11-13T09:14:21.519123Z  TRACE logbuch::parser: parsed chunk of 4096 lines
+2026-11-13T09:14:21.529123Z   WARN tokio::runtime: worker took 3 ms
+[2026-11-13T09:14:21Z DEBUG my_app] retry 2/5 after error
+[2026-11-13T09:14:21Z WARN  my_app] retry 2/5 after error
+2026-11-13T09:14:21.557123Z  TRACE logbuch::parser: accepted connection
+[2026-11-13T09:14:21Z DEBUG my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:21.562123Z  DEBUG logbuch::parser: worker took 3 ms
+[2026-11-13T09:14:21Z WARN  my_app::net] listening on 0.0.0.0:3000
+[2026-11-13T09:14:21Z WARN  my_app::net] retry 2/5 after error
+[2026-11-13T09:14:21Z DEBUG my_app::net] retry 2/5 after error
+2026-11-13T09:14:21.589123Z   INFO hyper::server: accepted connection
+[2026-11-13T09:14:21Z INFO  my_app] listening on 0.0.0.0:3000
+2026-11-13T09:14:21.601123Z   INFO tokio::runtime: parsed chunk of 4096 lines
+[2026-11-13T09:14:21Z TRACE my_app::net] listening on 0.0.0.0:3000
+2026-11-13T09:14:21.605123Z  ERROR logbuch::parser: worker took 3 ms
+2026-11-13T09:14:21.612123Z   WARN tokio::runtime: parsed chunk of 4096 lines
+2026-11-13T09:14:21.621123Z   INFO hyper::server: worker took 3 ms
+[2026-11-13T09:14:21Z DEBUG my_app::net] retry 2/5 after error
+2026-11-13T09:14:21.641123Z  ERROR logbuch::parser: parsed chunk of 4096 lines
+2026-11-13T09:14:21.641123Z   INFO tokio::runtime: worker took 3 ms
+[2026-11-13T09:14:21Z INFO  my_app::net] retry 2/5 after error
+[2026-11-13T09:14:21Z DEBUG my_app] retry 2/5 after error
+2026-11-13T09:14:21.658123Z  DEBUG logbuch::parser: accepted connection
+[2026-11-13T09:14:22Z DEBUG my_app::net] listening on 0.0.0.0:3000
+[2026-11-13T09:14:22Z ERROR my_app::net] listening on 0.0.0.0:3000
+[2026-11-13T09:14:22Z DEBUG my_app::net] listening on 0.0.0.0:3000
+[2026-11-13T09:14:22Z DEBUG my_app::net] retry 2/5 after error
+2026-11-13T09:14:22.544123Z   WARN hyper::server: accepted connection
+2026-11-13T09:14:22.555123Z   INFO hyper::server: worker took 3 ms

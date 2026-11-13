@@ -1,21 +1,40 @@
-import { build } from 'esbuild';
+import { context } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 
 const src = (p) => fileURLToPath(new URL(p, import.meta.url));
+const watch = process.argv.includes('--watch');
 const alias = {
   '@logbuch/core': src('../core/src/index.ts'),
   '@logbuch/formats': src('../formats/src/index.ts'),
   '@logbuch/web': src('../web/src/index.ts'),
 };
+const log = {
+  name: 'log',
+  setup(b) {
+    b.onEnd((r) => {
+      const name = b.initialOptions.outfile.split(/[\\/]/).pop();
+      if (r.errors.length) console.error(`✗ ${name}: ${r.errors.length} error(s)`);
+      else if (watch) console.log(`✓ rebuilt ${name}`);
+    });
+  },
+};
 
-await Promise.all([
-  build({
+const ctxs = await Promise.all([
+  context({
     entryPoints: [src('src/extension.ts')], outfile: src('dist/extension.js'),
-    bundle: true, platform: 'node', format: 'cjs', target: 'node18', external: ['vscode'], sourcemap: true, alias,
+    bundle: true, platform: 'node', format: 'cjs', target: 'node18', external: ['vscode'], sourcemap: true, alias, plugins: [log],
   }),
-  build({
+  context({
     entryPoints: [src('src/webview.ts')], outfile: src('dist/webview.js'),
-    bundle: true, platform: 'browser', format: 'iife', target: 'es2022', minify: true, alias,
+    bundle: true, platform: 'browser', format: 'iife', target: 'es2022', minify: !watch, sourcemap: watch ? 'inline' : false, alias, plugins: [log],
   }),
 ]);
-console.log('logbuch-vscode built');
+
+if (watch) {
+  await Promise.all(ctxs.map((c) => c.watch()));
+  console.log('logbuch-vscode: watching for changes');
+} else {
+  await Promise.all(ctxs.map((c) => c.rebuild()));
+  await Promise.all(ctxs.map((c) => c.dispose()));
+  console.log('logbuch-vscode built');
+}

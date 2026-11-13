@@ -1,0 +1,10 @@
+{
+  "folders": [
+    { "path": "custom-format" },
+    { "path": "builtin-formats" },
+    { "path": "live-tail" }
+  ],
+  "settings": {
+    "workbench.editorAssociations": { "*.log": "logbuch.viewer" }
+  }
+}

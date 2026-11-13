@@ -76,14 +76,51 @@ Keep organisation-specific configs in the projects that use them – not in this
 ## Development
 
 ```bash
-pnpm install
-pnpm test          # vitest
-pnpm typecheck
-pnpm build
-pnpm package:vscode
+pnpm install            # once (npm works for the run commands below)
+
+npm run dev             # web: watch build + live reload + fake live sources
+npm run vscode          # VS Code: Extension Development Host with the example workspaces
+npm test                # vitest
+npm run typecheck
+npm run build
+npm run package:vscode  # .vsix in packages/vscode
 ```
 
-Then open `examples/basic/index.html`. `examples/python-websocket` contains a tiny tail-over-WebSocket server. `docs/prototype.html` is the original clickable prototype.
+### `npm run dev`
+
+Serves the repository on <http://localhost:5173> and rebuilds `@logbuch/web` on every change; open pages reload automatically.
+
+- **Example logs** – <http://localhost:5173/examples/basic/> loads the prepared logs from `examples/workspaces/` together with each workspace's `logbuch.config.json`.
+- **Fake live sources** on port 5174 – pick them in the toolbar of the basic example or use them directly:
+  - `ws://localhost:5174/ws?kind=mixed&rate=100&mode=lines` (`mode=chunks` splits lines at random positions to test reassembly)
+  - `http://localhost:5174/sse?kind=gateway&rate=50`
+  - `http://localhost:5174/stream?kind=jsonl&rate=1000`
+  - `kind`: `mixed`, `gateway` or any built-in format id; `rate`: lines per second (up to 20,000).
+
+`PORT` and `FAKE_PORT` change the ports.
+
+### `npm run vscode`
+
+Builds the extension in watch mode and opens an Extension Development Host:
+
+```bash
+npm run vscode                    # all example workspaces (multi-root)
+npm run vscode -- custom-format   # one workspace, or any folder path
+npm run vscode -- --no-live       # without the live writer
+VSCODE_BIN=code-insiders npm run vscode
+```
+
+While it runs, `examples/workspaces/live-tail/live.log` grows by about ten lines per second, so you can watch the tail. After code changes run **Developer: Reload Window** in the host. Alternatively press **F5** in this repository (“Run Logbuch extension”).
+
+### Example workspaces
+
+| Workspace | Shows |
+| --- | --- |
+| `custom-format` | Team-specific format: mapped module IDs, extra `SUCCESS` level, hidden verbosity column, `DEBUG` hidden by default, multi-line `DUMP` blocks, jump to source into `src/`. |
+| `builtin-formats` | One log per built-in format plus `mixed.log`; no configuration. |
+| `live-tail` | A file that grows while `npm run vscode` runs; times shown in local time. |
+
+`npm run samples` regenerates the prepared logs (deterministic). `docs/prototype.html` is the original clickable prototype.
 
 ## License
 

@@ -1,0 +1,67 @@
+[
+  {
+    "workspace": "builtin-formats",
+    "file": "jsonl.log",
+    "label": "Built-in: jsonl"
+  },
+  {
+    "workspace": "builtin-formats",
+    "file": "logfmt.log",
+    "label": "Built-in: logfmt"
+  },
+  {
+    "workspace": "builtin-formats",
+    "file": "syslog5424.log",
+    "label": "Built-in: syslog5424"
+  },
+  {
+    "workspace": "builtin-formats",
+    "file": "syslog3164.log",
+    "label": "Built-in: syslog3164"
+  },
+  {
+    "workspace": "builtin-formats",
+    "file": "clf.log",
+    "label": "Built-in: clf"
+  },
+  {
+    "workspace": "builtin-formats",
+    "file": "jvm.log",
+    "label": "Built-in: jvm"
+  },
+  {
+    "workspace": "builtin-formats",
+    "file": "python.log",
+    "label": "Built-in: python"
+  },
+  {
+    "workspace": "builtin-formats",
+    "file": "rust.log",
+    "label": "Built-in: rust"
+  },
+  {
+    "workspace": "builtin-formats",
+    "file": "klog.log",
+    "label": "Built-in: klog"
+  },
+  {
+    "workspace": "builtin-formats",
+    "file": "logcat.log",
+    "label": "Built-in: logcat"
+  },
+  {
+    "workspace": "builtin-formats",
+    "file": "generic.log",
+    "label": "Built-in: generic"
+  },
+  {
+    "workspace": "builtin-formats",
+    "file": "mixed.log",
+    "label": "Built-in: all formats mixed"
+  },
+  {
+    "workspace": "custom-format",
+    "file": "gateway.log",
+    "label": "Custom: gateway.log"
+  }
+]

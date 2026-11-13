@@ -6,79 +6,115 @@
 <title>Logbuch – basic example</title>
 <style>
   html, body { margin: 0; height: 100%; background: #0b0e12; color: #d6dde8; font: 13px system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
   .bar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #262e3a; flex-wrap: wrap; }
-  .bar b { margin-right: 8px; }
+  .bar b { margin-right: 4px; }
+  .sep { width: 1px; height: 22px; background: #323c4b; margin: 0 4px; }
   button, select, label.btn { background: #1b212a; color: inherit; border: 1px solid #323c4b; border-radius: 6px; padding: 4px 10px; cursor: pointer; font: inherit; }
-  logbuch-viewer { height: calc(100vh - 46px); }
+  button.on { background: #2f6fd6; border-color: #2f6fd6; color: #fff; }
+  logbuch-viewer { flex: 1; min-height: 0; }
 </style>
 </head>
 <body>
 <div class="bar">
   <b>⚓ Logbuch</b>
-  <select id="rate">
-    <option value="100">100 lines/s</option>
-    <option value="1000" selected>1,000 lines/s</option>
+  <select id="ws" title="Prepared example logs (needs npm run dev)"><option value="">Example log…</option></select>
+  <button id="big" title="Generate 100,000 lines">Load 100k</button>
+  <label class="btn">📂 Open file<input id="file" type="file" hidden></label>
+  <span class="sep"></span>
+  <select id="source" title="Live source">
+    <option value="sim">Simulated (in page)</option>
+    <option value="ws-lines">Fake WebSocket – lines</option>
+    <option value="ws-chunks">Fake WebSocket – chunks</option>
+    <option value="sse">Fake Server-Sent Events</option>
+    <option value="stream">Fake HTTP stream</option>
+  </select>
+  <select id="kind" title="Kind of fake data"><option value="mixed">all formats mixed</option><option value="gateway">custom gateway format</option></select>
+  <select id="rate" title="Lines per second">
+    <option value="10">10 lines/s</option>
+    <option value="100" selected>100 lines/s</option>
+    <option value="1000">1,000 lines/s</option>
     <option value="10000">10,000 lines/s</option>
   </select>
-  <button id="live">▶ Simulate live stream</button>
-  <button id="big">Load 100k lines</button>
-  <label class="btn">📂 Open file<input id="file" type="file" hidden></label>
+  <button id="live">▶ Connect</button>
 </div>
 <logbuch-viewer id="viewer"></logbuch-viewer>
 
-<!-- Build first: pnpm install && pnpm build -->
+<!-- Build first (npm run dev does this automatically) -->
 <script src="../../packages/web/dist/logbuch.iife.js"></script>
 <script>
-  const { customSource, BUILTIN_FORMATS } = Logbuch;
+  const { customSource, webSocketSource, eventSourceSource, readableStreamSource, BUILTIN_FORMATS } = Logbuch;
   const viewer = document.getElementById('viewer');
+  const $ = (id) => document.getElementById(id);
+  const served = !!location.port;
+  const fakeBase = served ? `${location.hostname}:${+location.port + 1}` : null;
 
-  // A custom format with its own levels and ID mappings – checked before all built-ins.
-  viewer.config = {
-    extraLevels: [{ id: 'SUCCESS', after: 'INFO', label: 'Success', color: '#46c37b', plain: 'OK', emoji: '✅' }],
-    formats: [{
-      id: 'demo-gateway', name: 'Demo gateway (custom)', variant: 'emoji',
-      patterns: ['^(?<level>[EWISD]) (?<host>[\\w-]+) (?<module>0x[0-9a-f]{2}) (?<time>\\S+) <(?<thread>[^>]+)> (?<file>[^\\s:]+):(?<line>\\d+) \\| (?<msg>.*)$'],
-      transform: { level: { map: { E: 'ERROR', W: 'WARN', I: 'INFO', S: 'SUCCESS', D: 'DEBUG' } } },
-      compose: { app: '{module}' },
-      mappings: {
-        plain: { app: { mode: 'append', values: { '0x10': 'storage', '0x11': 'net', '0x21': 'mqtt' } } },
-        emoji: { app: { mode: 'append', values: { '0x10': '💾 storage', '0x11': '🌐 net', '0x21': '📡 mqtt' } } },
-      },
-    }],
-    defaultFilters: { level: { exclude: ['DEBUG', 'TRACE'] } },
-  };
-
-  // Sample data: built-in samples plus the custom format, with fresh timestamps.
-  const samples = BUILTIN_FORMATS.flatMap((f) => f.samples ?? []);
-  let seq = 0;
-  function line() {
-    const r = Math.random();
-    if (r < 0.3) {
-      const lv = 'IISWED'[Math.floor(Math.random() * 6)];
-      const mod = ['0x10', '0x11', '0x21'][Math.floor(Math.random() * 3)];
-      return `${lv} gw-01 ${mod} ${new Date().toISOString()} <worker-${seq % 3}> src/net/client.c:${100 + (seq++ % 50)} | message ${seq}, took ${seq % 400} ms`;
-    }
-    return samples[Math.floor(Math.random() * samples.length)];
+  async function useConfig(workspace) {
+    if (!served) return;
+    viewer.config = await fetch(`../workspaces/${workspace}/logbuch.config.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
   }
-  viewer.load(Array.from({ length: 2000 }, line));
 
-  // Simulated live stream using the generic customSource interface.
+  // ---- prepared example logs ----
+  fetch('../workspaces/manifest.json').then((r) => r.json()).then((list) => {
+    for (const item of list) $('ws').add(new Option(item.label, `${item.workspace}/${item.file}`));
+  }).catch(() => { $('ws').disabled = true; $('ws').title = 'Run npm run dev to load the example logs'; });
+  async function loadExample(value) {
+    disconnect();
+    $('ws').value = value;
+    await useConfig(value.split('/')[0]);
+    viewer.load(await (await fetch(`../workspaces/${value}`)).text());
+  }
+  $('ws').onchange = () => { if ($('ws').value) loadExample($('ws').value); };
+
+  // ---- generated data ----
+  const samples = BUILTIN_FORMATS.flatMap((f) => f.samples ?? []);
+  const simLine = () => samples[Math.floor(Math.random() * samples.length)];
+  $('big').onclick = () => { disconnect(); $('ws').value = ''; viewer.config = {}; viewer.load(Array.from({ length: 100000 }, simLine)); };
+  $('file').onchange = async (ev) => { const f = ev.target.files[0]; if (f) { disconnect(); viewer.load(await f.text()); } };
+
+  // ---- live sources ----
+  if (fakeBase) {
+    fetch(`http://${fakeBase}/kinds`).then((r) => r.json()).then((kinds) => {
+      for (const k of kinds) if (![...$('kind').options].some((o) => o.value === k)) $('kind').add(new Option(`only ${k}`, k));
+    }).catch(() => {});
+  } else {
+    for (const o of $('source').options) if (o.value !== 'sim') o.disabled = true;
+  }
+
   let stop = null;
-  document.getElementById('live').onclick = (ev) => {
-    if (stop) { stop(); stop = null; ev.target.textContent = '▶ Simulate live stream'; return; }
-    const src = customSource((sink) => {
-      const t = setInterval(() => {
-        const n = Math.round(+document.getElementById('rate').value / 10);
-        sink.lines(Array.from({ length: n }, line));
-      }, 100);
-      return () => clearInterval(t);
-    });
-    stop = viewer.connect(src);
-    ev.target.textContent = '⏸ Stop';
-  };
-  document.getElementById('big').onclick = () => viewer.load(Array.from({ length: 100000 }, line));
-  document.getElementById('file').onchange = async (ev) => { const f = ev.target.files[0]; if (f) viewer.load(await f.text()); };
-  viewer.addEventListener('logbuch:open-source', (ev) => alert(`Open ${ev.detail.file}:${ev.detail.line}`));
+  function disconnect() { if (stop) { stop(); stop = null; } $('live').textContent = '▶ Connect'; $('live').classList.remove('on'); }
+  function source() {
+    const q = `kind=${$('kind').value}&rate=${$('rate').value}`;
+    switch ($('source').value) {
+      case 'ws-lines': return webSocketSource(`ws://${fakeBase}/ws?${q}&mode=lines`);
+      case 'ws-chunks': return webSocketSource(`ws://${fakeBase}/ws?${q}&mode=chunks`, { mode: 'chunks' });
+      case 'sse': return eventSourceSource(`http://${fakeBase}/sse?${q}`);
+      case 'stream': return readableStreamSource(() => fetch(`http://${fakeBase}/stream?${q}`).then((r) => r.body));
+      default: return customSource((sink) => {
+        const t = setInterval(() => sink.lines(Array.from({ length: Math.max(1, Math.round(+$('rate').value / 10)) }, simLine)), 100);
+        return () => clearInterval(t);
+      });
+    }
+  }
+  async function connect() {
+    disconnect();
+    $('ws').value = '';
+    if ($('kind').value === 'gateway' && $('source').value !== 'sim') await useConfig('custom-format'); else viewer.config = {};
+    viewer.clear();
+    stop = viewer.connect(source());
+    $('live').textContent = '⏸ Disconnect'; $('live').classList.add('on');
+  }
+  $('live').onclick = () => (stop ? disconnect() : connect());
+  for (const id of ['source', 'kind', 'rate']) $(id).addEventListener('change', () => { if (stop) connect(); });
+
+  viewer.addEventListener('logbuch:open-source', (ev) => console.info(`open ${ev.detail.file}:${ev.detail.line}`));
+
+  // start: prepared custom example when served by npm run dev, generated data otherwise
+  if (served) loadExample('custom-format/gateway.log');
+  else viewer.load(Array.from({ length: 2000 }, simLine));
+
+  // live reload while `npm run dev` is running
+  if (served) new EventSource('/esbuild').addEventListener('change', () => location.reload());
 </script>
 </body>
 </html>

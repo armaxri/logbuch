@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logbuch examples</title>
+<style>
+  body { margin: 0; background: #0b0e12; color: #d6dde8; font: 15px/1.6 system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 24px; }
+  a { color: #6aa7ff; }
+  li { margin: 8px 0; }
+  code { background: #1b212a; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  .muted { color: #8592a6; }
+</style>
+</head>
+<body>
+<main>
+  <h1>⚓ Logbuch examples</h1>
+  <ul>
+    <li><a href="basic/">Basic</a> – web component with the example workspaces, simulated live stream and 100k stress test.</li>
+    <li><a href="python-websocket/">Python WebSocket</a> – needs <code>python examples/python-websocket/server.py some.log</code>.</li>
+    <li><a href="../docs/prototype.html">Original prototype</a> – the clickable concept with built-in config editor.</li>
+  </ul>
+  <h2>Example workspaces</h2>
+  <ul>
+    <li><b>custom-format</b> – team-specific format: mapped IDs, extra level, hidden column, multi-line blocks, jump to source.</li>
+    <li><b>builtin-formats</b> – one file per built-in format plus a mixed file, no configuration.</li>
+    <li><b>live-tail</b> – a growing file (VS Code only, written by <code>npm run vscode</code>).</li>
+  </ul>
+  <p class="muted">In the browser pick them from the “Workspace file” menu on the Basic page. In VS Code run <code>npm run vscode</code>.</p>
+</main>
+<script>if (location.port) new EventSource('/esbuild').addEventListener('change', () => location.reload());</script>
+</body>
+</html>
