@@ -1,5 +1,5 @@
 import type { MetricSeries } from '@logbuch/core';
-import { esc } from './util';
+import { esc, onPress } from './util';
 import { attachZoom, type ZoomCallbacks } from './zoom';
 
 export interface ChartCallbacks extends ZoomCallbacks {
@@ -63,15 +63,13 @@ export class Charts {
     });
     this.el.addEventListener('mouseleave', () => this.cb.onCursor(null));
     const zoom = attachZoom(this.el, (canvas, x) => { const r = canvas.getBoundingClientRect(); return this.min + ((x - r.left) / Math.max(1, r.width)) * (this.max - this.min); }, cb);
+    onPress(this.el, (_ev, btn) => {
+      const name = btn.closest<HTMLElement>('[data-chart]')!.dataset.chart!;
+      const metrics = this.charts.find((c) => c.name === name)?.series.map((s) => s.metric) ?? [name];
+      for (const m of new Set(metrics)) btn.dataset.ca === 'edit' ? this.cb.onEdit(m) : this.cb.onRemove(m);
+    }, '[data-ca]');
     this.el.addEventListener('click', (ev) => {
-      const t = ev.target as HTMLElement;
-      const btn = t.closest<HTMLButtonElement>('[data-ca]');
-      if (btn) {
-        const name = btn.closest<HTMLElement>('[data-chart]')!.dataset.chart!;
-        const metrics = this.charts.find((c) => c.name === name)?.series.map((s) => s.metric) ?? [name];
-        for (const m of new Set(metrics)) btn.dataset.ca === 'edit' ? this.cb.onEdit(m) : this.cb.onRemove(m);
-        return;
-      }
+      if ((ev.target as HTMLElement).closest('[data-ca]')) return;
       const c = this.chartAt(ev);
       if (!c || zoom.dragged()) return;
       const key = this.timeAt(c, ev);

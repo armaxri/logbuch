@@ -12,7 +12,7 @@ import { Charts } from './charts';
 import { StateLanes } from './states';
 import { openFormatStudio } from './studio';
 import { htmlReport, markdownReport, type ReportData, type ReportLine } from './report';
-import { cleanMenu, copyText, download, esc, fmtN, hue, menuHtml, short, type MenuItem } from './util';
+import { cleanMenu, copyText, download, esc, fmtN, hue, menuHtml, onPress, short, type MenuItem } from './util';
 
 const ROW_H = 22;
 const ROW_H_WRAP = 52;
@@ -210,6 +210,8 @@ export class LogbuchViewer extends HTMLElement {
   private restoring = false;
   private loading: number | null = null;
   private watchNotified = new Map<string, number>();
+  /** Watch name → time until which closed notification cards stay closed. */
+  private noticeSnooze = new Map<string, number>();
   private timeline!: Timeline;
   private charts!: Charts;
   private runtimeMetrics: MetricDefinition[] = [];
@@ -577,7 +579,7 @@ export class LogbuchViewer extends HTMLElement {
       alert = w.threshold ? rate >= w.threshold && now - last > 30_000 : now - last > 3_000;
       if (alert) {
         this.watchAlertAt.set(w.name, now);
-        if (this.getAttribute('notify') !== 'host') this.showNotice(w, e, rate);
+        if (this.getAttribute('notify') !== 'host' && (this.noticeSnooze.get(w.name) ?? 0) < Date.now()) this.showNotice(w, e, rate);
         if (notify === 'system' && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
           try { new Notification(`Logbuch: ${w.name}`, { body: `${w.threshold ? `${rate}/min · ` : ''}${e.raw.slice(0, 180)}`, tag: `logbuch-${w.name}` }); } catch { /* not allowed here */ }
         }
@@ -599,8 +601,13 @@ export class LogbuchViewer extends HTMLElement {
       card.className = 'notice';
       card.dataset.w = w.name;
       card.dataset.n = '0';
-      card.innerHTML = '<div class="nh"><b></b><span></span><button title="Dismiss">✕</button></div><div class="nb" title="Click to show this line"></div>';
-      card.querySelector('button')!.addEventListener('click', () => card!.remove());
+      card.innerHTML = '<div class="nh"><b></b><span></span><button data-n="mute" title="Turn notifications for this watch off (bell in the Watches list turns them on again)">🔕</button><button data-n="close" title="Close (no new card for this watch for 5 minutes)">✕</button></div><div class="nb" title="Click to show this line"></div>';
+      const c = card;
+      onPress(c, (_ev, b) => {
+        if (b.dataset.n === 'mute') { this.watchNotify[w.name] = false; this.renderWatches(); this.stateChanged(); this.toast(`Notifications for “${w.name}” are off – the bell in Watches turns them on again`); }
+        else { this.noticeSnooze.set(w.name, Date.now() + 5 * 60_000); }
+        c.remove();
+      }, '[data-n]');
       host.appendChild(card);
     }
     const n = +(card.dataset.n ?? 0) + 1;
@@ -1015,7 +1022,7 @@ export class LogbuchViewer extends HTMLElement {
     <div data-k="tlHost"></div>
     <div class="panels" data-k="panels"><div class="zoombar" data-k="zoombar"></div><div data-k="chHost"></div><div data-k="smHost"></div></div>
     <div class="panels-rz" data-k="panelsRz" title="Drag to resize charts and state lanes · double-click: automatic size"></div>
-    <div class="scroller" data-k="scroller" part="table" tabindex="0"><div class="progress" data-k="progress" style="width:0"></div><div class="grid hdr" data-k="hdr"></div><div class="rj top"><button data-k="rjUp" title="The selected time range is above">▲ Back to the time range</button></div><div class="spacer" data-k="spacer"></div><div class="emptyview" data-k="emptyView"></div><div class="rj bottom"><button data-k="rjDown" title="The selected time range is below">▼ Back to the time range</button></div></div>
+    <div class="scroller" data-k="scroller" part="table" tabindex="0"><div class="progress" data-k="progress" style="width:0"></div><div class="grid hdr" data-k="hdr"></div><div class="rj top"><button data-k="rjUp" title="The time range is above – jump to its last line">▲ To the end of the time range</button></div><div class="spacer" data-k="spacer"></div><div class="emptyview" data-k="emptyView"></div><div class="rj bottom"><button data-k="rjDown" title="The time range is below – jump to its first line">▼ To the start of the time range</button></div></div>
     <div class="dock" data-k="dock" part="detail">
       <div class="dock-rz" data-k="dockRz" title="Drag to resize"></div>
       <div class="dock-head"><span class="t" data-k="dockTitle">Line details</span>
@@ -1056,15 +1063,13 @@ export class LogbuchViewer extends HTMLElement {
       ...this.zoomCallbacks(),
     });
     this.els.smHost.replaceWith(this.lanes.el);
-    this.els.zoombar.addEventListener('click', (ev) => {
-      const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-z]');
-      if (!b) return;
+    onPress(this.els.zoombar, (_ev, b) => {
       if (b.dataset.z === 'reset') this.setZoom(null);
       else if (b.dataset.z === 'filter' && this.zoom) this.setTimeRange(this.zoom.from, this.zoom.to);
       else if (b.dataset.z === 'chart') this.editMetric(undefined, { by: this.defaultSplit() });
       else if (b.dataset.z === 'state') this.editMachine(undefined, { key: this.defaultSplit() });
       else if (b.dataset.z === 'in' || b.dataset.z === 'out') { const r = this.zoom ?? { from: this.fullRange.min, to: this.fullRange.max }; this.zoomBy(b.dataset.z === 'in' ? 0.5 : 2, (r.from + r.to) / 2); }
-    });
+    }, '[data-z]');
     this.dialogs = new Dialogs();
     this.els.root.appendChild(this.dialogs.el);
     this.bind();
@@ -1149,12 +1154,11 @@ export class LogbuchViewer extends HTMLElement {
     this.els.dockFold.addEventListener('click', () => { this.dockCollapsed = !this.dockCollapsed; this.applyLayout(); this.stateChanged(); });
     this.els.dock.querySelector('.dock-head')!.addEventListener('dblclick', (ev) => { if ((ev.target as HTMLElement).closest('button')) return; this.dockCollapsed = !this.dockCollapsed; this.applyLayout(); this.stateChanged(); });
     this.els.dockClose.addEventListener('click', () => { this.dockClosedByUser = true; this.detail = 'none'; this.stateChanged(); });
-    this.els.status.addEventListener('click', (ev) => {
-      if (!(ev.target as HTMLElement).closest('[data-open-dock]')) return;
+    onPress(this.els.status, () => {
       this.dockClosedByUser = false; this.dockCollapsed = false; this.detail = 'panel';
       if (this.lastDetail) this.renderDetail(this.lastDetail);
       this.stateChanged();
-    });
+    }, '[data-open-dock]');
     followBtn.addEventListener('click', () => { this.follow = !this.follow; this.syncFollow(); if (this.follow) this.toEnd(); });
     tz.addEventListener('change', async () => {
       const v = (tz as HTMLSelectElement).value;
@@ -1233,10 +1237,20 @@ export class LogbuchViewer extends HTMLElement {
         this.setSearch(this.search.query.replace(new RegExp(`([:,])${old}(?=$|[\\s,])`), (_m, pre) => `${pre}${b.dataset.ev}`));
       }
     });
-    for (const k of ['rjUp', 'rjDown']) this.els[k].addEventListener('click', () => { if (this.inRange.first >= 0) { this.follow = false; this.syncFollow(); this.scrollToIndex(this.inRange.first); } });
-    chips.addEventListener('click', (ev) => {
-      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button');
-      if (!b) return;
+    // from above (▼): first line of the range at the top; from below (▲): last line of the range at the bottom
+    const toRange = (fromBelow: boolean) => {
+      if (this.inRange.first < 0) return;
+      this.follow = false; this.syncFollow();
+      const sc = this.els.scroller;
+      this.autoScroll = true;
+      sc.scrollTop = fromBelow
+        ? Math.max(0, (this.inRange.last + 1) * this.rowH + 26 - sc.clientHeight + this.rowH)
+        : Math.max(0, this.inRange.first * this.rowH - this.rowH);
+      this.renderRows();
+    };
+    onPress(this.els.rjUp, () => toRange(true), 'button');
+    onPress(this.els.rjDown, () => toRange(false), 'button');
+    onPress(chips, (_ev, b) => {
       if (b.dataset.tmode) { this.timeMode = this.timeMode === 'dim' ? 'hide' : 'dim'; this.scrollToRange = true; this.refresh(); return; }
       if (b.dataset.clear) { this.clearFilters(); return; }
       if (b.dataset.watch) { this.store.removeWatch(b.dataset.watch); this.stateChanged(); return; }
@@ -1277,12 +1291,10 @@ export class LogbuchViewer extends HTMLElement {
     });
     hdr.addEventListener('dblclick', (ev) => { if (!(ev.target as HTMLElement).closest('.rz')) this.openMenu(this.columnMenu(), hdr); });
     this.bindHeaderDrag(hdr);
-    this.els.status.addEventListener('click', (ev) => {
-      const w = (ev.target as HTMLElement).closest<HTMLElement>('[data-wname]');
-      if (!w) return;
+    onPress(this.els.status, (_ev, w) => {
       const def = this.store.watchStatus().find((x) => x.name === w.dataset.wname);
       if (def) this.showOnlyWatch(def);
-    });
+    }, '[data-wname]');
     this.addEventListener('keydown', (ev) => this.onKey(ev));
 
     // sidebar

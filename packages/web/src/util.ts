@@ -71,3 +71,23 @@ export function cleanMenu(items: MenuItem[]): MenuItem[] {
   while (cleaned.length && cleaned[cleaned.length - 1].sep) cleaned.pop();
   return cleaned;
 }
+
+/**
+ * Act on mouse-down instead of click for buttons inside `el`. Containers that are re-rendered while live data
+ * arrives would lose clicks whose mouse-down and mouse-up land on different (replaced) elements.
+ */
+export function onPress(el: HTMLElement, fn: (ev: MouseEvent, button: HTMLElement) => void, selector = 'button'): void {
+  el.addEventListener('mousedown', (ev) => {
+    if (ev.button !== 0) return;
+    const b = (ev.target as HTMLElement).closest<HTMLElement>(selector);
+    if (!b || !el.contains(b) || (b as HTMLButtonElement).disabled) return;
+    ev.preventDefault();
+    fn(ev, b);
+  });
+  // keyboard activation (Enter/Space on a focused button) still arrives as click with detail 0
+  el.addEventListener('click', (ev) => {
+    if (ev.detail !== 0) return;
+    const b = (ev.target as HTMLElement).closest<HTMLElement>(selector);
+    if (b && el.contains(b)) fn(ev, b);
+  });
+}

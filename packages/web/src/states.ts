@@ -1,5 +1,5 @@
 import type { MachineResult, StateSegment, StateTransition } from '@logbuch/core';
-import { esc } from './util';
+import { esc, onPress } from './util';
 import { attachZoom, type ZoomCallbacks } from './zoom';
 
 export interface StateLanesCallbacks extends ZoomCallbacks {
@@ -63,11 +63,13 @@ export class StateLanes {
     });
     this.el.addEventListener('mouseleave', () => { this.setHover(null); this.cb.onCursor(null); });
     const zoom = attachZoom(this.el, (canvas, x) => { const r = canvas.getBoundingClientRect(); return this.min + ((x - r.left) / Math.max(1, r.width)) * (this.max - this.min); }, cb);
+    onPress(this.el, (_ev, b) => {
+      if (b.dataset.viol) { this.nextViolation(b.dataset.viol); return; }
+      const n = b.closest<HTMLElement>('[data-machine]')!.dataset.machine!;
+      if (b.dataset.sa === 'edit') this.cb.onEdit(n); else this.cb.onRemove(n);
+    }, '[data-viol],[data-sa]');
     this.el.addEventListener('click', (ev) => {
-      const v = (ev.target as HTMLElement).closest<HTMLElement>('[data-viol]');
-      if (v) { this.nextViolation(v.dataset.viol!); return; }
-      const act = (ev.target as HTMLElement).closest<HTMLElement>('[data-sa]');
-      if (act) { const n = act.closest<HTMLElement>('[data-machine]')!.dataset.machine!; if (act.dataset.sa === 'edit') this.cb.onEdit(n); else this.cb.onRemove(n); return; }
+      if ((ev.target as HTMLElement).closest('[data-viol],[data-sa]')) return;
       const hit = this.hit(ev);
       if (!hit || zoom.dragged()) return;
       // a click near a transition jumps to it, otherwise to the start of the state
