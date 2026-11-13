@@ -5,6 +5,8 @@ import { attachZoom, type ZoomCallbacks } from './zoom';
 export interface StateLanesCallbacks extends ZoomCallbacks {
   onJump(id: number): void;
   onCursor(t: number | null): void;
+  onEdit(machine: string): void;
+  onRemove(machine: string): void;
   formatTime(key: number): string;
 }
 
@@ -48,6 +50,8 @@ export class StateLanes {
   private hover: { b: Block; lane: number; seg: StateSegment } | null = null;
   private violationIdx = new Map<string, number>();
   private defColors: Record<string, Record<string, string> | undefined> = {};
+  /** Machines from the configuration (✕ hides them instead of removing). */
+  configured = new Set<string>();
 
   constructor(private readonly cb: StateLanesCallbacks) {
     this.el = document.createElement('div');
@@ -62,6 +66,8 @@ export class StateLanes {
     this.el.addEventListener('click', (ev) => {
       const v = (ev.target as HTMLElement).closest<HTMLElement>('[data-viol]');
       if (v) { this.nextViolation(v.dataset.viol!); return; }
+      const act = (ev.target as HTMLElement).closest<HTMLElement>('[data-sa]');
+      if (act) { const n = act.closest<HTMLElement>('[data-machine]')!.dataset.machine!; if (act.dataset.sa === 'edit') this.cb.onEdit(n); else this.cb.onRemove(n); return; }
       const hit = this.hit(ev);
       if (!hit || zoom.dragged()) return;
       // a click near a transition jumps to it, otherwise to the start of the state
@@ -114,6 +120,7 @@ export class StateLanes {
       this.blocks = results.map((r) => {
         const box = document.createElement('div');
         box.className = 'smachine';
+        box.dataset.machine = r.name;
         const head = document.createElement('div');
         head.className = 'legend shead';
         const canvas = document.createElement('canvas');
@@ -124,6 +131,7 @@ export class StateLanes {
     }
     this.blocks.forEach((b, i) => {
       b.r = results[i];
+      b.box.dataset.machine = b.r.name;
       b.colors = new Map(b.r.states.map((s, k) => [s, stateColor(s, k, this.defColors[b.r.name])]));
       this.drawBase(b);
       this.renderHead(b);
@@ -140,7 +148,10 @@ export class StateLanes {
       ? `<span class="when">${esc(b.r.instances[h.lane]?.key || b.r.name)} · <b>${esc(h.seg.state)}</b> · ${esc(this.cb.formatTime(h.seg.from))} → ${esc(this.cb.formatTime(h.seg.to))} (${esc(dur(h.seg.to - h.seg.from))})</span>`
       : `${b.r.states.map((s) => `<span class="li"><i style="background:${esc(b.colors.get(s)!)}"></i>${esc(s)}</span>`).join('')}`;
     const viol = b.r.violations ? `<button class="viol" data-viol="${esc(b.r.name)}" title="Jump to the next transition that is not allowed">⚠ ${b.r.violations} unexpected</button>` : '';
-    b.head.innerHTML = `<span class="cn">${esc(b.r.name)} <span class="u">(${b.r.instances.length} ${b.r.instances.length === 1 ? 'instance' : 'instances'})</span></span>${info}<span class="sp"></span>${viol}`;
+    const cfg = this.configured.has(b.r.name);
+    b.head.innerHTML = `<span class="cn">${esc(b.r.name)} <span class="u">(${b.r.instances.length} ${b.r.instances.length === 1 ? 'instance' : 'instances'})</span></span>${info}<span class="sp"></span>${viol}`
+      + `<button data-sa="edit" title="${cfg ? 'Edit (saves your own copy instead of the configured one)' : 'Edit how states are read'}">✎</button>`
+      + `<button data-sa="remove" title="${cfg ? 'Hide (from configuration)' : 'Remove'}">✕</button>`;
   }
 
   private drawBase(b: Block) {
@@ -157,7 +168,7 @@ export class StateLanes {
     const cs = getComputedStyle(this.el);
     const fg = cs.getPropertyValue('--lb-fg').trim() || '#d6dde8';
     const bg = cs.getPropertyValue('--lb-panel').trim() || '#151a21';
-    g.font = `${11 * dpr}px ${cs.getPropertyValue('--lb-font-ui').trim() || 'system-ui, sans-serif'}`;
+    g.font = `${11 * dpr}px ${cs.getPropertyValue('--lb-ui').trim() || 'system-ui, sans-serif'}`;
     g.textBaseline = 'middle';
     b.r.instances.forEach((inst, lane) => {
       const y = lane * LANE * dpr, h = (LANE - 4) * dpr, top = y + 2 * dpr;

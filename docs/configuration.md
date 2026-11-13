@@ -261,4 +261,12 @@ VS Code opens `.log`, `.log.*`, `.gz`, `.zip`, `.tgz` and `.tar` with Logbuch on
 | `transitions` | Allowed changes (`A->B`, `*` = any). Others are marked red and counted (**⚠ n unexpected** jumps through them). |
 | `colors` | Colour per state; otherwise chosen by name (RUNNING/ONLINE green, DEGRADED amber, RECONNECTING violet, OFFLINE/ERROR red …). |
 
+**In the UI:** right-click a line → **Track as a state** offers “Track ‹key› as a state” when the line contains something like `state=RUNNING`, “New state machine: this line sets a state …” (a rule from this line, you type the state name), or “Add this line to ‹machine›”. **＋ State machine** in the chart bar and **⋯ → Add state machine…** open the same editor, with a live preview of lanes, states and transitions. ✎ edits (a configured machine is saved as your own copy), ✕ removes (or hides a configured one; **⋯ → Show hidden state machines** brings it back). Machines made in the UI are saved in the state (`stateMachines`).
+
 Repeating the current state is not a transition. Lanes follow the filters; hover shows state, start, end and duration; click jumps to the line that started the state (or to a nearby transition). **⋯ → Show state machines** hides the lanes.
+
+## Time range, empty results and value suggestions
+
+- A time range (drag on the timeline, or **Focus table on this range** in the zoom bar) keeps all lines in the table: lines outside are **dimmed**, the edges of the range are marked, and **▲/▼ Back to the time range** appears when you scroll away. The time chip switches between *others dimmed* and *others hidden*. Charts and state lanes zoom to the range.
+- When filters leave no line, the table says why: what hides the lines, and for field filters without an exact match (e.g. `thread:io`) the values that contain the text, a one-click `thread:*io*`, **Clear search** and **Clear all filters**.
+- Typing `field:` in the search box lists the values of that field with counts (↑ ↓ Enter or click).

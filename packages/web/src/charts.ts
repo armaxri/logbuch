@@ -170,7 +170,7 @@ export class Charts {
     const when = this.cursor != null ? `<span class="when">${esc(this.cb.formatTime(this.cursor))}</span>` : '';
     c.legend.innerHTML = `<span class="cn">${esc(c.name)}${count ? ' <span class="u">per interval</span>' : unit ? ` <span class="u">(${esc(unit.trim())})</span>` : ''}</span>${items}${when}<span class="sp"></span>`
       + `<span class="range">${count ? '' : `${esc(fmt(c.lo))} – ${esc(fmt(c.hi))}`}</span>`
-      + (own ? '<button data-ca="edit" title="Edit">✎</button>' : '')
+      + `<button data-ca="edit" title="${own ? 'Edit' : 'Edit (saves your own copy instead of the configured chart)'}">✎</button>`
       + `<button data-ca="remove" title="${own ? 'Remove chart' : 'Hide chart (from configuration)'}">✕</button>`;
   }
 
