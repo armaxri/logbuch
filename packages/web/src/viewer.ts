@@ -53,6 +53,8 @@ export interface ViewerState {
   watches?: WatchDefinition[];
   views?: ViewDefinition[];
   theme?: 'auto' | 'light' | 'dark';
+  sidebar?: { width?: number; hidden?: boolean };
+  details?: { height?: number; collapsed?: boolean; hidden?: boolean };
   /** Display override per field and for all fields (alias/original). */
   displayModes?: Record<string, DisplayMode>;
   displayAll?: DisplayMode;
@@ -124,6 +126,12 @@ export class LogbuchViewer extends HTMLElement {
   private displayAll: DisplayMode | undefined;
   private subItems: MenuItem[] = [];
   private menuOpenedAt = 0;
+  private sideWidth = 290;
+  private sideHidden = false;
+  private dockHeight = 220;
+  private dockCollapsed = false;
+  private dockClosedByUser = false;
+  private lastDetail: LogEntry | null = null;
   private longPress: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | null = null;
   private mql = typeof matchMedia !== 'undefined' ? matchMedia('(prefers-color-scheme: light)') : null;
   private context = 0;
@@ -328,6 +336,8 @@ export class LogbuchViewer extends HTMLElement {
       theme: this.themeMode === 'auto' ? undefined : this.themeMode,
       displayModes: Object.keys(this.displayModes).length ? { ...this.displayModes } : undefined,
       displayAll: this.displayAll,
+      sidebar: { width: this.sideWidth, hidden: this.sideHidden || undefined },
+      details: { height: this.dockHeight, collapsed: this.dockCollapsed || undefined, hidden: this.dockClosedByUser || undefined },
     };
   }
 
@@ -356,6 +366,12 @@ export class LogbuchViewer extends HTMLElement {
     if (!this.hasAttribute('theme')) { this.themeMode = st.theme ?? 'auto'; this.applyTheme(); }
     this.displayModes = { ...(st.displayModes ?? {}) };
     this.displayAll = st.displayAll;
+    if (st.sidebar?.width) this.sideWidth = st.sidebar.width;
+    this.sideHidden = !!st.sidebar?.hidden;
+    if (st.details?.height) this.dockHeight = st.details.height;
+    this.dockCollapsed = !!st.details?.collapsed;
+    if (!this.hasAttribute('detail')) { this.dockClosedByUser = !!st.details?.hidden; this.detailMode = this.dockClosedByUser ? 'none' : 'panel'; }
+    this.applyLayout();
     this.pendingBookmarkLines = st.bookmarks ?? [];
     if (this.pendingBookmarkLines.length && this.store.entries.length) {
       const lines = new Set(this.pendingBookmarkLines);
@@ -443,7 +459,39 @@ export class LogbuchViewer extends HTMLElement {
   get detail(): 'panel' | 'none' { return this.detailMode; }
   set detail(mode: 'panel' | 'none') {
     this.detailMode = mode === 'none' ? 'none' : 'panel';
-    if (this.detailMode === 'none') this.els.detail.classList.remove('on');
+    this.applyLayout();
+  }
+
+  /** Apply sidebar width/visibility and the details dock (height, collapsed, hidden). */
+  private applyLayout() {
+    if (!this.els) return;
+    const root = this.els.root;
+    root.style.setProperty('--side-w', `${this.sideWidth}px`);
+    root.classList.toggle('side-hidden', this.sideHidden);
+    this.els.sideBtn.classList.toggle('on', !this.sideHidden);
+    this.els.sideBtn.title = this.sideHidden ? 'Show filters sidebar' : 'Hide filters sidebar';
+    const dock = this.els.dock;
+    dock.style.setProperty('--dock-h', `${this.dockHeight}px`);
+    dock.classList.toggle('hidden', this.detailMode === 'none');
+    dock.classList.toggle('collapsed', this.dockCollapsed);
+    this.els.dockFold.textContent = this.dockCollapsed ? '▴' : '▾';
+    this.els.dockFold.title = this.dockCollapsed ? 'Expand' : 'Collapse';
+    this.renderStatus();
+    this.renderRows();
+  }
+
+  /** Drag helper for the sidebar and dock resizers. */
+  private dragResize(handle: HTMLElement, onMove: (dx: number, dy: number) => void) {
+    handle.addEventListener('mousedown', (ev) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      const x0 = ev.clientX, y0 = ev.clientY;
+      handle.classList.add('dragging');
+      const mv = (e: MouseEvent) => onMove(e.clientX - x0, e.clientY - y0);
+      const up = () => { handle.classList.remove('dragging'); window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); this.renderRows(); this.renderTimeline(); this.stateChanged(); };
+      window.addEventListener('mousemove', mv);
+      window.addEventListener('mouseup', up);
+    });
   }
 
   /** Build export content. Dispatches `logbuch:export`; downloads unless the event is cancelled. */
@@ -518,18 +566,18 @@ export class LogbuchViewer extends HTMLElement {
   private render() {
     this.shadow.innerHTML = `<style>${STYLES}</style>
 <div class="root" part="root">
-  <aside part="sidebar">
+  <div class="side-wrap"><aside part="sidebar">
     <label class="chk"><input type="checkbox" data-k="unparsed" checked> Show unparsed lines</label>
     <div data-k="facets"></div>
     <details class="fmtbox" data-k="fmtBox"><summary data-k="fmtSum">Formats</summary>
       <div class="fmts" data-k="fmts"></div>
       <div class="hint">First match wins: custom formats are tried first, then built-ins. Aa = plain, 😀 = emoji.</div>
     </details>
-  </aside>
+  </aside><div class="side-rz" data-k="sideRz" title="Drag to resize · double-click to hide"></div></div>
   <main>
     <div data-k="banner"></div>
     <div class="toolbar" part="toolbar">
-      <button class="btn side-btn" data-k="sideBtn">☰ Filters</button>
+      <button class="btn side-btn on" data-k="sideBtn" title="Hide filters sidebar">☰</button>
       <div class="search" data-k="searchBox">
         <input data-k="q" placeholder="Search or filter: level:error -module:mqtt &quot;text&quot; /regex/ (Enter: next match)" spellcheck="false" autocomplete="off">
         <span class="cnt" data-k="qcnt"></span>
@@ -551,7 +599,12 @@ export class LogbuchViewer extends HTMLElement {
     <div class="chips" data-k="chips"></div>
     <div data-k="tlHost"></div>
     <div class="scroller" data-k="scroller" part="table" tabindex="0"><div class="progress" data-k="progress" style="width:0"></div><div class="grid hdr" data-k="hdr"></div><div class="spacer" data-k="spacer"></div></div>
-    <div class="detail" data-k="detail" part="detail"></div>
+    <div class="dock" data-k="dock" part="detail">
+      <div class="dock-rz" data-k="dockRz" title="Drag to resize"></div>
+      <div class="dock-head"><span class="t" data-k="dockTitle">Line details</span>
+        <button data-k="dockFold" title="Collapse">▾</button><button data-k="dockClose" title="Hide line details">✕</button></div>
+      <div class="detail" data-k="detail"><div class="empty">Select a line to see its fields, mapped values and the raw text.</div></div>
+    </div>
     <div class="status" data-k="status" part="status"></div>
   </main>
   <div class="ctx" data-k="ctx" role="menu"></div>
@@ -570,6 +623,7 @@ export class LogbuchViewer extends HTMLElement {
     this.dialogs = new Dialogs();
     this.els.root.appendChild(this.dialogs.el);
     this.bind();
+    this.applyLayout();
   }
 
   private bind() {
@@ -593,7 +647,30 @@ export class LogbuchViewer extends HTMLElement {
     }));
 
     // toolbar
-    sideBtn.addEventListener('click', () => this.els.root.classList.toggle('side-open'));
+    sideBtn.addEventListener('click', () => {
+      if (this.els.root.classList.contains('narrow')) { this.els.root.classList.toggle('side-open'); return; }
+      this.sideHidden = !this.sideHidden; this.applyLayout(); this.renderTimeline(); this.stateChanged();
+    });
+    let sideW0 = 0;
+    this.els.sideRz.addEventListener('mousedown', () => { sideW0 = this.sideWidth; }, true);
+    this.dragResize(this.els.sideRz, (dx) => { this.sideWidth = Math.max(180, Math.min(700, sideW0 + dx)); this.els.root.style.setProperty('--side-w', `${this.sideWidth}px`); });
+    this.els.sideRz.addEventListener('dblclick', () => { this.sideHidden = true; this.applyLayout(); this.stateChanged(); });
+    let dockH0 = 0;
+    this.els.dockRz.addEventListener('mousedown', () => { dockH0 = this.dockHeight; }, true);
+    this.dragResize(this.els.dockRz, (_dx, dy) => {
+      const max = Math.max(120, this.els.root.clientHeight - 160);
+      this.dockHeight = Math.max(60, Math.min(max, dockH0 - dy));
+      this.els.dock.style.setProperty('--dock-h', `${this.dockHeight}px`);
+    });
+    this.els.dockFold.addEventListener('click', () => { this.dockCollapsed = !this.dockCollapsed; this.applyLayout(); this.stateChanged(); });
+    this.els.dock.querySelector('.dock-head')!.addEventListener('dblclick', (ev) => { if ((ev.target as HTMLElement).closest('button')) return; this.dockCollapsed = !this.dockCollapsed; this.applyLayout(); this.stateChanged(); });
+    this.els.dockClose.addEventListener('click', () => { this.dockClosedByUser = true; this.detail = 'none'; this.stateChanged(); });
+    this.els.status.addEventListener('click', (ev) => {
+      if (!(ev.target as HTMLElement).closest('[data-open-dock]')) return;
+      this.dockClosedByUser = false; this.dockCollapsed = false; this.detail = 'panel';
+      if (this.lastDetail) this.renderDetail(this.lastDetail);
+      this.stateChanged();
+    });
     followBtn.addEventListener('click', () => { this.follow = !this.follow; this.syncFollow(); if (this.follow) this.toEnd(); });
     tz.addEventListener('change', async () => {
       const v = (tz as HTMLSelectElement).value;
@@ -671,7 +748,7 @@ export class LogbuchViewer extends HTMLElement {
 
     // table
     scroller.addEventListener('scroll', () => {
-      this.closeMenu();
+      if (!this.autoScroll) this.closeMenu(); // new lines (follow) must not close open menus
       this.renderRows();
       const atEnd = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4;
       if (!atEnd && this.follow && !this.autoScroll) { this.follow = false; this.syncFollow(); }
@@ -1613,7 +1690,8 @@ export class LogbuchViewer extends HTMLElement {
       { label: 'Show timeline', checked: this.showTimeline, action: () => { this.showTimeline = !this.showTimeline; this.renderTimeline(); this.stateChanged(); } },
       { label: 'Wrap long messages (3 lines)', checked: this.wrap, action: () => { this.setWrap(!this.wrap); this.stateChanged(); } },
       { label: 'Query syntax in search box', checked: this.querySyntax, action: () => { this.querySyntax = !this.querySyntax; this.refresh(); } },
-      { label: 'Show line details below the table', checked: this.detailMode === 'panel', action: () => { this.detail = this.detailMode === 'panel' ? 'none' : 'panel'; } },
+      { label: 'Show line details panel', checked: this.detailMode === 'panel', action: () => { this.dockClosedByUser = this.detailMode === 'panel'; this.detail = this.detailMode === 'panel' ? 'none' : 'panel'; if (this.lastDetail) this.renderDetail(this.lastDetail); this.stateChanged(); } },
+      { label: 'Show filters sidebar', checked: !this.sideHidden, action: () => { this.sideHidden = !this.sideHidden; this.applyLayout(); this.stateChanged(); } },
       { label: 'Keyboard shortcuts', hint: '?', action: () => this.showHelp() },
     ];
   }
@@ -1640,7 +1718,6 @@ export class LogbuchViewer extends HTMLElement {
     if (ev.key === 'Escape') {
       if (this.dialogs.open) this.dialogs.dismiss();
       else if (this.els.ctx.classList.contains('on')) this.closeMenu();
-      else if (this.els.detail.classList.contains('on')) this.els.detail.classList.remove('on');
       else if (this.selection.size) { this.selection.clear(); this.selected = null; this.renderRows(); this.renderStatus(); }
       return;
     }
@@ -1703,20 +1780,21 @@ export class LogbuchViewer extends HTMLElement {
 
   private renderDetail(e: LogEntry) {
     this.dispatchEvent(new CustomEvent('logbuch:detail', { detail: this.describe(e), bubbles: true, composed: true }));
+    this.lastDetail = e;
     if (this.detailMode === 'none') return;
-    const d = this.els.detail;
-    d.classList.add('on');
+    const d = this.els.detail, title = this.els.dockTitle;
     if (e.unparsed) {
-      d.innerHTML = `<div class="dh"><span style="color:var(--lb-unparsed)">Unparsed line – no enabled format matched.</span><button class="btn" data-close>✕</button></div><div class="raw">${esc(e.raw)}</div>`;
-    } else {
-      const rows = Object.entries(e.fields).map(([k, v]) => {
-        const dv = this.store.display(e, k, v);
-        return `<tr><td>${esc(k)}</td><td>${esc(v)}${dv !== v ? ` <span style="color:var(--lb-accent)">→ ${esc(dv)}</span>` : ''}</td></tr>`;
-      }).join('');
-      const ts = e.ts != null ? `<tr><td>resolved</td><td>${esc(this.store.timeText(e, 'utc'))}</td></tr>` : '';
-      d.innerHTML = `<div class="dh"><span>Line ${fmtN(e.line + 1)} · format <b>${esc(e.format!.name)}</b> · ${esc(e.format!.variant)}${e.extra ? ` · ${e.extra.length} continuation lines` : ''}</span><button class="btn" data-close>✕</button></div><table>${rows}${ts}</table><div class="raw">${esc(e.raw)}</div>`;
+      title.innerHTML = `Line <b>${fmtN(e.line + 1)}</b> · <span style="color:var(--lb-unparsed)">unparsed – no enabled format matched</span>`;
+      d.innerHTML = `<div class="raw">${esc(e.raw)}</div>`;
+      return;
     }
-    d.querySelector('[data-close]')!.addEventListener('click', () => d.classList.remove('on'));
+    const rows = Object.entries(e.fields).map(([k, v]) => {
+      const dv = this.store.display(e, k, v);
+      return `<tr><td>${esc(k)}</td><td>${esc(v)}${dv !== v ? ` <span style="color:var(--lb-accent)">→ ${esc(dv)}</span>` : ''}</td></tr>`;
+    }).join('');
+    const ts = e.ts != null ? `<tr><td>resolved</td><td>${esc(this.store.timeText(e, 'utc'))}</td></tr>` : '';
+    title.innerHTML = `Line <b>${fmtN(e.line + 1)}</b> · format <b>${esc(e.format!.name)}</b> · ${esc(e.format!.variant)}${e.extra ? ` · ${e.extra.length} continuation lines` : ''}`;
+    d.innerHTML = `<table>${rows}${ts}</table><div class="raw">${esc(e.raw)}</div>`;
   }
 
   private renderStatus() {
@@ -1734,7 +1812,8 @@ export class LogbuchViewer extends HTMLElement {
       + (this.bookmarks.size ? `<span>bookmarks <b>${this.bookmarks.size}</b></span>` : '')
       + (this.anchors.length ? `<span>anchors <b>${this.anchors.length}</b></span>` : '')
       + (s.dropped ? `<span>dropped <b>${fmtN(s.dropped)}</b></span>` : '')
-      + (s.lastLoadMs ? `<span>last load <b>${s.lastLoadMs.toFixed(0)} ms</b></span>` : '');
+      + (s.lastLoadMs ? `<span>last load <b>${s.lastLoadMs.toFixed(0)} ms</b></span>` : '')
+      + (this.dockClosedByUser && this.detailMode === 'none' ? '<span style="margin-left:auto"><button class="dock-open" data-open-dock>▴ Line details</button></span>' : '');
   }
 
   private syncToggles() {

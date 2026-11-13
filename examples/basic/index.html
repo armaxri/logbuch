@@ -147,7 +147,12 @@
   //   ?log=custom-format/gateway.log   ?log=custom-format/merge/gw-01.log,merge/gw-02.log
   //   ?source=ws-lines|ws-chunks|sse|stream|sim&kind=gateway&rate=100   ?big=100000
   try {
-    for (const k of ['source', 'rate']) if (params.get(k)) $(k).value = params.get(k);
+    if (params.get('source')) $('source').value = params.get('source');
+    if (params.get('rate')) {
+      const r = params.get('rate');
+      if (![...$('rate').options].some((o) => o.value === r)) $('rate').add(new Option(`${(+r).toLocaleString('en')} lines/s`, r));
+      $('rate').value = r;
+    }
     if (params.get('kind')) { if (![...$('kind').options].some((o) => o.value === params.get('kind'))) $('kind').add(new Option(`only ${params.get('kind')}`, params.get('kind'))); $('kind').value = params.get('kind'); }
     if (params.get('big')) loadBig(+params.get('big'));
     else if (params.get('log')) await loadExample(params.get('log'));

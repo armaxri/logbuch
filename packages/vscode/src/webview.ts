@@ -17,7 +17,7 @@ const vscode = acquireVsCodeApi();
 const viewer = document.querySelector('logbuch-viewer') as LogbuchViewer;
 let buffer: string[] = [];
 let detailsMode: 'panel' | 'editor' | 'off' = 'panel';
-viewer.detail = 'none';
+viewer.setAttribute('detail', 'none');
 // follow the VS Code theme (light, dark, high contrast); the toggle is hidden in VS Code
 viewer.setAttribute('no-theme-toggle', '');
 const syncTheme = () => viewer.setAttribute('theme', /vscode-(light|high-contrast-light)/.test(document.body.className) ? 'light' : 'dark');
@@ -31,7 +31,7 @@ window.addEventListener('message', (ev: MessageEvent<HostMessage>) => {
       const err = viewer.setConfig(m.config);
       if (m.timeZone) viewer.setTimeZone(m.timeZone);
       detailsMode = m.details ?? 'panel';
-      viewer.detail = detailsMode === 'editor' ? 'panel' : 'none';
+      viewer.setAttribute('detail', detailsMode === 'editor' ? 'panel' : 'none');
       const problems = [err, ...(m.errors ?? [])].filter(Boolean);
       if (problems.length) vscode.postMessage({ type: 'configError', message: problems.join('; ') });
       break;
