@@ -12,7 +12,7 @@ import { Charts } from './charts';
 import { StateLanes } from './states';
 import { openFormatStudio } from './studio';
 import { htmlReport, markdownReport, type ReportData, type ReportLine } from './report';
-import { cleanMenu, copyText, download, esc, fmtN, hue, menuHtml, onActivate, onPress, plural, short, type MenuItem } from './util';
+import { cleanMenu, copyText, download, esc, fmtN, hue, menuHtml, onActivate, onPress, plural, short, valueFilterLabel, type MenuItem } from './util';
 
 const ROW_H = 22;
 const ROW_H_WRAP = 52;
@@ -212,6 +212,11 @@ export class LogbuchViewer extends HTMLElement {
   private scrollToRange = false;
   private querySyntax = true;
   private queryErrors: string[] = [];
+  /** Free text in the search box that no visible line contains. */
+  private noHits = false;
+  /** The “lines not recognised” banner was closed for this log. */
+  private unparsedBannerOff = false;
+  private lastBannerHtml = '';
   private rowH = ROW_H;
   private wrap = false;
   private showTimeline = true;
@@ -1031,6 +1036,7 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   private resetMarks() {
+    this.unparsedBannerOff = false;
     this.anchors = []; this.selected = null; this.lastDetail = null; this.dockForcedOpen = false;
     this.selection.clear(); this.selAnchor = null; this.bookmarks.clear(); this.notes.clear(); this.range = {}; this.timeRange = {};
     if (this.els) { this.els.detail.innerHTML = '<div class="empty">Select a line to see its fields, mapped values and the raw text.</div>'; this.applyLayout(); }
@@ -1068,7 +1074,7 @@ export class LogbuchViewer extends HTMLElement {
         <button class="tg" data-t="caseSensitive" title="Match case">Aa</button>
         <button class="tg" data-t="wholeWord" title="Whole word">\\b</button>
         <button class="tg" data-t="regex" title="Regular expression">.*</button>
-        <button class="tg" data-t="onlyMatches" title="Show matching lines only">⏷</button>
+        <button class="tg tg-only" data-t="onlyMatches" title="Only matches: hide lines without the free text (off: matches are only highlighted)">⏷<span class="tb-l"> Only matches</span></button>
         <div class="qsug" data-k="qsug"></div>
       </div>
       <select class="tb-opt1" data-k="ctxSel" title="Context lines around every visible line (like grep -C)">
@@ -1320,6 +1326,10 @@ export class LogbuchViewer extends HTMLElement {
     onPress(this.els.rjUp, () => toRange(true), 'button');
     onPress(this.els.rjDown, () => toRange(false), 'button');
     onPress(this.els.toast, () => this.runUndo(), '[data-undo]');
+    onPress(this.els.banner, (_ev, b) => {
+      if (b.dataset.bn === 'studio') this.formatStudio(this.unparsedLines());
+      else { this.unparsedBannerOff = true; this.renderBanner(); }
+    }, '[data-bn]');
     onPress(chips, (_ev, b) => {
       if (b.dataset.tmode) { this.timeMode = this.timeMode === 'dim' ? 'hide' : 'dim'; this.scrollToRange = true; this.refresh(); return; }
       if (b.dataset.clear) { this.clearFilters(); return; }
@@ -1565,14 +1575,35 @@ export class LogbuchViewer extends HTMLElement {
     this.computeInRange();
     const err = this.result.searchError ?? this.queryErrors[0];
     this.els.searchBox.classList.toggle('bad', !!err);
-    this.els.searchBox.title = err ?? 'Free text is highlighted. Filters: field:value, -field:value, field:a,b, field:pre*, -"text", /regex/';
-    this.els.banner.innerHTML = this.configError ? `<div class="err-banner">Configuration error: ${esc(this.configError)}</div>` : '';
+    // free text that occurs nowhere: say so clearly (it only highlights, so the table alone would not show it)
+    this.noHits = !err && !!search.query && this.result.matches.length === 0;
+    this.els.searchBox.classList.toggle('nohit', this.noHits);
+    this.els.searchBox.title = err ?? (this.noHits ? `No visible line contains “${search.query}”` : 'Free text is highlighted (“Only matches” hides the other lines). Filters: field:value, -field:value, field:a,b, field:pre*, -"text", /regex/');
+    this.renderBanner();
     this.renderFormats(); this.renderWatches(); this.renderMetricList(); this.renderMachineList(); this.renderBookmarks(); this.renderFacets(); this.renderChips(); this.renderTimeline(); this.renderHeader(); this.renderRows(); this.renderStatus(); this.renderSearchCount();
     // a held mouse button or selected text in the table: do not scroll the rows away under the user
     if (this.follow && !this.pressInTable && !this.tableTextSelected()) this.toEnd();
     this.renderEmptyView();
     if (this.scrollToRange) { this.scrollToRange = false; if (this.inRange.first >= 0) this.scrollToIndex(this.inRange.first); }
     this.stateChanged();
+  }
+
+  /** Configuration errors, and a way to a format when most lines of the log are not recognised. */
+  private renderBanner() {
+    const r = this.result!;
+    let html = this.configError ? `<div class="err-banner">Configuration error: ${esc(this.configError)}</div>` : '';
+    if (!this.unparsedBannerOff && r.total >= 3 && r.unparsed / r.total > 0.5 && this.loading == null) {
+      html += `<div class="info-banner"><span>${plural(r.unparsed, 'line')} of ${fmtN(r.total)} not recognised – no format matches them.</span>`
+        + '<button class="btn on" data-bn="studio" title="Build a format from these lines">Create a format…</button><button class="ib" data-bn="close" title="Hide this hint for this log">✕</button></div>';
+    }
+    if (html !== this.lastBannerHtml) { this.lastBannerHtml = html; this.els.banner.innerHTML = html; }
+  }
+
+  /** Sample lines for the studio: unparsed lines first. */
+  private unparsedLines(): string[] {
+    const out: string[] = [];
+    for (const e of this.store.entries) { if (out.length >= 50) break; if (e.unparsed) out.push(e.raw.split('\n')[0]); }
+    return out;
   }
 
   /**
@@ -2171,7 +2202,7 @@ export class LogbuchViewer extends HTMLElement {
 
   private renderSearchCount() {
     const r = this.result!;
-    this.els.qcnt.textContent = this.search.query ? (r.searchError ? 'invalid' : `${this.matchIndex >= 0 ? this.matchIndex + 1 : 0}/${fmtN(r.matches.length)}`) : '';
+    this.els.qcnt.textContent = this.search.query ? (r.searchError ? 'invalid' : this.noHits ? 'no match' : r.matches.length || !this.queryTermsActive() ? `${this.matchIndex >= 0 ? this.matchIndex + 1 : 0}/${fmtN(r.matches.length)}` : '') : '';
   }
 
   private renderTimeSelect() {
@@ -2192,7 +2223,7 @@ export class LogbuchViewer extends HTMLElement {
     const fmtHtml = this.store.compiled.slots.map((s, i) => {
       const c = counts.get(s.def.id) ?? 0;
       return `<div class="fmt ${s.variant === 'off' ? 'off' : ''}" data-fid="${esc(s.def.id)}"><span class="p">${i + 1}</span>
-        <span class="nm" title="${esc(s.def.name)}">${esc(s.def.name)}${s.custom ? '<i>CUSTOM</i>' : ''}</span><span class="c">${c ? fmtN(c) : ''}</span>
+        <span class="nm" title="${esc(s.def.name)}${s.custom ? ' · right-click: edit in studio, delete' : ''}">${esc(s.def.name)}${s.custom ? '<i>CUSTOM</i>' : ''}</span><span class="c">${c ? fmtN(c) : ''}</span>
         <span class="seg">${(['off', 'plain', 'emoji'] as const).map((v) => `<button data-var="${v}" class="${s.variant === v ? 'on' : ''}" title="${v}">${v === 'off' ? 'Off' : v === 'plain' ? 'Aa' : '😀'}</button>`).join('')}</span></div>`;
     }).join('');
     if (fmtHtml !== this.lastFmtHtml) { this.lastFmtHtml = fmtHtml; this.els.fmts.innerHTML = fmtHtml; }
@@ -2249,10 +2280,17 @@ export class LogbuchViewer extends HTMLElement {
     const out: [string, string, string][] = [];
     const chip = (id: string, text: string, title = text) => out.push([id, text, title]);
     for (const [f, set] of Object.entries(this.included)) if (set.size) chip(`inc:${f}`, `${this.fieldLabel(f)} = ${short([...set].join(', '), 28)}`);
-    for (const [f, set] of Object.entries(this.excluded)) if (set.size) chip(`exc:${f}`, `${this.fieldLabel(f)} ≠ ${set.size === 1 ? short([...set][0], 24) : `${set.size} values`}`, `${this.fieldLabel(f)} ≠ ${[...set].join(', ')}`);
+    for (const [f, set] of Object.entries(this.excluded)) {
+      if (!set.size) continue;
+      // “only this value” is stored as exclusions of all others: say what is shown, not what is hidden
+      const fr = this.result?.facets.find((x) => x.field === f);
+      const names = new Map(fr?.values.map((v) => [v.value, v.label]) ?? []);
+      const { text, title } = valueFilterLabel(this.fieldLabel(f), fr?.values.map((v) => v.value) ?? [], set, (v) => names.get(v) ?? v);
+      chip(`exc:${f}`, text, title);
+    }
     this.excludeText.forEach((t, i) => chip(`txt:${i}`, `without "${short(t, 26)}"`, `without "${t}"`));
-    if (this.range.from) chip('from', `from #${this.range.from.line + 1}`);
-    if (this.range.to) chip('to', `until #${this.range.to.line + 1}`);
+    if (this.range.from) chip('from', `from line ${fmtN(this.range.from.line + 1)}`);
+    if (this.range.to) chip('to', `until line ${fmtN(this.range.to.line + 1)}`);
     if (this.timeRange.from !== undefined) chip('time', `time ${this.formatKey(this.timeRange.from)} – ${this.formatKey(this.timeRange.to!)}`);
     if (this.context) chip('context', `±${this.context} context lines`);
     if (this.onlyMatches && this.search.query) chip('only', `only matches of "${short(this.search.query, 20)}"`);
@@ -3073,7 +3111,26 @@ export class LogbuchViewer extends HTMLElement {
       { sep: true },
       { label: 'Show only this format', action: () => this.onlyValue('fmt', id) },
       { label: 'Exclude this format', action: () => this.excludeValue('fmt', id) },
+      ...(slot.custom ? [
+        { sep: true },
+        { label: 'Edit in studio…', disabled: (slot.def.kind ?? 'regex') !== 'regex', action: () => this.formatStudio([...this.sampleLines(id), ...(slot.def.samples ?? [])], this.userConfig.formats?.find((f) => f.id === id) ?? slot.def) },
+        { label: 'Delete format', action: () => this.deleteFormat(id) },
+      ] : []),
     ];
+  }
+
+  /** Remove a custom format (Undo in the toast brings it back). Dispatches `logbuch:save-format` with the new list. */
+  deleteFormat(id: string): void {
+    const list = [...(this.userConfig.formats ?? [])];
+    const i = list.findIndex((f) => f.id === id);
+    if (i < 0) return;
+    const [def] = list.splice(i, 1);
+    const apply = (formats: FormatDefinition[]) => {
+      this.setConfig({ ...this.userConfig, formats });
+      this.dispatchEvent(new CustomEvent('logbuch:save-format', { detail: { format: null, formats, deleted: id }, bubbles: true, composed: true }));
+    };
+    apply(list);
+    this.toast(`Format “${esc(def.name)}” deleted`, { undo: () => { const l = [...(this.userConfig.formats ?? [])]; l.splice(Math.min(i, l.length), 0, def); apply(l); } });
   }
 
   private columnMenu(col?: ColumnDefinition): MenuItem[] {
@@ -3110,7 +3167,6 @@ export class LogbuchViewer extends HTMLElement {
     if (this.savedViews.length) items.push({ sep: true }, { heading: 'Saved' }, ...this.savedViews.map((v) => ({ label: v.name, action: () => this.applyView(v) })));
     if (!items.length) items.push({ label: 'No saved views yet', disabled: true });
     items.push({ sep: true },
-      { label: 'Format studio…', action: () => this.formatStudio() },
       { label: 'Save current view…', action: async () => { const n = await this.dialogs.ask('Save view', 'Name of the view'); if (n) this.saveView(n); } },
       { label: 'Delete a saved view…', disabled: !this.savedViews.length, action: () => this.openMenu(this.savedViews.map((v) => ({ label: `Delete “${v.name}”`, action: () => { this.savedViews = this.savedViews.filter((x) => x !== v); this.stateChanged(); } })), this.menuAnchor(this.els.viewBtn)) },
       { label: 'Copy views as JSON', disabled: !this.savedViews.length, action: () => this.copy(JSON.stringify(this.savedViews, null, 2), 'views for the config ("views": …)') },
@@ -3196,6 +3252,7 @@ export class LogbuchViewer extends HTMLElement {
       { label: 'Report: interactive page (.html)', action: () => void this.exportReport('html') },
       { sep: true },
       { heading: 'Analyse' },
+      { label: 'Format studio…', hint: 'own formats', action: () => this.formatStudio(this.result && this.result.unparsed > 0 ? this.unparsedLines() : undefined) },
       { label: 'Compare with another log…', action: () => this.pickFileAndCompare() },
       { label: 'Add watch (count & notify)…', action: () => this.editWatch() },
       ...this.store.runtimeWatches.map((w) => ({ label: `Remove watch “${w.name}”`, action: () => { this.store.removeWatch(w.name); this.stateChanged(); } })),

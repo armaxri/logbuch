@@ -111,7 +111,7 @@ Type into the search box (can be switched off in the ⋯ menu):
 | `file:/client\.c$/` | regex on a field |
 | `-module:net` | exclude |
 | `-"queue full"` | hide lines containing the text |
-| `timeout`, `"two words"` | free text – highlighted, combine with ⏷ to show only matches |
+| `timeout`, `"two words"` | free text – highlighted; **⏷ Only matches** in the search box hides the other lines. Free text that no visible line contains turns the box red (“no match”) |
 | `/time(out|d out)/` | free regex |
 
 Field names are the facet/column field names or their labels without spaces (`module`, `level`, `thread`, `file`, `origin`, `pattern`, …).
@@ -189,13 +189,15 @@ Charts follow the active filters. Hover shows the values of all series at that t
 
 ## Format studio
 
-Open it from **⋯ → Format studio…**, from **＋ New format** in the Formats box, with a right-click on an unparsed line (**Create a format from this line…**) or on a line of a custom format (**Edit format … in the studio**). In code: `viewer.formatStudio(sampleLines?, formatToEdit?)`.
+Open it from **⋯ → Format studio…**, from **＋ New format** in the Formats box, with a right-click on an unparsed line (**Create a format from this line…**) or on a line of a custom format (**Edit format … in the studio**). When most lines of a log are not recognised, a hint above the toolbar says how many and offers **Create a format…** (✕ hides it for this log). In code: `viewer.formatStudio(sampleLines?, formatToEdit?)`.
+
+Right-click a custom format in the Formats box for **Edit in studio…** and **Delete format** (the toast offers Undo; `logbuch:save-format` is dispatched with `{ format: null, formats, deleted }`). In VS Code, deleting only affects the open viewer – remove the format from `logbuch.config.json` to delete it for good.
 
 1. Paste sample lines (the studio starts with the selected, unparsed or visible lines).
 2. The first line is split into parts; timestamps, levels, `file:line`, bracketed threads and the message are guessed. Click a part to choose a field, **other field** for your own name, **exact text** for fixed text, or **anything**. **msg** takes the rest of the line. ‹ › switches the line used for this.
 3. The regular expression is generated and can be edited by hand.
 4. The table shows every sample line: fields of lines this format parses, lines taken by other formats (first match wins), and unparsed lines in red. A filter in the query language (`level:error host:gw-02 "text"`) dims the lines it would hide.
-5. **Save format** adds it to the configuration (new formats are tried first) and dispatches `logbuch:save-format` with `{ format, formats }`. VS Code asks whether to write it to `logbuch.config.json`. **Copy JSON** copies the definition.
+5. **Save format** needs a name and a valid regular expression (otherwise it says what is missing) and adds it to the configuration (new formats are tried first) and dispatches `logbuch:save-format` with `{ format, formats }`. VS Code asks whether to write it to `logbuch.config.json`. **Copy JSON** copies the definition.
 
 Formats from the studio normalise levels (`E`, `warning`, `err` …) with `transform: { "level": "levelAlias" }`.
 

@@ -7,7 +7,7 @@ import {
   type FormatDefinition, type LineToken, type LogbuchConfig,
 } from '@logbuch/core';
 import type { Dialogs } from './dialog';
-import { esc, fmtN, short } from './util';
+import { esc, fmtN, friendlyRegexError, short } from './util';
 
 export interface StudioContext {
   dialogs: Dialogs;
@@ -41,7 +41,7 @@ export function openFormatStudio(ctx: StudioContext): void {
 <div class="studio">
   <div class="st-row">
     <label>Start from<select data-s="base"><option value="">a new format</option>${custom.filter((f) => (f.kind ?? 'regex') === 'regex').map((f) => `<option value="${esc(f.id)}" ${edit?.id === f.id ? 'selected' : ''}>${esc(f.name)} (${esc(f.id)})</option>`).join('')}</select></label>
-    <label>Name<input type="text" data-s="name" placeholder="My service"></label>
+    <label>Name<input type="text" data-s="name" placeholder="My service" required><span class="st-err" data-s="nameErr"></span></label>
     <label>Id<input type="text" data-s="id" placeholder="my-service" spellcheck="false"></label>
   </div>
   <label class="st-lbl">Sample lines – paste lines of your log here<textarea data-s="samples" rows="6" spellcheck="false" wrap="off"></textarea></label>
@@ -55,7 +55,7 @@ export function openFormatStudio(ctx: StudioContext): void {
   </div>
   <div class="st-sum" data-s="sum"></div>
   <div class="st-prev" data-s="preview"></div>
-</div>`, '<button class="btn" data-dlg-close>Cancel</button><button class="btn" data-s="json">Copy JSON</button><button class="btn on" data-s="save">Save format</button>');
+</div>`, '<span class="st-err st-saveerr" data-s="saveErr"></span><button class="btn" data-dlg-close>Cancel</button><button class="btn" data-s="json">Copy JSON</button><button class="btn on" data-s="save">Save format</button>');
   const dlg = body.closest<HTMLElement>('.dialog')!;
   dlg.classList.add('wide');
   const $ = <T extends HTMLElement = HTMLInputElement>(k: string) => dlg.querySelector<T>(`[data-s="${k}"]`)!;
@@ -107,7 +107,7 @@ export function openFormatStudio(ctx: StudioContext): void {
     const lines = samples();
     let def0: FormatDefinition;
     try { def0 = def(); new RegExp(def0.patterns![0]); } catch (e) {
-      $('sum').innerHTML = `<span class="bad">Invalid regex: ${esc((e as Error).message)}</span>`; $('preview').innerHTML = ''; return;
+      $('sum').innerHTML = `<span class="bad">The regular expression is not valid: ${esc(friendlyRegexError((e as Error).message))}</span>`; $('preview').innerHTML = ''; return;
     }
     const cfg: LogbuchConfig = { ...ctx.config, formats: [def0, ...custom.filter((f) => f.id !== def0.id && f.id !== edit?.id)] };
     let store: LogStore;
@@ -195,13 +195,22 @@ export function openFormatStudio(ctx: StudioContext): void {
   $('id').addEventListener('input', () => { $('id').dataset.touched = '1'; });
   $<HTMLSelectElement>('base').addEventListener('change', () => startFrom(custom.find((f) => f.id === $<HTMLSelectElement>('base').value)));
   $('json').addEventListener('click', () => ctx.copy(JSON.stringify(withSamples(def()), null, 2)));
+  const saveErr = (msg: string) => { $('saveErr').textContent = msg; };
   $('save').addEventListener('click', () => {
+    saveErr(''); $('nameErr').textContent = '';
+    if (!$('name').value.trim()) {
+      $('nameErr').textContent = 'Please give the format a name.';
+      saveErr('The format needs a name.');
+      $('name').focus();
+      return;
+    }
     const d = withSamples(def());
-    try { new RegExp(d.patterns![0]); } catch { return; }
-    if (!d.patterns![0]) return;
+    if (!d.patterns![0]) { saveErr('The regular expression is empty – click the parts of a sample line or type one.'); $('regex').focus(); return; }
+    try { new RegExp(d.patterns![0]); } catch (e) { saveErr(`The regular expression is not valid: ${friendlyRegexError((e as Error).message)}`); $('regex').focus(); return; }
     ctx.dialogs.dismiss();
     ctx.onSave(d);
   });
+  $('name').addEventListener('input', () => { if ($('name').value.trim()) { $('nameErr').textContent = ''; saveErr(''); } });
 
   const withSamples = (d: FormatDefinition): FormatDefinition => ({ ...d, samples: samples().slice(0, 3) });
 

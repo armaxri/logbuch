@@ -104,3 +104,40 @@ export function onActivate(el: HTMLElement, fn: (ev: MouseEvent, target: HTMLEle
   el.addEventListener('mousedown', (ev) => { if (ev.button === 0 && fn(ev, ev.target as HTMLElement)) ev.preventDefault(); });
   el.addEventListener('click', (ev) => { if (ev.detail === 0 && fn(ev, ev.target as HTMLElement)) ev.preventDefault(); });
 }
+
+/**
+ * Chip text for the excluded values of one field, phrased positively when that is shorter: excluding all values
+ * but one reads `Level = Error`, not `Level ≠ 4 values`. `all` are the known values, `name` turns a value into its
+ * shown name.
+ */
+export function valueFilterLabel(label: string, all: string[], excluded: Set<string>, name: (v: string) => string = (v) => v): { text: string; title: string } {
+  const kept = all.filter((v) => !excluded.has(v));
+  const list = (vs: string[], n: number) => short(vs.map(name).join(', '), n);
+  if (all.length > 1 && kept.length === 0 && [...excluded].every((v) => all.includes(v))) return { text: `${label}: none`, title: `${label}: every value is hidden` };
+  if (all.length > 1 && kept.length > 0 && kept.length < excluded.size && [...excluded].every((v) => all.includes(v))) {
+    return { text: `${label} = ${list(kept, 28)}`, title: `${label} = ${kept.map(name).join(', ')} (other values hidden)` };
+  }
+  const ex = [...excluded];
+  return { text: `${label} ≠ ${ex.length === 1 ? short(name(ex[0]), 24) : `${ex.length} values`}`, title: `${label} ≠ ${ex.map(name).join(', ')}` };
+}
+
+/**
+ * Plain-language text for a regular expression error from the browser (`Invalid regular expression: /(/:
+ * Unterminated group`) or from a Logbuch compiler that wraps it.
+ */
+export function friendlyRegexError(message: string): string {
+  const m = /Invalid regular expression: \/.*\/[a-z]*: (.*)$/s.exec(message);
+  const why = (m?.[1] ?? message).trim();
+  const known: [RegExp, string][] = [
+    [/Unterminated group|Unmatched '\('|missing \)/i, 'a “(” has no matching “)”'],
+    [/Unmatched '\)'|Lone quantifier brackets/i, 'a “)” or “]” has no opening partner – write \\) or \\] for the character itself'],
+    [/Unterminated character class|missing \]/i, 'a “[” has no matching “]”'],
+    [/Nothing to repeat/i, '*, + or ? must follow something – write \\*, \\+ or \\? for the character itself'],
+    [/\\ at end of pattern|escape at end/i, 'it ends with a single \\'],
+    [/Invalid group|Invalid capture group name|Duplicate capture group name/i, 'a group name is invalid or used twice'],
+    [/numbers out of order|out of order/i, 'a range like {5,2} or [z-a] is reversed'],
+    [/Invalid escape/i, 'it contains an unknown escape like \\q'],
+  ];
+  for (const [re, text] of known) if (re.test(why)) return text;
+  return why;
+}
