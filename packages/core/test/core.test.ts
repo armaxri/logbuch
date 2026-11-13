@@ -175,6 +175,26 @@ describe('editing and extra filters', () => {
     expect(s.entries.map((e) => e.fields.msg)).toEqual(['e']);
   });
 
+  it('restores removed entries (undo of remove older lines and clear)', () => {
+    const s = new LogStore(custom);
+    s.load(lines);
+    const removed = s.entries.slice(0, 2);
+    s.removeBefore(s.entries[2]);
+    s.restore(removed);
+    expect(s.entries.map((e) => e.fields.msg)).toEqual(['a', 'b', 'c', 'd']);
+    expect(new Set(s.entries.map((e) => e.id)).size).toBe(4);
+    // clear, new lines arrive, undo: the old lines come first, ids and line numbers stay unique
+    const all = s.entries.slice();
+    s.clear();
+    s.append(['I 0x21 2026-11-13T09:00:04.000Z e']);
+    s.restore(all);
+    expect(s.entries.map((e) => e.fields.msg)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(new Set(s.entries.map((e) => e.id)).size).toBe(5);
+    expect(s.entries[4].line).toBeGreaterThan(s.entries[3].line);
+    s.reparse();
+    expect(s.entries.map((e) => e.fields.msg)).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
   it('filters by id range, included values, any field and text', () => {
     const s = new LogStore(custom);
     s.load(lines);

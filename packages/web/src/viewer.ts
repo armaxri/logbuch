@@ -12,7 +12,7 @@ import { Charts } from './charts';
 import { StateLanes } from './states';
 import { openFormatStudio } from './studio';
 import { htmlReport, markdownReport, type ReportData, type ReportLine } from './report';
-import { cleanMenu, copyText, download, esc, fmtN, hue, menuHtml, onPress, short, type MenuItem } from './util';
+import { cleanMenu, copyText, download, esc, fmtN, hue, menuHtml, onActivate, onPress, plural, short, type MenuItem } from './util';
 
 const ROW_H = 22;
 const ROW_H_WRAP = 52;
@@ -161,6 +161,7 @@ export class LogbuchViewer extends HTMLElement {
   private pending: ReturnType<typeof setTimeout> | undefined;
   private menuItems: MenuItem[] = [];
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
+  private toastUndo: (() => void) | null = null;
   /** Row elements of the rendered window by entry id (kept between renders). */
   private rowEls = new Map<number, HTMLElement>();
   /** Entries that flash briefly (time synchronisation in split views). */
@@ -704,7 +705,7 @@ export class LogbuchViewer extends HTMLElement {
     get('regex').addEventListener('input', test); get('field').addEventListener('change', test); test();
     this.bindHelp(body, (k, v) => { const el = get(k); if (el) el.value = v; }, test);
     body.querySelectorAll<HTMLButtonElement>('[data-color]').forEach((b) => b.addEventListener('click', () => {
-      color = b.dataset.color!; body.querySelectorAll('.swb').forEach((x) => x.classList.toggle('on', x === b));
+      color = b.dataset.color!; body.querySelectorAll('.swb').forEach((x) => x.classList.toggle('on', x === b)); this.dialogs.markDirty();
     }));
     this.dialogs.el.querySelector('[data-save]')!.addEventListener('click', async () => {
       const nv = get('notify').value;
@@ -859,7 +860,7 @@ export class LogbuchViewer extends HTMLElement {
       content, lines: entries.length,
     };
     const ev = new CustomEvent('logbuch:export', { detail, cancelable: true, bubbles: true, composed: true });
-    if (this.dispatchEvent(ev)) download(detail.filename, detail.content, detail.mime);
+    if (this.dispatchEvent(ev)) { download(detail.filename, detail.content, detail.mime); this.toast(`Exported ${fmtN(detail.lines)} lines as ${esc(detail.filename)}`); }
     return detail;
   }
 
@@ -958,11 +959,21 @@ export class LogbuchViewer extends HTMLElement {
       content, lines: data.bookmarks.length,
     };
     const ev = new CustomEvent('logbuch:export', { detail, cancelable: true, bubbles: true, composed: true });
-    if (this.dispatchEvent(ev)) download(detail.filename, detail.content, detail.mime);
+    if (this.dispatchEvent(ev)) { download(detail.filename, detail.content, detail.mime); this.toast(`Report saved as ${esc(detail.filename)} (${fmtN(data.bookmarks.length)} bookmarks)`); }
     return detail;
   }
 
   /* ================= lifecycle ================= */
+
+  /** Ctrl/⌘+F while nothing has the focus (e.g. right after loading): the search box of the first visible viewer. */
+  private docKey = (ev: KeyboardEvent) => {
+    if (ev.defaultPrevented || !(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.key.toLowerCase() !== 'f') return;
+    const a = document.activeElement;
+    if (a && a !== document.body && a !== document.documentElement) return;
+    if (!this.getClientRects().length) return;
+    ev.preventDefault();
+    (this.els.q as HTMLInputElement).focus(); (this.els.q as HTMLInputElement).select();
+  };
 
   private outsideClick = (ev: MouseEvent) => {
     if (ev.button !== 0 || ev.composedPath().includes(this)) return;
@@ -974,6 +985,7 @@ export class LogbuchViewer extends HTMLElement {
     this.resizeObs.observe(this);
     this.resizeObs.observe(this.els.scroller); // charts, lanes or the dock change the table height
     document.addEventListener('mousedown', this.outsideClick, true);
+    document.addEventListener('keydown', this.docKey);
     if (this.hasAttribute('detail')) this.detail = this.getAttribute('detail') as 'panel' | 'none';
     const sb = this.getAttribute('sidebar');
     if (sb) { this.sideRight = sb === 'right'; this.sideHidden = sb === 'hidden'; this.applyLayout(); }
@@ -986,7 +998,7 @@ export class LogbuchViewer extends HTMLElement {
     const ws = this.getAttribute('ws');
     if (ws) this.connect(ws);
   }
-  disconnectedCallback() { this.resizeObs.disconnect(); this.disconnect(); document.removeEventListener('mousedown', this.outsideClick, true); }
+  disconnectedCallback() { this.resizeObs.disconnect(); this.disconnect(); document.removeEventListener('mousedown', this.outsideClick, true); document.removeEventListener('keydown', this.docKey); }
   attributeChangedCallback(name: string, old: string | null, val: string | null) {
     if (name === 'detail') { this.detail = (val ?? 'panel') as 'panel' | 'none'; return; }
     if (name === 'formats') { this.setConfig(this.userConfig); return; }
@@ -1123,6 +1135,11 @@ export class LogbuchViewer extends HTMLElement {
       else if (b.dataset.z === 'in' || b.dataset.z === 'out') { const r = this.zoom ?? { from: this.fullRange.min, to: this.fullRange.max }; this.zoomBy(b.dataset.z === 'in' ? 0.5 : 2, (r.from + r.to) / 2); }
     }, '[data-z]');
     this.dialogs = new Dialogs();
+    // after any dialog: keyboard back on the table (arrows, M, N …) unless the focus moved on by itself
+    this.dialogs.onClosed = () => {
+      const a = this.shadow.activeElement;
+      if (!a || a === this.els.root) this.els.scroller.focus({ preventScroll: true });
+    };
     this.els.root.appendChild(this.dialogs.el);
     this.bind();
     this.applyLayout();
@@ -1302,6 +1319,7 @@ export class LogbuchViewer extends HTMLElement {
     };
     onPress(this.els.rjUp, () => toRange(true), 'button');
     onPress(this.els.rjDown, () => toRange(false), 'button');
+    onPress(this.els.toast, () => this.runUndo(), '[data-undo]');
     onPress(chips, (_ev, b) => {
       if (b.dataset.tmode) { this.timeMode = this.timeMode === 'dim' ? 'hide' : 'dim'; this.scrollToRange = true; this.refresh(); return; }
       if (b.dataset.clear) { this.clearFilters(); return; }
@@ -1367,22 +1385,20 @@ export class LogbuchViewer extends HTMLElement {
     // Act on mousedown: with live data the list is re-rendered often, and a click whose
     // mousedown and mouseup land on different (re-rendered) elements would be lost.
     facets.addEventListener('click', (ev) => { if ((ev.target as HTMLElement).closest('li[data-f], button[data-a]')) ev.preventDefault(); });
-    facets.addEventListener('mousedown', (ev) => {
-      if (ev.button !== 0) return;
-      const t = ev.target as HTMLElement;
+    onActivate(facets, (ev, t) => {
       const li = t.closest<HTMLElement>('li[data-f]');
       if (li) {
-        ev.preventDefault();
         const f = li.dataset.f!, v = li.dataset.v!;
         if (ev.altKey || ev.metaKey) this.onlyValue(f, v);
         else this.toggleValue(f, v);
-        return;
+        return true;
       }
       const b = t.closest<HTMLButtonElement>('button[data-a]');
-      if (!b) return;
+      if (!b) return false;
       const f = b.dataset.f!, all = this.facetValues(f), ex = this.excluded[f] ?? new Set<string>();
       this.excluded[f] = b.dataset.a === 'all' ? new Set() : b.dataset.a === 'none' ? new Set(all) : new Set(all.filter((v) => !ex.has(v)));
       this.refresh();
+      return true;
     });
     facets.addEventListener('input', (ev) => {
       const t = ev.target as HTMLInputElement;
@@ -1390,13 +1406,18 @@ export class LogbuchViewer extends HTMLElement {
       this.facetQ[t.dataset.fq] = t.value;
       this.renderFacets();
     });
-    this.els.bmarks.addEventListener('mousedown', (ev) => {
-      if (ev.button !== 0) return;
-      const t = ev.target as HTMLElement;
-      if (t.closest('[data-bexport]')) { ev.preventDefault(); this.reportDialog(); return; }
+    onActivate(this.els.bmarks, (_ev, t) => {
+      if (t.closest('[data-bexport]')) { this.reportDialog(); return true; }
       const li = t.closest<HTMLElement>('li[data-bid]');
-      if (!li) return;
-      ev.preventDefault();
+      if (!li) return false;
+      const e = this.store.entries.find((x) => x.id === +li.dataset.bid!);
+      if (e) this.revealLine(e.line);
+      return true;
+    });
+    this.els.bmarks.addEventListener('keydown', (ev) => {
+      const li = (ev.target as HTMLElement).closest<HTMLElement>('li[data-bid]');
+      if (!li || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+      ev.preventDefault(); ev.stopPropagation();
       const e = this.store.entries.find((x) => x.id === +li.dataset.bid!);
       if (e) this.revealLine(e.line);
     });
@@ -1429,18 +1450,15 @@ export class LogbuchViewer extends HTMLElement {
       else if (b.dataset.sa2 === 'del') this.removeMachine(name);
       else { this.hiddenMachines.delete(name); this.showStates = true; this.renderCharts(); this.stateChanged(); }
     });
-    this.els.watches.addEventListener('mousedown', (ev) => {
-      if (ev.button !== 0) return;
-      const t = ev.target as HTMLElement;
-      if (t.closest('[data-wadd]')) { ev.preventDefault(); this.editWatch(); return; }
+    onActivate(this.els.watches, (_ev, t) => {
+      if (t.closest('[data-wadd]')) { this.editWatch(); return true; }
       const b = t.closest<HTMLButtonElement>('[data-wa]');
       const hid = t.closest<HTMLElement>('li[data-whid]');
-      if (hid) { ev.preventDefault(); if (b?.dataset.wa === 'show') { this.store.setWatchHidden(hid.dataset.whid!, false); this.stateChanged(); } return; }
+      if (hid) { if (b?.dataset.wa === 'show') { this.store.setWatchHidden(hid.dataset.whid!, false); this.stateChanged(); } return true; }
       const li = t.closest<HTMLElement>('li[data-wi]');
-      if (!li) return;
-      ev.preventDefault();
+      if (!li) return false;
       const w = this.store.watchStatus()[+li.dataset.wi!];
-      if (!w) return;
+      if (!w) return true;
       switch (b?.dataset.wa ?? 'next') {
         case 'bell': this.watchNotify[w.name] = this.notifyOf(w) ? false : true; this.renderWatches(); this.stateChanged(); break;
         case 'prev': this.jumpWatch(w, -1); break;
@@ -1452,13 +1470,13 @@ export class LogbuchViewer extends HTMLElement {
           else { this.store.removeWatch(w.name); delete this.watchNotify[w.name]; }
           this.stateChanged(); break;
       }
+      return true;
     });
-    fmts.addEventListener('mousedown', (ev) => {
-      if (ev.button !== 0) return;
-      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-var]');
-      if (!b) return;
-      ev.preventDefault();
+    onActivate(fmts, (_ev, t) => {
+      const b = t.closest<HTMLButtonElement>('button[data-var]');
+      if (!b) return false;
       this.setFormatVariant(b.closest<HTMLElement>('[data-fid]')!.dataset.fid!, b.dataset.var as Variant);
+      return true;
     });
   }
 
@@ -1501,7 +1519,8 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   /** Clear all filters but keep the entry selected and scrolled into view. */
-  private showInContext(e: LogEntry) {
+  private showInContext(e: LogEntry, undoable = true) {
+    const before = this.filterSnapshot();
     this.excluded = {}; this.included = {}; this.excludeText = []; this.range = {}; this.timeRange = {}; this.onlyMatches = false; this.showUnparsed = true;
     if (this.queryTermsActive()) { this.search.query = ''; (this.els.q as HTMLInputElement).value = ''; }
     this.shadow.querySelector<HTMLInputElement>('[data-k="unparsed"]')!.checked = true;
@@ -1509,6 +1528,7 @@ export class LogbuchViewer extends HTMLElement {
     this.follow = false; this.syncFollow();
     this.refresh();
     this.selectEntry(e);
+    if (undoable) this.toast('Filters cleared to show the line in context', { undo: () => this.restoreFilters(before) });
   }
 
   /* ================= refresh & rendering ================= */
@@ -2637,6 +2657,7 @@ export class LogbuchViewer extends HTMLElement {
       ev.preventDefault();
       const values = JSON.parse(b.dataset.ex!) as Record<string, string>;
       for (const [k, v] of Object.entries(values)) fill(k, v);
+      this.dialogs.markDirty();
       after();
     }));
   }
@@ -2653,7 +2674,7 @@ export class LogbuchViewer extends HTMLElement {
     const shown = list.slice(0, 300);
     host.innerHTML = `<div class="facet${this.collapsed.has('bookmarks') ? ' closed' : ''}">${this.secHead('bookmarks', `Bookmarks <span class="n">(${list.length})</span>`, '<button class="ib" data-bexport title="Report with notes and bookmarks">Report…</button>')}<ul class="wl bl">${shown.map((e) => {
       const note = this.notes.get(e.id), msg = e.unparsed ? e.raw : (e.fields.msg ?? e.raw);
-      return `<li data-bid="${e.id}" title="${esc(note ? `📝 ${note}\n\n` : '')}${esc(short(e.raw, 300))}"><i class="wdot" style="background:${colorHex(this.bookmarks.get(e.id)!)}"></i><span class="lbl">${note ? `📝 ${esc(short(note, 60))}` : esc(short(msg, 60))}</span><span class="c">#${fmtN(e.line + 1)}</span></li>`;
+      return `<li data-bid="${e.id}" tabindex="0" title="${esc(note ? `📝 ${note}\n\n` : '')}${esc(short(e.raw, 300))}"><i class="wdot" style="background:${colorHex(this.bookmarks.get(e.id)!)}"></i><span class="lbl">${note ? `📝 ${esc(short(note, 60))}` : esc(short(msg, 60))}</span><span class="c">#${fmtN(e.line + 1)}</span></li>`;
     }).join('')}${list.length > shown.length ? `<li class="more">… ${fmtN(list.length - shown.length)} more</li>` : ''}</ul></div>`;
   }
 
@@ -2717,12 +2738,26 @@ export class LogbuchViewer extends HTMLElement {
     this.renderSearchCount();
   }
 
+  /** Destructive actions live in their own submenu, away from the harmless ones; both can be undone from the toast. */
+  private removeMenu(e: LogEntry | undefined): MenuItem {
+    const older = e ? this.store.entries.indexOf(e) : -1;
+    return {
+      label: 'Remove lines', submenu: [
+        { label: older > 0 ? `Remove ${fmtN(older)} lines before ${e === undefined ? 'the selection' : `line ${fmtN(e.line + 1)}`}` : 'Remove lines before the selected line', disabled: !e || older <= 0, action: () => e && this.removeOlder(e) },
+        { label: `Clear log (${fmtN(this.store.entries.length)} lines)`, disabled: !this.store.entries.length, action: () => this.clearWithUndo() },
+      ],
+    };
+  }
+
   private removeOlder(e: LogEntry) {
-    const n = this.store.removeBefore(e);
+    const idx = this.store.entries.indexOf(e);
+    if (idx <= 0) { this.toast('Nothing to remove'); return; }
+    const removed = this.store.entries.slice(0, idx), marks = this.marksSnapshot();
+    this.store.removeBefore(e);
     this.anchors = this.anchors.filter((a) => a.id >= e.id);
     if (this.range.from && this.range.from.id < e.id) delete this.range.from;
-    this.toast(n ? `Removed ${fmtN(n)} older entries` : 'Nothing to remove');
     this.refresh();
+    this.toast(`Removed ${plural(removed.length, 'older line')}`, { undo: () => { this.store.restore(removed); this.restoreMarks({ ...marks, buffer: [] }); this.refresh(); } });
   }
 
   private openSource(e: LogEntry) {
@@ -2730,12 +2765,78 @@ export class LogbuchViewer extends HTMLElement {
     this.dispatchEvent(new CustomEvent('logbuch:open-source', { detail, bubbles: true, composed: true }));
   }
 
-  private toast(html: string) {
+  /** Short message at the bottom. With `undo`, it carries an Undo button (also Ctrl/⌘+Z) and stays longer. */
+  private toast(html: string, opts: { undo?: () => void; ms?: number } = {}) {
     const t = this.els.toast;
-    t.innerHTML = html;
+    t.innerHTML = html + (opts.undo ? ' <button class="lnk" data-undo title="Undo (Ctrl/⌘+Z)">Undo</button>' : '');
     t.classList.add('on');
+    t.classList.toggle('act', !!opts.undo);
+    this.toastUndo = opts.undo ?? null;
     clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => t.classList.remove('on'), 2600);
+    this.toastTimer = setTimeout(() => { t.classList.remove('on', 'act'); this.toastUndo = null; }, opts.ms ?? (opts.undo ? 10_000 : 2600));
+  }
+
+  private runUndo(): boolean {
+    const u = this.toastUndo;
+    if (!u) return false;
+    this.toastUndo = null;
+    clearTimeout(this.toastTimer);
+    this.els.toast.classList.remove('on', 'act');
+    u();
+    return true;
+  }
+
+  /** Bookmarks, notes, anchors and the line range – what clearing the log or removing lines discards. */
+  private marksSnapshot() {
+    return { bookmarks: new Map(this.bookmarks), notes: new Map(this.notes), anchors: [...this.anchors], range: { ...this.range }, buffer: [...this.pausedBuffer] };
+  }
+
+  private restoreMarks(m: ReturnType<LogbuchViewer['marksSnapshot']>) {
+    for (const [k, v] of m.bookmarks) this.bookmarks.set(k, v);
+    for (const [k, v] of m.notes) this.notes.set(k, v);
+    this.anchors = [...new Set([...m.anchors, ...this.anchors])].sort((a, b) => a.id - b.id);
+    if (!this.range.from && m.range.from) this.range.from = m.range.from;
+    if (!this.range.to && m.range.to) this.range.to = m.range.to;
+    if (m.buffer.length) this.pausedBuffer = [...m.buffer, ...this.pausedBuffer];
+    this.bookmarksChanged();
+  }
+
+  /** Clear the log; Undo in the toast puts the lines (and their bookmarks) back. */
+  private clearWithUndo() {
+    const removed = this.store.entries.slice();
+    if (!removed.length) { this.clear(); return; }
+    const marks = this.marksSnapshot();
+    this.clear();
+    this.toast(`Log cleared (${fmtN(removed.length)} lines)`, { undo: () => { this.store.restore(removed); this.restoreMarks(marks); this.refresh(); this.toast('Lines restored'); } });
+  }
+
+  private clearBookmarks() {
+    const marks = this.marksSnapshot();
+    const n = this.bookmarks.size;
+    this.bookmarks.clear(); this.notes.clear(); this.bookmarksChanged();
+    this.toast(`Removed ${plural(n, 'bookmark')}${marks.notes.size ? ` and ${plural(marks.notes.size, 'note')}` : ''}`, { undo: () => this.restoreMarks({ ...marks, anchors: [], range: {}, buffer: [] }) });
+  }
+
+  /** Everything that decides which lines are visible (for Undo of “Show in context”). */
+  private filterSnapshot() {
+    return {
+      excluded: Object.fromEntries(Object.entries(this.excluded).map(([k, v]) => [k, new Set(v)])),
+      included: Object.fromEntries(Object.entries(this.included).map(([k, v]) => [k, new Set(v)])),
+      excludeText: [...this.excludeText], range: { ...this.range }, timeRange: { ...this.timeRange },
+      onlyMatches: this.onlyMatches, showUnparsed: this.showUnparsed, query: this.search.query,
+    };
+  }
+
+  private restoreFilters(f: ReturnType<LogbuchViewer['filterSnapshot']>) {
+    Object.assign(this, { excluded: f.excluded, included: f.included, excludeText: f.excludeText, range: f.range, timeRange: f.timeRange, onlyMatches: f.onlyMatches, showUnparsed: f.showUnparsed });
+    this.search.query = f.query;
+    (this.els.q as HTMLInputElement).value = f.query;
+    this.shadow.querySelector<HTMLInputElement>('[data-k="unparsed"]')!.checked = f.showUnparsed;
+    this.syncToggles();
+    this.refresh();
+    const e = this.store.entries.find((x) => x.id === this.selected);
+    const i = e ? this.result!.view.indexOf(e) : -1;
+    if (i >= 0) this.scrollToIndex(i);
   }
 
   /* ================= menus ================= */
@@ -2769,7 +2870,13 @@ export class LogbuchViewer extends HTMLElement {
     ctx.querySelector<HTMLButtonElement>('.mi:not([disabled])')?.focus({ preventScroll: true });
   }
 
-  private closeMenu() { this.els?.ctx.classList.remove('on'); this.closeSub(); }
+  private closeMenu() {
+    if (!this.els) return;
+    const a = this.shadow.activeElement;
+    const had = !!a && (this.els.ctx.contains(a) || this.els.ctx2.contains(a));
+    this.els.ctx.classList.remove('on'); this.closeSub();
+    if (had) this.els.scroller.focus({ preventScroll: true }); // keyboard back on the table
+  }
 
   private closeSub() {
     this.els?.ctx2.classList.remove('on');
@@ -2934,10 +3041,9 @@ export class LogbuchViewer extends HTMLElement {
       { heading: 'Range' },
       { label: 'Hide lines before this', action: () => { this.range.from = e; this.refresh(); } },
       { label: 'Hide lines after this', action: () => { this.range.to = e; this.follow = false; this.syncFollow(); this.refresh(); } },
-      { label: 'Remove older lines (permanently)', action: () => this.removeOlder(e) },
-      { sep: true },
       { label: 'Clear filters', disabled: !this.hasFilters(), action: () => this.clearFilters() },
-      { label: 'Clear log', action: () => this.clear() },
+      { sep: true },
+      this.removeMenu(e),
     );
     return items;
   }
@@ -3099,15 +3205,15 @@ export class LogbuchViewer extends HTMLElement {
       { label: 'Go to end and follow', hint: 'End', action: () => { this.follow = true; this.syncFollow(); this.toEnd(); } },
       { label: 'Next bookmark', hint: 'F2', disabled: !this.bookmarks.size, action: () => this.jumpBookmark(1) },
       { label: 'Previous bookmark', hint: 'Shift+F2', disabled: !this.bookmarks.size, action: () => this.jumpBookmark(-1) },
-      { label: 'Clear bookmarks', disabled: !this.bookmarks.size, action: () => { this.bookmarks.clear(); this.notes.clear(); this.bookmarksChanged(); } },
+      { label: `Clear bookmarks and notes (${fmtN(this.bookmarks.size)})`, disabled: !this.bookmarks.size, action: () => this.clearBookmarks() },
       { label: 'Clear time anchors', disabled: !this.anchors.length, action: () => { this.anchors = []; this.renderRows(); this.renderStatus(); } },
       { label: 'Clear color marks', disabled: !this.marks.length, action: () => { this.marks = []; this.renderRows(); this.stateChanged(); } },
       { sep: true },
       { heading: 'Filters & data' },
       { label: 'Clear filters', disabled: !this.hasFilters(), action: () => this.clearFilters() },
       { label: 'Reset filters to defaults', action: () => this.clearFilters(true) },
-      { label: 'Remove lines before selection', disabled: !selEntry, action: () => selEntry && this.removeOlder(selEntry) },
-      { label: 'Clear log', action: () => this.clear() },
+      { sep: true },
+      this.removeMenu(selEntry),
       { sep: true },
       { heading: 'View' },
       this.displayMenu(null),
@@ -3137,9 +3243,8 @@ export class LogbuchViewer extends HTMLElement {
       ['Alt click a value', 'filter by that value'], ['Double-click time / location', 'time anchor / open source'], ['M', 'bookmark'], ['N', 'note on the line'], ['F2 / ⇧ F2', 'next / previous bookmark'], ['P', 'pause / resume live input'],
       ['Home / End', 'top / end and follow'], ['Esc', 'close menu, panel or selection'], ['Right-click / long press', 'context actions everywhere'], ['Shift+F10 / menu key', 'context menu for the selected line'],
     ];
-    this.toast(`<div class="help">${keys.map(([k, v]) => `<kbd>${esc(k)}</kbd><span>${esc(v)}</span>`).join('')}</div>`);
-    clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => this.els.toast.classList.remove('on'), 8000);
+    this.dialogs.show('Keyboard shortcuts', `<div class="help">${keys.map(([k, v]) => `<kbd>${esc(k)}</kbd><span>${esc(v)}</span>`).join('')}</div>`);
+    this.dialogs.el.querySelector<HTMLElement>('.foot [data-dlg-close]')?.focus();
   }
 
   /* ================= keyboard ================= */
@@ -3148,9 +3253,11 @@ export class LogbuchViewer extends HTMLElement {
     const path = ev.composedPath();
     const inInput = path.some((n) => n instanceof HTMLInputElement || n instanceof HTMLTextAreaElement || n instanceof HTMLSelectElement);
     const mod = ev.ctrlKey || ev.metaKey;
+    if (this.els.ctx.classList.contains('on') && !this.dialogs.open && this.menuKey(ev)) { ev.preventDefault(); ev.stopPropagation(); return; }
+    if (mod && !ev.shiftKey && ev.key.toLowerCase() === 'z' && !inInput && this.toastUndo) { ev.preventDefault(); this.runUndo(); return; }
     if (mod && ev.key.toLowerCase() === 'f') { ev.preventDefault(); (this.els.q as HTMLInputElement).focus(); (this.els.q as HTMLInputElement).select(); return; }
     if (ev.key === 'Escape') {
-      if (this.dialogs.open) this.dialogs.dismiss();
+      if (this.dialogs.open) this.dialogs.escape();
       else if (this.els.ctx.classList.contains('on')) this.closeMenu();
       else if (this.selection.size) { this.selection.clear(); this.selected = null; this.renderRows(); this.renderStatus(); }
       return;
@@ -3194,6 +3301,48 @@ export class LogbuchViewer extends HTMLElement {
       return false;
     })();
     if (handled) { ev.preventDefault(); ev.stopPropagation(); }
+  }
+
+  /** Keys while a menu is open: arrows move inside the menu (→ / ← open and close submenus), Enter/Space activate. */
+  private menuKey(ev: KeyboardEvent): boolean {
+    const { ctx, ctx2 } = this.els;
+    const active = this.shadow.activeElement as HTMLElement | null;
+    const inSub = ctx2.classList.contains('on') && !!active && ctx2.contains(active);
+    const menu = inSub ? ctx2 : ctx;
+    const items = [...menu.querySelectorAll<HTMLButtonElement>('.mi:not([disabled])')];
+    const cur = items.indexOf(active as HTMLButtonElement);
+    const focus = (b?: HTMLElement | null) => b?.focus({ preventScroll: false });
+    const openSubOf = (b: HTMLElement) => {
+      const item = this.menuItems[+b.dataset.mi!];
+      if (!item?.submenu) return false;
+      this.openSub(b, item.submenu);
+      focus(ctx2.querySelector<HTMLElement>('.mi:not([disabled])'));
+      return true;
+    };
+    const back = () => { const a = ctx.querySelector<HTMLElement>('.mi.open'); this.closeSub(); focus(a); };
+    switch (ev.key) {
+      case 'ArrowDown': case 'ArrowUp': {
+        if (!items.length) return true;
+        const d = ev.key === 'ArrowDown' ? 1 : -1;
+        focus(items[cur < 0 ? (d > 0 ? 0 : items.length - 1) : (cur + d + items.length) % items.length]);
+        if (!inSub) this.closeSub();
+        return true;
+      }
+      case 'Home': focus(items[0]); return true;
+      case 'End': focus(items[items.length - 1]); return true;
+      case 'ArrowRight': if (!inSub && cur >= 0) openSubOf(items[cur]); return true;
+      case 'ArrowLeft': if (inSub) back(); return true;
+      case 'Enter': case ' ':
+        if (cur < 0) return true;
+        if (!inSub && openSubOf(items[cur])) return true;
+        items[cur].click();
+        return true;
+      case 'Escape':
+        if (inSub) back(); else { this.closeMenu(); this.els.scroller.focus({ preventScroll: true }); }
+        return true;
+      case 'Tab': return true;
+    }
+    return !(ev.ctrlKey || ev.metaKey); // letters (M, N, P …) must not act on the table behind the menu
   }
 
   /* ================= detail & status ================= */

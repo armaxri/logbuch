@@ -5,6 +5,9 @@ export const hue = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + 
 
 export const fmtN = (n: number) => n.toLocaleString('en');
 
+/** `1 line`, `2 lines` (with thousands separators). */
+export const plural = (n: number, one: string, many = `${one}s`) => `${fmtN(n)} ${n === 1 ? one : many}`;
+
 export const short = (s: string, n = 32) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** Copy text; falls back to a hidden textarea where the async API is unavailable. */
@@ -90,4 +93,14 @@ export function onPress(el: HTMLElement, fn: (ev: MouseEvent, button: HTMLElemen
     const b = (ev.target as HTMLElement).closest<HTMLElement>(selector);
     if (b && el.contains(b)) fn(ev, b);
   });
+}
+
+/**
+ * Like `onPress` for containers with their own hit testing: `fn` runs on left mouse-down and on keyboard
+ * activation (Enter/Space on a focused button or checkbox: a click with detail 0) and returns true when it
+ * handled the event (the default action is then prevented).
+ */
+export function onActivate(el: HTMLElement, fn: (ev: MouseEvent, target: HTMLElement) => boolean | void): void {
+  el.addEventListener('mousedown', (ev) => { if (ev.button === 0 && fn(ev, ev.target as HTMLElement)) ev.preventDefault(); });
+  el.addEventListener('click', (ev) => { if (ev.detail === 0 && fn(ev, ev.target as HTMLElement)) ev.preventDefault(); });
 }

@@ -191,6 +191,30 @@ export class LogStore {
     return idx;
   }
 
+  /**
+   * Put back entries removed by `removeBefore` or `clear` (undo). They go before the current entries; entries that
+   * arrived since keep their order after them and get new ids and line numbers when those would collide.
+   */
+  restore(removed: LogEntry[]): void {
+    if (!removed.length) return;
+    const last = removed[removed.length - 1];
+    let nextId = Math.max(...removed.map((e) => e.id)) + 1;
+    let nextLine = last.line + last.raw.split('\n').length;
+    const cur = this.entries;
+    if (cur.length && (cur[0].id < nextId || cur[0].line < nextLine)) {
+      const shift = Math.max(0, nextLine - cur[0].line);
+      for (const e of cur) { e.id = nextId++; e.line += shift; }
+      this.lineNo += shift;
+    }
+    this.nextId = Math.max(this.nextId, nextId, cur.length ? cur[cur.length - 1].id + 1 : 0);
+    this.lineNo = Math.max(this.lineNo, nextLine);
+    for (const e of removed) if (e.fields.origin) this.origins.add(e.fields.origin);
+    this.entries = [...removed, ...cur];
+    this.rebuildLines();
+    this.recountWatches();
+    this.emit();
+  }
+
   private finishLoad(t0: number) {
     if (this.origins.size > 1) this.sortByTime();
     this.trim();

@@ -178,6 +178,7 @@ export function openFormatStudio(ctx: StudioContext): void {
       assign[active] = f;
     } else delete assign[active];
     active = -1;
+    ctx.dialogs.markDirty();
     renderTokens();
     regenerate();
   };
