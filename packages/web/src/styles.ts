@@ -75,7 +75,7 @@ main>*{flex:none}
 /* narrow layouts: rarely used controls move into the ⋯ menu */
 @container lbtb (max-width:820px){.toolbar .tb-opt1{display:none}}
 @container lbtb (max-width:620px){.toolbar .tb-opt2{display:none}}
-@container lbtb (max-width:420px){.toolbar .tb-l{display:none}}
+@container lbtb (max-width:420px){.toolbar .tb-l{display:none}.toolbar .search[data-k]{min-width:120px;flex-basis:120px}}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:24px;border:1px solid var(--lb-line2);background:var(--lb-panel2);border-radius:6px;padding:0 8px;cursor:pointer;white-space:nowrap;font-size:12px}
 .btn:hover{border-color:var(--lb-accent)}
 .btn.on{background:var(--lb-accent2);border-color:var(--lb-accent2);color:#fff}
@@ -316,6 +316,8 @@ li:hover .wb{opacity:1}
 .zoombar{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:6px;padding:2px 8px;font-size:11.5px;color:var(--lb-muted);background:var(--lb-panel);border-bottom:1px solid var(--lb-line)}
 .zoombar .zinfo{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .zoombar .ib{flex:none;height:22px}
+.panels{container-type:inline-size;container-name:lbpanels}
+@container lbpanels (max-width:520px){.zoombar .zl{display:none}}
 .zoombar .ib[disabled]{opacity:.4;cursor:default;border-color:var(--lb-line2);color:var(--lb-fg)}
 .zoombar.on{color:var(--lb-fg);background:color-mix(in srgb,var(--lb-accent) 12%,var(--lb-panel))}
 .charts,.states{position:relative}

@@ -964,6 +964,7 @@ export class LogbuchViewer extends HTMLElement {
   connectedCallback() {
     this.applyTheme();
     this.resizeObs.observe(this);
+    this.resizeObs.observe(this.els.scroller); // charts, lanes or the dock change the table height
     document.addEventListener('mousedown', this.outsideClick, true);
     if (this.hasAttribute('detail')) this.detail = this.getAttribute('detail') as 'panel' | 'none';
     const sb = this.getAttribute('sidebar');
@@ -992,6 +993,7 @@ export class LogbuchViewer extends HTMLElement {
   private resizeObs = new ResizeObserver(() => {
     this.els.root.classList.toggle('narrow', this.clientWidth < 760);
     if (this.result) this.renderHeader();
+    if (this.follow && this.result) this.toEnd(); // keep the end in view when the table gets smaller
     this.renderRows();
     this.renderTimeline();
     this.updatePanelsMore();
@@ -1189,7 +1191,7 @@ export class LogbuchViewer extends HTMLElement {
     this.els.panels.addEventListener('scroll', () => this.updatePanelsMore(), { passive: true });
     this.els.panelsRz.addEventListener('dblclick', () => { this.panelsHeight = undefined; this.applyPanelsHeight(); this.renderCharts(); this.stateChanged(); });
     let dockH0 = 0;
-    this.els.dockRz.addEventListener('mousedown', () => { dockH0 = this.dockHeight; }, true);
+    this.els.dockRz.addEventListener('mousedown', () => { dockH0 = this.els.dock.getBoundingClientRect().height; }, true); // the shown height: the dock may be squeezed
     this.dragResize(this.els.dockRz, (_dx, dy) => {
       const max = Math.max(120, this.els.root.clientHeight - 160);
       this.dockHeight = Math.max(60, Math.min(max, dockH0 - dy));
@@ -1962,8 +1964,8 @@ export class LogbuchViewer extends HTMLElement {
     bar.classList.toggle('on', !!z);
     const html = `<span class="zinfo" title="${esc(title)}">${info}</span>`
       + '<button class="ib" data-z="in" title="Zoom in (Ctrl/⌘ + wheel, or drag across a chart)">＋</button><button class="ib" data-z="out" title="Zoom out">－</button>'
-      + `<button class="ib" data-z="reset" ${z ? '' : 'disabled'} title="Show everything (double-click the timeline or a chart)">✕ Show all</button>`
-      + '<button class="ib" data-z="chart" title="Chart a value over time">＋ Chart</button><button class="ib" data-z="state" title="Show states over time">＋ State machine</button>';
+      + `<button class="ib" data-z="reset" ${z ? '' : 'disabled'} title="Show everything (double-click the timeline or a chart)">✕<span class="zl"> Show all</span></button>`
+      + '<button class="ib" data-z="chart" title="Chart a value over time">＋<span class="zl"> Chart</span></button><button class="ib" data-z="state" title="Show states over time">＋<span class="zl"> State machine</span></button>';
     if (bar.innerHTML !== html) bar.innerHTML = html;
   }
 
