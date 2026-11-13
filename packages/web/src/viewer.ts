@@ -987,6 +987,7 @@ export class LogbuchViewer extends HTMLElement {
 
   private resizeObs = new ResizeObserver(() => {
     this.els.root.classList.toggle('narrow', this.clientWidth < 760);
+    if (this.result) this.renderHeader();
     this.renderRows();
     this.renderTimeline();
     this.updatePanelsMore();
@@ -1034,7 +1035,7 @@ export class LogbuchViewer extends HTMLElement {
   <main>
     <div data-k="banner"></div>
     <div class="toolbar" part="toolbar">
-      <button class="btn side-btn on" data-k="sideBtn" title="Hide filters sidebar">☰ Filters</button>
+      <button class="btn side-btn on" data-k="sideBtn" title="Hide filters sidebar">☰<span class="tb-l"> Filters</span></button>
       <div class="search" data-k="searchBox">
         <input data-k="q" placeholder="Search or filter: level:error -module:mqtt &quot;text&quot; /regex/ (Enter: next match)" spellcheck="false" autocomplete="off">
         <span class="cnt" data-k="qcnt"></span>
@@ -1044,15 +1045,15 @@ export class LogbuchViewer extends HTMLElement {
         <button class="tg" data-t="onlyMatches" title="Show matching lines only">⏷</button>
         <div class="qsug" data-k="qsug"></div>
       </div>
-      <select data-k="ctxSel" title="Context lines around every visible line (like grep -C)">
+      <select class="tb-opt1" data-k="ctxSel" title="Context lines around every visible line (like grep -C)">
         <option value="0">±0</option><option value="2">±2</option><option value="5">±5</option><option value="10">±10</option><option value="25">±25</option>
       </select>
-      <select data-k="tz" title="Time display"></select>
-      <button class="btn" data-k="viewBtn" title="Saved views">Views ▾</button>
-      <button class="btn" data-k="colBtn" title="Show or hide columns">Columns ▾</button>
+      <select class="tb-opt1" data-k="tz" title="Time display"></select>
+      <button class="btn tb-opt2" data-k="viewBtn" title="Saved views">Views ▾</button>
+      <button class="btn tb-opt2" data-k="colBtn" title="Show or hide columns">Columns ▾</button>
       <button class="btn on" data-k="followBtn" title="Auto-scroll to the end (End)">Follow</button>
-      <button class="btn themebtn" data-k="themeBtn" title="Theme">◐</button>
-      <button class="btn" data-k="actBtn" title="More actions">⋯</button>
+      <button class="btn themebtn tb-opt2" data-k="themeBtn" title="Theme">◐</button>
+      <button class="btn actbtn" data-k="actBtn" title="More actions">⋯</button>
     </div>
     <div class="chips" data-k="chips"></div>
     <div data-k="tlHost"></div>
@@ -1936,14 +1937,23 @@ export class LogbuchViewer extends HTMLElement {
 
   private renderZoombar() {
     const z = this.zoom, bar = this.els.zoombar;
-    const btns = '<button class="ib" data-z="in" title="Zoom in (Ctrl/⌘ + wheel, or drag across a chart)">＋</button><button class="ib" data-z="out" title="Zoom out">－</button>'
+    // fixed layout: [info – flexible, ellipsis] [＋][－][✕ Show all][＋ Chart][＋ State machine]; only the text changes
+    let info: string, title: string;
+    if (!z) {
+      info = 'Zoom: drag across the timeline or a chart, or Ctrl/⌘ + wheel · double-click resets';
+      title = info;
+    } else {
+      const secs = (z.to - z.from) / 1000;
+      const span = secs < 10 ? secs.toFixed(2) : secs < 120 ? secs.toFixed(1) : String(Math.round(secs));
+      info = `🔍 <b>${esc(this.formatKey(z.from))}</b> – <b>${esc(this.formatKey(z.to))}</b> (${span} s) · other lines ${this.timeMode === 'dim' ? 'dimmed' : 'hidden'}`;
+      title = `${this.formatKey(z.from)} – ${this.formatKey(z.to)} (${span} s): timeline, charts and table; other lines ${this.timeMode === 'dim' ? 'dimmed' : 'hidden'}`;
+    }
+    bar.classList.toggle('on', !!z);
+    const html = `<span class="zinfo" title="${esc(title)}">${info}</span>`
+      + '<button class="ib" data-z="in" title="Zoom in (Ctrl/⌘ + wheel, or drag across a chart)">＋</button><button class="ib" data-z="out" title="Zoom out">－</button>'
+      + `<button class="ib" data-z="reset" ${z ? '' : 'disabled'} title="Show everything (double-click the timeline or a chart)">✕ Show all</button>`
       + '<button class="ib" data-z="chart" title="Chart a value over time">＋ Chart</button><button class="ib" data-z="state" title="Show states over time">＋ State machine</button>';
-    if (!z) { bar.innerHTML = `<span class="hint">Zoom: drag across the timeline or a chart, or Ctrl/⌘ + wheel · double-click resets</span>${btns}`; bar.classList.remove('on'); return; }
-    const secs = (z.to - z.from) / 1000;
-    bar.classList.add('on');
-    bar.innerHTML = `<span>🔍 <b>${esc(this.formatKey(z.from))}</b> – <b>${esc(this.formatKey(z.to))}</b> (${secs < 10 ? secs.toFixed(2) : secs < 120 ? secs.toFixed(1) : Math.round(secs)} s)</span>${btns}`
-      + `<span class="hint">timeline, charts and table · other lines ${this.timeMode === 'dim' ? 'dimmed' : 'hidden'}</span>`
-      + '<button class="ib" data-z="reset" title="Show everything (double-click the timeline or a chart)">✕ Show all</button>';
+    if (bar.innerHTML !== html) bar.innerHTML = html;
   }
 
   private applyPanelsHeight() {
@@ -2217,8 +2227,36 @@ export class LogbuchViewer extends HTMLElement {
     return this.orderedKeys(all.map((c) => this.colKey(c))).map((k) => byKey.get(k)!).filter((c) => !this.hiddenColumns.has(this.colKey(c)));
   }
   private width(c: ColumnDefinition): number | string { return this.colWidths[this.colKey(c)] ?? c.width ?? '1fr'; }
-  private gridCols() { return this.columns().map((c) => { const w = this.width(c); return typeof w === 'number' ? `${w}px` : w; }).join(' '); }
-  private minWidth() { return this.columns().reduce((s, c) => { const w = this.width(c); return s + (typeof w === 'number' ? w : 420); }, 0); }
+  /**
+   * Narrow tables (split panes, small windows): columns with a configured width shrink down to 70 % and the
+   * flexible message column needs only 240 px, so more of the message stays in view. Time and level columns and
+   * widths set by the user are kept.
+   */
+  private fitColumns(): { scale: number; flexMin: number } {
+    const avail = this.els?.scroller.clientWidth ?? 0;
+    let fixedDefault = 0, fixedUser = 0, flex = 0;
+    for (const c of this.columns()) {
+      const w = this.width(c);
+      if (typeof w !== 'number') flex++;
+      else if (!this.shrinks(c)) fixedUser += w;
+      else fixedDefault += w;
+    }
+    if (!avail || !fixedDefault || fixedDefault + fixedUser + 420 * flex <= avail) return { scale: 1, flexMin: 420 };
+    const flexMin = 240;
+    return { scale: Math.max(0.7, Math.min(1, (avail - fixedUser - flexMin * flex) / fixedDefault)), flexMin };
+  }
+  private shrinks(c: ColumnDefinition): boolean {
+    return this.colWidths[this.colKey(c)] == null && !['time', 'level', 'badge'].includes(c.render ?? '');
+  }
+  private shownWidth(c: ColumnDefinition, fit: { scale: number }): number | string {
+    const w = this.width(c);
+    return typeof w === 'number' && this.shrinks(c) ? Math.max(40, Math.round(w * fit.scale)) : w;
+  }
+  private gridCols() {
+    const fit = this.fitColumns();
+    return this.columns().map((c) => { const w = this.shownWidth(c, fit); return typeof w === 'number' ? `${w}px` : `minmax(${fit.flexMin}px,${w})`; }).join(' ');
+  }
+  private minWidth() { const fit = this.fitColumns(); return this.columns().reduce((s, c) => { const w = this.shownWidth(c, fit); return s + (typeof w === 'number' ? w : fit.flexMin); }, 0); }
 
   private renderHeader() {
     const { hdr, spacer } = this.els;
@@ -2635,14 +2673,24 @@ export class LogbuchViewer extends HTMLElement {
     ctx.classList.add('on');
     // coordinates relative to the component (works the same in every browser, also inside contain:strict)
     const host = this.els.root.getBoundingClientRect();
-    let x: number, y: number;
-    if (at instanceof HTMLElement) { const r = at.getBoundingClientRect(); x = r.right - 240; y = r.bottom + 4; }
-    else ({ x, y } = at);
-    x -= host.left; y -= host.top;
+    ctx.style.maxHeight = '';
     const w = ctx.offsetWidth, h = ctx.offsetHeight;
+    let x: number, top: number, bottom: number;
+    if (at instanceof HTMLElement) {
+      // below its button, right edges aligned (left edges when the button is in the left half)
+      const r = at.getBoundingClientRect();
+      x = r.left - host.left < host.width / 2 ? r.left : r.right - w;
+      top = r.bottom + 4; bottom = r.top - 4;
+    } else { x = at.x; top = at.y; bottom = at.y; }
+    x -= host.left; top -= host.top; bottom -= host.top;
     x = Math.max(4, Math.min(x, host.width - w - 4));
-    if (y + h > host.height - 4) y = Math.max(4, Math.min(y - h, host.height - h - 4));
-    ctx.style.left = `${x}px`; ctx.style.top = `${y}px`;
+    // open downwards when it fits or there is more room below; otherwise upwards; scroll inside when needed
+    const below = host.height - 4 - top, above = bottom - 4;
+    const down = h <= below || below >= above;
+    const room = Math.max(80, down ? below : above);
+    ctx.style.maxHeight = `${room}px`;
+    const y = down ? top : bottom - Math.min(h, room);
+    ctx.style.left = `${x}px`; ctx.style.top = `${Math.max(4, y)}px`;
     this.menuOpenedAt = performance.now();
     ctx.querySelector<HTMLButtonElement>('.mi:not([disabled])')?.focus({ preventScroll: true });
   }
@@ -2664,6 +2712,7 @@ export class LogbuchViewer extends HTMLElement {
     sub.classList.add('on');
     const host = this.els.root.getBoundingClientRect();
     const r = anchor.getBoundingClientRect();
+    sub.style.maxHeight = `${Math.max(80, host.height - 8)}px`;
     const w = sub.offsetWidth, h = sub.offsetHeight;
     let x = r.right + 2 - host.left, y = r.top - 4 - host.top;
     if (x + w > host.width - 4) x = Math.max(4, r.left - host.left - w - 2);
@@ -2883,7 +2932,7 @@ export class LogbuchViewer extends HTMLElement {
     items.push({ sep: true },
       { label: 'Format studio…', action: () => this.formatStudio() },
       { label: 'Save current view…', action: async () => { const n = await this.dialogs.ask('Save view', 'Name of the view'); if (n) this.saveView(n); } },
-      { label: 'Delete a saved view…', disabled: !this.savedViews.length, action: () => this.openMenu(this.savedViews.map((v) => ({ label: `Delete “${v.name}”`, action: () => { this.savedViews = this.savedViews.filter((x) => x !== v); this.stateChanged(); } })), this.els.viewBtn) },
+      { label: 'Delete a saved view…', disabled: !this.savedViews.length, action: () => this.openMenu(this.savedViews.map((v) => ({ label: `Delete “${v.name}”`, action: () => { this.savedViews = this.savedViews.filter((x) => x !== v); this.stateChanged(); } })), this.menuAnchor(this.els.viewBtn)) },
       { label: 'Copy views as JSON', disabled: !this.savedViews.length, action: () => this.copy(JSON.stringify(this.savedViews, null, 2), 'views for the config ("views": …)') },
       { label: 'Reset to defaults', action: () => { this.clearFilters(true); this.hiddenColumns = new Set(this.columnsAll().filter((c) => c.visible === false).map((c) => this.colKey(c))); this.context = 0; (this.els.ctxSel as HTMLSelectElement).value = '0'; this.refresh(); } });
     return items;
@@ -2929,11 +2978,28 @@ export class LogbuchViewer extends HTMLElement {
     draw();
   }
 
+  /** Toolbar controls hidden in narrow layouts (see the container queries in the styles) move into the ⋯ menu. */
+  private toolbarOverflow(): MenuItem[] {
+    const hidden = (el: HTMLElement) => !el.getClientRects().length;
+    const items: MenuItem[] = [];
+    if (hidden(this.els.viewBtn)) items.push({ label: 'Views', submenu: this.viewsMenu() });
+    if (hidden(this.els.colBtn)) items.push({ label: 'Columns', submenu: this.columnMenu() });
+    const ctxSel = this.els.ctxSel as HTMLSelectElement, tz = this.els.tz as HTMLSelectElement;
+    const fromSelect = (sel: HTMLSelectElement): MenuItem[] => [...sel.options].map((o) => ({ label: o.text, checked: o.value === sel.value && o.value !== '__custom', action: () => { sel.value = o.value; sel.dispatchEvent(new Event('change')); } }));
+    if (hidden(ctxSel)) items.push({ label: `Context lines: ${ctxSel.selectedOptions[0]?.text ?? '±0'}`, submenu: fromSelect(ctxSel) });
+    if (hidden(tz)) items.push({ label: tz.selectedOptions[0]?.text ?? 'Time', submenu: fromSelect(tz) });
+    return items.length ? [{ heading: 'Toolbar' }, ...items, { sep: true }] : [];
+  }
+
+  /** The toolbar button a menu belongs to, or ⋯ when that button is hidden in a narrow layout. */
+  private menuAnchor(btn: HTMLElement): HTMLElement { return btn.getClientRects().length ? btn : this.els.actBtn; }
+
   private actionsMenu(): MenuItem[] {
     const sel = this.selection.size;
     const selEntry = this.selected !== null ? this.store.entries.find((x) => x.id === this.selected) : undefined;
     const visible = this.result?.view.length ?? 0;
     return [
+      ...this.toolbarOverflow(),
       ...(this.stopSource || this.paused ? [{ label: this.paused ? `Resume (${fmtN(this.pausedBuffer.length)} buffered)` : 'Pause incoming lines', hint: 'P', action: () => this.setPaused(!this.paused) }, { sep: true }] : []),
       { heading: 'Copy' },
       { label: `Copy selected lines (${fmtN(sel)})`, hint: 'Ctrl+C', disabled: !sel, action: () => this.copy(this.entriesFor('selected').map((e) => e.raw).join('\n'), `${sel} lines`) },
