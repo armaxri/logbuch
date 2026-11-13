@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { promises as fs, watch, type FSWatcher } from 'node:fs';
 import * as path from 'node:path';
-import { resolveExternalMappings, type LogbuchConfig, type ViewDefinition } from '@logbuch/core';
+import { resolveExternalMappings, type FormatDefinition, type LogbuchConfig, type ViewDefinition } from '@logbuch/core';
 import type { EntryDetail } from '@logbuch/web';
 import { DetailsViewProvider } from './details';
 
@@ -129,6 +129,22 @@ async function persistView(doc: vscode.Uri, view: ViewDefinition) {
   await vscode.workspace.fs.writeFile(uri, Buffer.from(JSON.stringify(cfg, null, 2) + '\n'));
 }
 
+async function persistFormat(doc: vscode.Uri, format: FormatDefinition) {
+  const folder = configFolder(doc);
+  if (!folder) { vscode.window.showWarningMessage('Logbuch: open a workspace folder to save formats to logbuch.config.json.'); return; }
+  const uri = vscode.Uri.joinPath(folder.uri, 'logbuch.config.json');
+  let cfg: LogbuchConfig = {};
+  try { cfg = JSON.parse(await readText(uri)); } catch { /* new file */ }
+  const exists = (cfg.formats ?? []).some((f) => f.id === format.id);
+  const answer = await vscode.window.showInformationMessage(`${exists ? 'Update' : 'Add'} format “${format.name}” in ${vscode.workspace.asRelativePath(uri)}?`, 'Save to config', 'Only for this session');
+  if (answer !== 'Save to config') return;
+  const list = [...(cfg.formats ?? [])];
+  const i = list.findIndex((f) => f.id === format.id);
+  if (i >= 0) list[i] = format; else list.unshift(format);
+  cfg.formats = list;
+  await vscode.workspace.fs.writeFile(uri, Buffer.from(JSON.stringify(cfg, null, 2) + '\n'));
+}
+
 class LogbuchEditorProvider implements vscode.CustomReadonlyEditorProvider<LogDocument> {
   constructor(private readonly context: vscode.ExtensionContext) {}
   openCustomDocument(uri: vscode.Uri): LogDocument { return new LogDocument(uri); }
@@ -238,7 +254,7 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
 
   disposables.push(webview.onDidReceiveMessage(async (m: {
     type: string; file?: string; line?: number | string; message?: string; detail?: EntryDetail; filename?: string;
-    content?: string; lines?: number; state?: unknown; view?: ViewDefinition; name?: string; pane?: string; notify?: boolean; rate?: number; threshold?: number;
+    content?: string; lines?: number; state?: unknown; view?: ViewDefinition; format?: FormatDefinition; name?: string; pane?: string; notify?: boolean; rate?: number; threshold?: number;
   }) => {
     switch (m.type) {
       case 'ready': {
@@ -260,6 +276,7 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
       case 'openSource': if (m.file) await openSource(m.file, m.line ? +m.line : undefined, vscode.workspace.getWorkspaceFolder(first)); break;
       case 'configError': vscode.window.showErrorMessage(`Logbuch configuration: ${m.message}`, 'Open config').then((a) => a && openWorkspaceConfig(first)); break;
       case 'saveView': if (m.view) await persistView(first, m.view); break;
+      case 'saveFormat': if (m.format) await persistFormat(first, m.format); break;
       case 'pickCompare': {
         const picked = await vscode.window.showOpenDialog({ canSelectMany: false, openLabel: 'Compare', title: 'Compare with log (A = picked file, B = this log)', defaultUri: vscode.Uri.joinPath(first, '..') });
         if (picked?.[0]) post({ type: 'compare', pane: m.pane, name: path.basename(picked[0].fsPath), text: await readText(picked[0]) });

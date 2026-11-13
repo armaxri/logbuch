@@ -14,6 +14,7 @@ A configurable log viewer – as a TypeScript library, a framework-free web comp
 - **Several sources:** load or stream several logs merged by timestamp, each line tagged with its `origin`.
 - **Notes and reports:** attach notes to lines (N); export a Markdown report or a single interactive HTML file that contains the log and can still be filtered.
 - **Value charts:** numbers from log lines over time (temperature, durations, queue depth …), several values and hosts in parallel on the time axis of the timeline; from the configuration or with a right-click on a line.
+- **Format studio:** paste sample lines, click the parts of a line to name fields, check the generated regex against all samples and try filters before saving the format (VS Code writes it to `logbuch.config.json`).
 - **Side by side:** `<logbuch-split>` shows several logs as tabs, columns or stacked; selecting a line in one log jumps to the same time in the others.
 - **Comfort:** saved views (config or UI), colour marks for values, resizable and reorderable columns, wrap mode, light/dark/automatic theme, remembered UI state (filters, columns, bookmarks), value decoders (`hex2dec`, `hexAscii`, `bytes`, …) and lookup tables from CSV/JSON (`valuesFrom`), time-sliced loading with progress for very large files.
 - **Time zones:** shows times as logged, in UTC, local time or any IANA zone; understands ISO 8601, syslog, CLF, logcat, klog, epoch and more.

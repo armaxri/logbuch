@@ -182,3 +182,15 @@ The HTML report embeds the Logbuch script. When the viewer is loaded from `logbu
 | `chart` | Metrics with the same `chart` name share one chart. |
 
 Charts follow the active filters. Hover shows the values of all series at that time, click jumps to the nearest line, and the selected line is marked in every chart. Right-click a line → **Chart a number over time** suggests a chart for each number in the message; a numeric cell offers **Chart … over time**. Charts added in the UI are saved in the state (`metrics`); configured charts can be hidden. In code: `viewer.addMetric(def)`, `viewer.removeMetric(name)`, `viewer.metrics()`.
+
+## Format studio
+
+Open it from **⋯ → Format studio…**, from **＋ New format** in the Formats box, with a right-click on an unparsed line (**Create a format from this line…**) or on a line of a custom format (**Edit format … in the studio**). In code: `viewer.formatStudio(sampleLines?, formatToEdit?)`.
+
+1. Paste sample lines (the studio starts with the selected, unparsed or visible lines).
+2. The first line is split into parts; timestamps, levels, `file:line`, bracketed threads and the message are guessed. Click a part to choose a field, **other field** for your own name, **exact text** for fixed text, or **anything**. **msg** takes the rest of the line. ‹ › switches the line used for this.
+3. The regular expression is generated and can be edited by hand.
+4. The table shows every sample line: fields of lines this format parses, lines taken by other formats (first match wins), and unparsed lines in red. A filter in the query language (`level:error host:gw-02 "text"`) dims the lines it would hide.
+5. **Save format** adds it to the configuration (new formats are tried first) and dispatches `logbuch:save-format` with `{ format, formats }`. VS Code asks whether to write it to `logbuch.config.json`. **Copy JSON** copies the definition.
+
+Formats from the studio normalise levels (`E`, `warning`, `err` …) with `transform: { "level": "levelAlias" }`.

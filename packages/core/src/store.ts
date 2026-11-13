@@ -474,7 +474,8 @@ export class LogStore {
     const extraExcluded = Object.entries(state.excluded ?? {}).filter(([f, set]) => !facetFields.has(f) && set.size);
     const included = Object.entries(state.included ?? {}).filter(([, set]) => set.size);
     const excludeText = (state.excludeText ?? []).filter(Boolean);
-    const terms = (state.terms ?? []).map((t): QueryTerm => (t.field === 'level' && t.values ? { ...t, values: t.values.map((v) => (v.includes('*') ? v : levelAlias(v))) } : t));
+    // level:w matches WARN (alias) as well as a raw level value "w"
+    const terms = (state.terms ?? []).map((t): QueryTerm => (t.field === 'level' && t.values ? { ...t, values: [...new Set(t.values.flatMap((v) => (v.includes('*') ? [v] : [v, levelAlias(v)])))] } : t));
     const entries = this.entries;
     const fromPos = state.fromId !== undefined ? entries.findIndex((e) => e.id === state.fromId) : 0;
     const toPos = state.toId !== undefined ? entries.findIndex((e) => e.id === state.toId) : entries.length - 1;

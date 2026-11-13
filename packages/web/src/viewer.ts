@@ -9,6 +9,7 @@ import { STYLES } from './styles';
 import { Dialogs } from './dialog';
 import { Timeline } from './timeline';
 import { Charts } from './charts';
+import { openFormatStudio } from './studio';
 import { htmlReport, markdownReport, type ReportData, type ReportLine } from './report';
 import { cleanMenu, copyText, download, esc, fmtN, hue, menuHtml, short, type MenuItem } from './util';
 
@@ -103,7 +104,7 @@ export interface ViewerState {
  * in localStorage), `no-builtins`, `detail="panel|none"`.
  * Events: `logbuch:select`, `logbuch:detail`, `logbuch:open-source`, `logbuch:config-change`, `logbuch:status`,
  * `logbuch:export` (cancelable – call `preventDefault()` to save the content yourself), `logbuch:watch`,
- * `logbuch:state` (UI state changed), `logbuch:save-view`.
+ * `logbuch:state` (UI state changed), `logbuch:save-view`, `logbuch:save-format`.
  */
 export class LogbuchViewer extends HTMLElement {
   static get observedAttributes() { return ['src', 'ws', 'detail', 'config-src', 'formats', 'theme', 'sidebar']; }
@@ -923,6 +924,7 @@ export class LogbuchViewer extends HTMLElement {
     <details class="fmtbox" data-k="fmtBox"><summary data-k="fmtSum">Formats</summary>
       <div class="fmts" data-k="fmts"></div>
       <div class="hint">First match wins: custom formats are tried first, then built-ins. Aa = plain, 😀 = emoji.</div>
+      <button class="ib" data-k="studioBtn" title="Build a format for your log from sample lines">＋ New format (studio)…</button>
     </details>
   </aside><div class="side-rz" data-k="sideRz" title="Drag to resize · double-click to hide"></div></div>
   <button class="side-tab" data-k="sideTab" title="Show filters">Filters</button>
@@ -1194,6 +1196,7 @@ export class LogbuchViewer extends HTMLElement {
     this.els.detail.addEventListener('click', (ev) => {
       if ((ev.target as HTMLElement).closest('[data-note-edit]') && this.lastDetail) void this.editNote(this.lastDetail);
     });
+    this.els.studioBtn.addEventListener('click', () => this.formatStudio());
     this.els.watches.addEventListener('mousedown', (ev) => {
       if (ev.button !== 0) return;
       const t = ev.target as HTMLElement;
@@ -1320,6 +1323,47 @@ export class LogbuchViewer extends HTMLElement {
     const t = Math.max(0, Math.round(k));
     const p = (n: number, w = 2) => String(n).padStart(w, '0');
     return `${p(Math.floor(t / 3600000))}:${p(Math.floor(t / 60000) % 60)}:${p(Math.floor(t / 1000) % 60)}.${p(t % 1000, 3)}`;
+  }
+
+  /**
+   * Open the format studio. Without samples it uses the selected or visible lines.
+   * Saving adds the format to the configuration and dispatches `logbuch:save-format` ({ format, formats }).
+   */
+  formatStudio(samples?: string[], edit?: FormatDefinition): void {
+    const lines = samples ?? (() => {
+      const sel = this.store.entries.filter((e) => this.selection.has(e.id) || e.id === this.selected);
+      const src = sel.length > 1 ? sel : (this.result?.view ?? []).slice(0, 40);
+      return src.map((e) => e.raw.split('\n')[0]);
+    })();
+    openFormatStudio({
+      dialogs: this.dialogs, config: this.userConfig, withDefaults, builtins: this.store.builtinFormats,
+      samples: [...new Set(lines)].slice(0, 200), edit,
+      onSave: (def) => this.saveFormat(def),
+      copy: (t) => this.copy(t, 'format JSON'),
+    });
+  }
+
+  /** Add or replace a custom format (by id) and re-parse. */
+  saveFormat(def: FormatDefinition): void {
+    const list = [...(this.userConfig.formats ?? [])];
+    const i = list.findIndex((f) => f.id === def.id);
+    if (i >= 0) list[i] = def; else list.unshift(def);
+    const err = this.setConfig({ ...this.userConfig, formats: list });
+    if (err) { this.toast(err); return; }
+    this.toast(`Format “${def.name}” saved – ${fmtN(this.store.entries.filter((e) => e.format?.id === def.id).length)} lines use it`);
+    this.dispatchEvent(new CustomEvent('logbuch:save-format', { detail: { format: def, formats: list }, bubbles: true, composed: true }));
+  }
+
+  private unparsedSamples(from: LogEntry): string[] {
+    const out = [from.raw];
+    for (const e of this.store.entries) { if (out.length >= 50) break; if (e.unparsed && e !== from) out.push(e.raw); }
+    return out;
+  }
+
+  private sampleLines(formatId: string): string[] {
+    const out: string[] = [];
+    for (const e of this.store.entries) { if (out.length >= 40) break; if (e.format?.id === formatId) out.push(e.raw.split('\n')[0]); }
+    return out;
   }
 
   /** Charts from the configuration (minus hidden ones) and from the UI. */
@@ -2125,7 +2169,10 @@ export class LogbuchViewer extends HTMLElement {
     } else if (e.unparsed) {
       items.push({ heading: 'Unparsed line' },
         { label: 'Hide lines like this', action: () => { this.excludeText.push(e.raw); this.refresh(); } },
+        { label: 'Create a format from this line…', action: () => this.formatStudio(this.unparsedSamples(e)) },
         { sep: true });
+    } else if (e.format && (this.userConfig.formats ?? []).some((f) => f.id === e.format!.id && (f.kind ?? 'regex') === 'regex')) {
+      items.push({ label: `Edit format “${e.format.name}” in the studio…`, action: () => this.formatStudio([e.raw.split('\n')[0], ...this.sampleLines(e.format!.id)], this.userConfig.formats!.find((f) => f.id === e.format!.id)) }, { sep: true });
     }
 
     // line(s)
@@ -2216,6 +2263,7 @@ export class LogbuchViewer extends HTMLElement {
     if (this.savedViews.length) items.push({ sep: true }, { heading: 'Saved' }, ...this.savedViews.map((v) => ({ label: v.name, action: () => this.applyView(v) })));
     if (!items.length) items.push({ label: 'No saved views yet', disabled: true });
     items.push({ sep: true },
+      { label: 'Format studio…', action: () => this.formatStudio() },
       { label: 'Save current view…', action: async () => { const n = await this.dialogs.ask('Save view', 'Name of the view'); if (n) this.saveView(n); } },
       { label: 'Delete a saved view…', disabled: !this.savedViews.length, action: () => this.openMenu(this.savedViews.map((v) => ({ label: `Delete “${v.name}”`, action: () => { this.savedViews = this.savedViews.filter((x) => x !== v); this.stateChanged(); } })), this.els.viewBtn) },
       { label: 'Copy views as JSON', disabled: !this.savedViews.length, action: () => this.copy(JSON.stringify(this.savedViews, null, 2), 'views for the config ("views": …)') },
