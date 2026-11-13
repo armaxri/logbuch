@@ -93,6 +93,8 @@ export interface ViewerState {
   panelsHeight?: number;
   /** Lines outside a time range: dimmed (default) or `hide`. */
   timeMode?: 'dim' | 'hide';
+  /** Collapsed sidebar sections. */
+  collapsed?: string[];
   /** State machines added or edited in the UI. */
   stateMachines?: StateMachineDefinition[];
   /** Configured state machines the user hid. */
@@ -234,6 +236,8 @@ export class LogbuchViewer extends HTMLElement {
   private compiledMachines: { key: string; list: CompiledMachine[] } = { key: '', list: [] };
   private runtimeMachines: StateMachineDefinition[] = [];
   private hiddenMachines = new Set<string>();
+  /** Collapsed sidebar sections (ids like "watches", "charts", "facet:host"). */
+  private collapsed = new Set<string>();
   private dialogs!: Dialogs;
 
   constructor() {
@@ -454,6 +458,7 @@ export class LogbuchViewer extends HTMLElement {
       states: this.showStates ? undefined : false,
       panelsHeight: this.panelsHeight,
       timeMode: this.timeMode === 'dim' ? undefined : 'hide',
+      collapsed: this.collapsed.size ? [...this.collapsed] : undefined,
       stateMachines: this.runtimeMachines.length ? this.runtimeMachines.map((m) => structuredClone(m)) : undefined,
       hiddenStateMachines: this.hiddenMachines.size ? [...this.hiddenMachines] : undefined,
       details: { height: this.dockHeight, collapsed: this.dockCollapsed || undefined, hidden: this.dockClosedByUser || undefined },
@@ -495,6 +500,7 @@ export class LogbuchViewer extends HTMLElement {
     this.showStates = st.states !== false;
     this.panelsHeight = st.panelsHeight;
     this.timeMode = st.timeMode === 'hide' ? 'hide' : 'dim';
+    this.collapsed = new Set(st.collapsed ?? []);
     this.runtimeMachines = (st.stateMachines ?? []).map((m) => structuredClone(m));
     this.hiddenMachines = new Set(st.hiddenStateMachines ?? []);
     this.applyPanelsHeight();
@@ -658,12 +664,14 @@ export class LogbuchViewer extends HTMLElement {
     const notify = this.notifyOf(w);
     const body = this.dialogs.show(existing ? `Watch “${w.name}”${isConfig ? ' (from configuration)' : ''}` : 'New watch', `
       <div class="form">
-        <label>Name<input type="text" data-f="name" value="${esc(w.name)}" ${isConfig ? 'disabled' : ''}></label>
-        <label>Regular expression (case-insensitive)<input type="text" data-f="regex" value="${esc(w.regex)}" spellcheck="false" ${isConfig ? 'disabled' : ''}></label>
-        <label>Look in<select data-f="field" ${isConfig ? 'disabled' : ''}><option value="">the whole line</option>${fields.map((f) => `<option value="${esc(f)}" ${w.field === f ? 'selected' : ''}>${esc(this.fieldLabel(f))} (${esc(f)})</option>`).join('')}</select></label>
+        ${isConfig ? '' : this.helpBox('watch', `<p>A watch <b>counts and marks</b> every line that matches a pattern – with a coloured stripe in the table, in the sidebar and in the status bar. ‹ › in the sidebar jump from hit to hit. For lines that arrive live it can also <b>notify</b> you.</p>
+          <p>Examples (click to fill in): ${this.ex('Timeouts', { name: 'timeouts', regex: 'timed out|timeout', field: '' })} ${this.ex('HTTP 5xx', { name: 'server errors', regex: 'HTTP 5\\d\\d', field: '' })} ${this.ex('Every error line', { name: 'errors', regex: '^(ERROR|FATAL)$', field: 'level' })} ${this.ex('One host', { name: 'gw-02', regex: '^gw-02$', field: 'host' })}</p>`)}
+        <label>Name<input type="text" data-f="name" value="${esc(w.name)}" placeholder="e.g. timeouts" ${isConfig ? 'disabled' : ''}><span class="fhint">Shown in the sidebar, the status bar and notifications.</span></label>
+        <label>Pattern (regular expression, upper/lower case ignored)<input type="text" data-f="regex" value="${esc(w.regex)}" placeholder="e.g. timed out|timeout   or   nack" spellcheck="false" ${isConfig ? 'disabled' : ''}><span class="fhint">Plain words work. <b>|</b> means “or”, <b>.*</b> “anything”, <b>^…$</b> the whole value; write <b>\\.</b> for a real dot.</span></label>
+        <label>Look in<select data-f="field" ${isConfig ? 'disabled' : ''}><option value="">the whole line</option>${fields.map((f) => `<option value="${esc(f)}" ${w.field === f ? 'selected' : ''}>${esc(this.fieldLabel(f))} (${esc(f)})</option>`).join('')}</select><span class="fhint">One field is more precise (e.g. only the message); “the whole line” also finds text in time, host, file …</span></label>
         <div class="lbl">Colour</div><div class="swatches">${WATCH_COLORS.map((c) => `<button class="swb ${w.color === c ? 'on' : ''}" data-color="${c}" style="background:${c}" ${isConfig ? 'disabled' : ''}></button>`).join('')}</div>
-        <label>Notify on new lines<select data-f="notify"><option value="">no</option><option value="app" ${notify === true ? 'selected' : ''}>in the app</option><option value="system" ${notify === 'system' ? 'selected' : ''}>in the app and as system notification</option></select></label>
-        <label>Only when at least … lines per minute (empty = every hit, at most every 3 s)<input type="text" inputmode="numeric" data-f="threshold" value="${w.threshold ?? ''}" ${isConfig ? 'disabled' : ''}></label>
+        <label>Notify on new lines<select data-f="notify"><option value="">no</option><option value="app" ${notify === true ? 'selected' : ''}>in the app</option><option value="system" ${notify === 'system' ? 'selected' : ''}>in the app and as system notification</option></select><span class="fhint">Only lines that arrive live (stream or followed file) notify, not lines already loaded.</span></label>
+        <label>Only when at least … lines per minute<input type="text" inputmode="numeric" data-f="threshold" value="${w.threshold ?? ''}" placeholder="empty = every hit (at most one notification every 3 s)" ${isConfig ? 'disabled' : ''}><span class="fhint">For things that are normal now and then but bad in bursts, e.g. 10 retries per minute.</span></label>
         <div class="hint" data-f="test"></div>
       </div>`, '<button class="btn" data-dlg-close>Cancel</button><button class="btn on" data-save>Save</button>');
     let color = w.color ?? WATCH_COLORS[this.store.watchStatus().length % WATCH_COLORS.length];
@@ -676,6 +684,7 @@ export class LogbuchViewer extends HTMLElement {
       } catch (err) { get('test').textContent = `Invalid regex: ${(err as Error).message}`; }
     };
     get('regex').addEventListener('input', test); get('field').addEventListener('change', test); test();
+    this.bindHelp(body, (k, v) => { const el = get(k); if (el) el.value = v; }, test);
     body.querySelectorAll<HTMLButtonElement>('[data-color]').forEach((b) => b.addEventListener('click', () => {
       color = b.dataset.color!; body.querySelectorAll('.swb').forEach((x) => x.classList.toggle('on', x === b));
     }));
@@ -699,8 +708,9 @@ export class LogbuchViewer extends HTMLElement {
   private renderWatches() {
     const list = this.store.watchStatus();
     const host = this.els.watches;
-    if (!list.length) { host.innerHTML = ''; return; }
-    host.innerHTML = `<div class="facet"><h4>Watches <span class="n">(${list.length})</span><span style="flex:1"></span><button class="ib" data-wadd>+ Add</button></h4><ul class="wl">${list.map((w, i) => {
+    const head = this.secHead('watches', `Watches <span class="n">(${list.length})</span>`, '<button class="ib" data-wadd title="Count lines matching a pattern and get notified about new ones">+ Add</button>');
+    if (!list.length) { host.innerHTML = `<div class="facet${this.collapsed.has('watches') ? ' closed' : ''}">${head}<div class="sec-empty">Count and highlight lines that match a pattern, optionally with a notification for new lines. Right-click a value → “Watch this value”.</div></div>`; return; }
+    host.innerHTML = `<div class="facet${this.collapsed.has('watches') ? ' closed' : ''}">${head}<ul class="wl">${list.map((w, i) => {
       const rate = this.watchRate(w.name), notify = this.notifyOf(w), cfg = this.store.isConfigWatch(w.name);
       return `<li data-wi="${i}" title="${esc(w.field ? `${w.field}: ` : '')}/${esc(w.regex)}/${w.threshold ? ` · notify at ≥ ${w.threshold}/min` : ''}${cfg ? ' · from configuration' : ''}">
         <i class="wdot" style="background:${esc(w.color ?? '#f5a524')}"></i><span class="lbl">${esc(w.name)}</span>
@@ -990,6 +1000,8 @@ export class LogbuchViewer extends HTMLElement {
       <button class="ib" data-k="sideHide" title="Hide the sidebar (☰ in the toolbar or the tab at the edge brings it back)">✕ Hide</button></div>
     <label class="chk"><input type="checkbox" data-k="unparsed" checked> Show unparsed lines</label>
     <div data-k="watches"></div>
+    <div data-k="mlist"></div>
+    <div data-k="slist"></div>
     <div data-k="bmarks"></div>
     <div data-k="facets"></div>
     <details class="fmtbox" data-k="fmtBox"><summary data-k="fmtSum">Formats</summary>
@@ -1343,6 +1355,31 @@ export class LogbuchViewer extends HTMLElement {
       if ((ev.target as HTMLElement).closest('[data-note-edit]') && this.lastDetail) void this.editNote(this.lastDetail);
     });
     this.els.studioBtn.addEventListener('click', () => this.formatStudio());
+    // section headers collapse; act on mousedown because the sidebar is re-rendered with live data
+    this.shadow.querySelector('aside')!.addEventListener('mousedown', (ev) => {
+      if (ev.button !== 0) return;
+      const t = ev.target as HTMLElement;
+      const h = t.closest<HTMLElement>('h4[data-sec]');
+      if (!h || t.closest('button, input')) return;
+      ev.preventDefault();
+      this.toggleSection(h.dataset.sec!);
+    });
+    onPress(this.els.mlist, (_ev, b) => {
+      if (b.dataset.madd != null) { this.editMetric(undefined, { by: this.defaultSplit() }); return; }
+      const name = b.closest<HTMLElement>('[data-mname]')!.dataset.mname!;
+      const def = [...this.runtimeMetrics, ...(this.store.config.metrics ?? [])].find((m) => m.name === name)!;
+      if (b.dataset.ma === 'edit') this.editMetric(def);
+      else if (b.dataset.ma === 'del') this.removeMetric(name);
+      else { this.hiddenMetrics.delete(name); this.showCharts = true; this.renderCharts(); this.stateChanged(); }
+    });
+    onPress(this.els.slist, (_ev, b) => {
+      if (b.dataset.sadd != null) { this.editMachine(undefined, { key: this.defaultSplit() }); return; }
+      const name = b.closest<HTMLElement>('[data-sname]')!.dataset.sname!;
+      const def = [...this.runtimeMachines, ...(this.store.config.stateMachines ?? [])].find((m) => m.name === name)!;
+      if (b.dataset.sa2 === 'edit') this.editMachine(def);
+      else if (b.dataset.sa2 === 'del') this.removeMachine(name);
+      else { this.hiddenMachines.delete(name); this.showStates = true; this.renderCharts(); this.stateChanged(); }
+    });
     this.els.watches.addEventListener('mousedown', (ev) => {
       if (ev.button !== 0) return;
       const t = ev.target as HTMLElement;
@@ -1456,7 +1493,7 @@ export class LogbuchViewer extends HTMLElement {
     this.els.searchBox.classList.toggle('bad', !!err);
     this.els.searchBox.title = err ?? 'Free text is highlighted. Filters: field:value, -field:value, field:a,b, field:pre*, -"text", /regex/';
     this.els.banner.innerHTML = this.configError ? `<div class="err-banner">Configuration error: ${esc(this.configError)}</div>` : '';
-    this.renderFormats(); this.renderWatches(); this.renderBookmarks(); this.renderFacets(); this.renderChips(); this.renderTimeline(); this.renderHeader(); this.renderRows(); this.renderStatus(); this.renderSearchCount();
+    this.renderFormats(); this.renderWatches(); this.renderMetricList(); this.renderMachineList(); this.renderBookmarks(); this.renderFacets(); this.renderChips(); this.renderTimeline(); this.renderHeader(); this.renderRows(); this.renderStatus(); this.renderSearchCount();
     if (this.follow) this.toEnd();
     this.renderEmptyView();
     if (this.scrollToRange) { this.scrollToRange = false; if (this.inRange.first >= 0) this.scrollToIndex(this.inRange.first); }
@@ -1663,6 +1700,7 @@ export class LogbuchViewer extends HTMLElement {
   private renderCharts() {
     if (!this.charts || !this.result) return;
     this.chartLast = performance.now();
+    this.renderMetricList(); this.renderMachineList();
     const defs = this.metrics();
     const key = JSON.stringify(defs);
     if (key !== this.compiledMetrics.key) {
@@ -1753,7 +1791,11 @@ export class LogbuchViewer extends HTMLElement {
     const rules = (m.events ?? []).map((ev) => `${ev.match} => ${ev.state}`).join('\n');
     const body = this.dialogs.show(existing ? `State machine “${m.name}”${isCfg ? ' (from configuration – saving makes your own copy)' : ''}` : 'New state machine', `
       <div class="form">
-        <label>Name<input type="text" data-f="name" value="${esc(m.name)}" placeholder="e.g. uplink"></label>
+        ${this.helpBox('state', `<p>A state machine shows <b>which state something was in, and when</b> – as coloured lanes over time, e.g. ONLINE → RECONNECTING → OFFLINE. A state lasts until a line sets a new one. With “one lane per value of host”, every host gets its own lane.</p>
+          <p>Two ways to read the state: <b>rules</b> (“when a line contains this text, the state becomes X”) or a <b>value in the line</b> (e.g. <code>state=RUNNING</code>).</p>
+          <p>Examples: ${this.ex('Connection rules', { name: 'connection', mode: 'rules', rules: 'connected to broker => ONLINE\npeer reset connection => RECONNECTING\ntimed out => OFFLINE' })} ${this.ex('state=VALUE in the line', { name: 'service state', mode: 'regex', regex: 'state=(\\w+)' })}</p>
+          <p>Optional “allowed transitions” mark unexpected changes red (e.g. OFFLINE → ONLINE without RECONNECTING).</p>`)}
+        <label>Name<input type="text" data-f="name" value="${esc(m.name)}" placeholder="e.g. uplink"><span class="fhint">Title of the lanes.</span></label>
         <label>How is the state read?<select data-f="mode">
           <option value="rules" ${byRules ? 'selected' : ''}>Lines with certain text set a state (one rule per line)</option>
           <option value="regex" ${byRules ? '' : 'selected'}>The line contains the state as a value (regex group)</option></select></label>
@@ -1800,6 +1842,7 @@ export class LogbuchViewer extends HTMLElement {
     for (const k of ['mode', 'field', 'key']) get(k).addEventListener('change', test);
     for (const k of ['rules', 'regex', 'trans']) get(k).addEventListener('input', test);
     test();
+    this.bindHelp(body, (k, v) => { const el = get(k); if (el) el.value = v; }, test);
     // a fresh rule from the context menu: put the cursor where the state name goes
     if (preset.events?.some((ev) => !ev.state)) setTimeout(() => { const ta = get('rules') as HTMLTextAreaElement; ta.focus(); ta.selectionStart = ta.selectionEnd = ta.value.length; ta.value += ''; });
     this.dialogs.el.querySelector('[data-save]')!.addEventListener('click', () => {
@@ -1902,12 +1945,15 @@ export class LogbuchViewer extends HTMLElement {
     const splits = this.splitFields();
     const body = this.dialogs.show(existing ? `Chart “${m.name}”` : 'New chart', `
       <div class="form">
-        <label>Name<input type="text" data-f="name" value="${esc(m.name)}"></label>
-        <label>Regular expression – the first group (or a group named “value”) is the number; without a group, matching lines are counted<input type="text" data-f="regex" value="${esc(m.regex)}" spellcheck="false"></label>
+        ${this.helpBox('chart', `<p>A chart takes a <b>number from every matching line</b> and draws it over time, e.g. a temperature or a duration. The part in <b>( )</b> of the pattern is the number. Without ( ) the chart <b>counts</b> matching lines per time interval.</p>
+          <p>“One line per value of” draws a separate line per host (or source …), so several devices can be compared in one chart.</p>
+          <p>Examples: ${this.ex('temperature=21.4C', { name: 'temperature', regex: 'temperature=(-?\\d+(?:\\.\\d+)?)', unit: '°C' })} ${this.ex('took 312 ms', { name: 'duration', regex: 'took (\\d+) ms', unit: 'ms' })} ${this.ex('Count “HTTP 503”', { name: 'HTTP 503', regex: 'HTTP 503', unit: '' })} ${this.ex('queue=123', { name: 'queue depth', regex: 'queue=(\\d+)', unit: '' })}</p>`)}
+        <label>Name<input type="text" data-f="name" value="${esc(m.name)}" placeholder="e.g. temperature"><span class="fhint">Title of the chart.</span></label>
+        <label>Pattern – the part in ( ) is the number<input type="text" data-f="regex" value="${esc(m.regex)}" spellcheck="false" placeholder="e.g. temperature=(-?\\d+(?:\\.\\d+)?)   or   took (\\d+) ms"><span class="fhint"><b>(\\d+)</b> = whole number, <b>(-?\\d+(?:\\.\\d+)?)</b> = number with decimals. Without ( ): matching lines are counted. Tip: right-click a line → “Chart a number over time” writes this for you.</span></label>
         <label>Look in<select data-f="field"><option value="raw" ${m.field === 'raw' ? 'selected' : ''}>the whole line</option>${fields.map((f) => `<option value="${esc(f)}" ${(m.field ?? 'msg') === f ? 'selected' : ''}>${esc(this.fieldLabel(f))} (${esc(f)})</option>`).join('')}</select></label>
         <label>One line per value of<select data-f="by"><option value="">– (one line)</option>${splits.map((f) => `<option value="${esc(f)}" ${m.by === f ? 'selected' : ''}>${esc(this.fieldLabel(f))} (${esc(f)})</option>`).join('')}</select></label>
-        <label>Unit<input type="text" data-f="unit" value="${esc(m.unit ?? '')}" placeholder="e.g. ms, °C, %"></label>
-        <label>Chart (same name = shared chart, empty = own chart)<input type="text" data-f="chart" value="${esc(m.chart ?? '')}"></label>
+        <label>Unit<input type="text" data-f="unit" value="${esc(m.unit ?? '')}" placeholder="e.g. ms, °C, %"><span class="fhint">Only for display.</span></label>
+        <label>Share a chart with (optional)<input type="text" data-f="chart" value="${esc(m.chart ?? '')}" placeholder="empty = own chart"><span class="fhint">Values with the same name here are drawn into one chart (use the same unit).</span></label>
         <div class="hint" data-f="test"></div>
       </div>`, '<button class="btn" data-dlg-close>Cancel</button><button class="btn on" data-save>Save</button>');
     const get = (k: string) => body.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-f="${k}"]`)!;
@@ -1932,6 +1978,7 @@ export class LogbuchViewer extends HTMLElement {
     };
     for (const k of ['regex', 'field', 'by']) get(k).addEventListener(k === 'regex' ? 'input' : 'change', test);
     test();
+    this.bindHelp(body, (k, v) => { const el = get(k); if (el) el.value = v; }, test);
     this.dialogs.el.querySelector('[data-save]')!.addEventListener('click', () => {
       const def = read();
       try { compileMetric(def); } catch (err) { get('test').textContent = (err as Error).message; return; }
@@ -2055,7 +2102,7 @@ export class LogbuchViewer extends HTMLElement {
       if (!fr.values.length) continue;
       const q = (this.facetQ[fr.field] ?? '').toLowerCase();
       const sel = fr.values.filter((v) => !v.excluded).length;
-      html += `<div class="facet"><h4>${esc(fr.label)} <span class="n">(${sel}/${fr.values.length})</span></h4><div class="ctl">`;
+      html += `<div class="facet${this.collapsed.has(`facet:${fr.field}`) ? ' closed' : ''}">${this.secHead(`facet:${fr.field}`, `${esc(fr.label)} <span class="n">(${sel}/${fr.values.length})</span>`)}<div class="ctl">`;
       html += fr.search ? `<input data-fq="${esc(fr.field)}" placeholder="filter – id or name" value="${esc(this.facetQ[fr.field] ?? '')}">` : '<span style="flex:1"></span>';
       html += `<span class="seg"><button data-a="all" data-f="${esc(fr.field)}">All</button><button data-a="none" data-f="${esc(fr.field)}">None</button><button data-a="inv" data-f="${esc(fr.field)}" title="Invert">⇄</button></span></div><ul data-ul="${esc(fr.field)}">`;
       let shown = 0, hidden = 0;
@@ -2378,13 +2425,80 @@ export class LogbuchViewer extends HTMLElement {
     this.setNote(e, text);
   }
 
+  /** Header of a collapsible sidebar section. */
+  private secHead(id: string, title: string, buttons = ''): string {
+    return `<h4 data-sec="${esc(id)}" title="Click to ${this.collapsed.has(id) ? 'expand' : 'collapse'}"><span class="car">${this.collapsed.has(id) ? '▸' : '▾'}</span>${title}<span style="flex:1"></span>${buttons}</h4>`;
+  }
+
+  private toggleSection(id: string) {
+    if (this.collapsed.has(id)) this.collapsed.delete(id); else this.collapsed.add(id);
+    this.lastFacetHtml = '';
+    this.renderWatches(); this.renderMetricList(); this.renderMachineList(); this.renderBookmarks(); this.renderFacets();
+    this.stateChanged();
+  }
+
+  /** Sidebar list of charts: add, edit, hide or remove. */
+  private renderMetricList() {
+    const host = this.els.mlist;
+    if (!host) return;
+    const own = new Set(this.runtimeMetrics.map((m) => m.name));
+    const list = [...(this.store.config.metrics ?? []).map((m) => ({ m, cfg: !own.has(m.name), hidden: this.hiddenMetrics.has(m.name) && !own.has(m.name) })), ...this.runtimeMetrics.map((m) => ({ m, cfg: false, hidden: false }))]
+      .filter((x, i, a) => a.findIndex((y) => y.m.name === x.m.name && !y.hidden) === i || x.hidden);
+    const head = this.secHead('charts', `Charts <span class="n">(${list.filter((x) => !x.hidden).length})</span>`, '<button class="ib" data-madd title="Chart a number from the log over time">+ Add</button>');
+    const body = list.length
+      ? `<ul class="wl ml">${list.map(({ m, cfg, hidden }) => `<li class="${hidden ? 'off' : ''}" data-mname="${esc(m.name)}" title="${esc(`${m.field ? `${m.field}: ` : ''}/${m.regex}/${m.by ? ` · one line per ${m.by}` : ''}${cfg ? ' · from configuration' : ''}`)}"><span class="lbl">📈 ${esc(m.name)}${m.unit ? ` <span class="n">(${esc(m.unit)})</span>` : ''}</span>`
+        + `<span class="wb">${hidden ? '<button data-ma="show" title="Show again">👁</button>' : `<button data-ma="edit" title="Edit">✎</button><button data-ma="del" title="${cfg ? 'Hide (from configuration)' : 'Remove'}">✕</button>`}</span></li>`).join('')}</ul>`
+      : '<div class="sec-empty">Numbers from log lines over time, e.g. temperature or durations. Right-click a line → “Chart a number over time”.</div>';
+    host.innerHTML = `<div class="facet${this.collapsed.has('charts') ? ' closed' : ''}">${head}${body}</div>`;
+  }
+
+  /** Sidebar list of state machines: add, edit, hide or remove. */
+  private renderMachineList() {
+    const host = this.els.slist;
+    if (!host) return;
+    const own = new Set(this.runtimeMachines.map((m) => m.name));
+    const list = [...(this.store.config.stateMachines ?? []).filter((m) => !own.has(m.name)).map((m) => ({ m, cfg: true, hidden: this.hiddenMachines.has(m.name) })), ...this.runtimeMachines.map((m) => ({ m, cfg: false, hidden: false }))];
+    const head = this.secHead('states', `State machines <span class="n">(${list.filter((x) => !x.hidden).length})</span>`, '<button class="ib" data-sadd title="Show states (e.g. ONLINE / OFFLINE) as lanes over time">+ Add</button>');
+    const body = list.length
+      ? `<ul class="wl ml">${list.map(({ m, cfg, hidden }) => `<li class="${hidden ? 'off' : ''}" data-sname="${esc(m.name)}" title="${esc(`${m.regex ? `/${m.regex}/` : `${m.events?.length ?? 0} rules`}${m.key ? ` · one lane per ${m.key}` : ''}${cfg ? ' · from configuration' : ''}`)}"><span class="lbl">🚦 ${esc(m.name)}</span>`
+        + `<span class="wb">${hidden ? '<button data-sa2="show" title="Show again">👁</button>' : `<button data-sa2="edit" title="Edit">✎</button><button data-sa2="del" title="${cfg ? 'Hide (from configuration)' : 'Remove'}">✕</button>`}</span></li>`).join('')}</ul>`
+      : '<div class="sec-empty">States over time, e.g. ONLINE → OFFLINE per host, read from log lines. Right-click a line → “Track as a state”.</div>';
+    host.innerHTML = `<div class="facet${this.collapsed.has('states') ? ' closed' : ''}">${head}${body}</div>`;
+  }
+
+  /**
+   * Collapsible “How does this work?” box for dialogs; remembers open/closed per dialog. Examples are buttons
+   * with `data-ex` (JSON of field values) that fill the form.
+   */
+  private helpBox(id: string, html: string): string {
+    let open = true;
+    try { open = localStorage.getItem(`logbuch:help:${id}`) !== 'closed'; } catch { /* storage unavailable */ }
+    return `<details class="dhelp" data-help="${esc(id)}" ${open ? 'open' : ''}><summary>How does this work?</summary><div class="dhelp-b">${html}</div></details>`;
+  }
+
+  /** Wire help box toggling and example buttons of the open dialog; `fill` sets one field. */
+  private bindHelp(body: HTMLElement, fill: (field: string, value: string) => void, after: () => void) {
+    const d = body.querySelector<HTMLDetailsElement>('details[data-help]');
+    d?.addEventListener('toggle', () => { try { localStorage.setItem(`logbuch:help:${d.dataset.help}`, d.open ? 'open' : 'closed'); } catch { /* ignore */ } });
+    body.querySelectorAll<HTMLElement>('[data-ex]').forEach((b) => b.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      const values = JSON.parse(b.dataset.ex!) as Record<string, string>;
+      for (const [k, v] of Object.entries(values)) fill(k, v);
+      after();
+    }));
+  }
+
+  private ex(label: string, values: Record<string, string>): string {
+    return `<button class="ex" data-ex="${esc(JSON.stringify(values))}" title="Fill the form with this example">${esc(label)}</button>`;
+  }
+
   private renderBookmarks() {
     const host = this.els.bmarks;
     if (!host) return;
     const list = this.store.entries.filter((e) => this.bookmarks.has(e.id));
     if (!list.length) { host.innerHTML = ''; return; }
     const shown = list.slice(0, 300);
-    host.innerHTML = `<div class="facet"><h4>Bookmarks <span class="n">(${list.length})</span><span style="flex:1"></span><button class="ib" data-bexport title="Report with notes and bookmarks">Report…</button></h4><ul class="wl bl">${shown.map((e) => {
+    host.innerHTML = `<div class="facet${this.collapsed.has('bookmarks') ? ' closed' : ''}">${this.secHead('bookmarks', `Bookmarks <span class="n">(${list.length})</span>`, '<button class="ib" data-bexport title="Report with notes and bookmarks">Report…</button>')}<ul class="wl bl">${shown.map((e) => {
       const note = this.notes.get(e.id), msg = e.unparsed ? e.raw : (e.fields.msg ?? e.raw);
       return `<li data-bid="${e.id}" title="${esc(note ? `📝 ${note}\n\n` : '')}${esc(short(e.raw, 300))}"><i class="wdot" style="background:${colorHex(this.bookmarks.get(e.id)!)}"></i><span class="lbl">${note ? `📝 ${esc(short(note, 60))}` : esc(short(msg, 60))}</span><span class="c">#${fmtN(e.line + 1)}</span></li>`;
     }).join('')}${list.length > shown.length ? `<li class="more">… ${fmtN(list.length - shown.length)} more</li>` : ''}</ul></div>`;
