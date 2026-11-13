@@ -229,7 +229,8 @@ li:hover .wb{opacity:1}
 .wb button:hover{background:var(--lb-line2)}
 .facet h4 .ib{font-weight:500}
 .facet h4 .seg button{font-weight:500}
-.notices{position:absolute;right:14px;bottom:34px;z-index:28;display:flex;flex-direction:column;gap:8px;width:min(360px,80%)}
+/* below menus (20) and the dialog overlay (25) */
+.notices{position:absolute;right:24px;top:120px;z-index:15;display:flex;flex-direction:column;gap:8px;width:min(360px,80%)}
 .notice{background:var(--lb-panel);border:1px solid var(--lb-line2);border-left:4px solid #f5a524;border-radius:8px;box-shadow:0 10px 30px #0008;padding:7px 10px;font-size:12px;animation:lbIn .18s ease-out}
 .notice .nh{display:flex;align-items:center;gap:8px}
 .notice .nh b{flex:1}
@@ -273,7 +274,7 @@ li:hover .wb{opacity:1}
 .studio label{display:flex;flex-direction:column;gap:3px;color:var(--lb-muted)}
 .studio select,.studio input[type=text],.studio textarea{background:var(--lb-bg);color:var(--lb-fg);border:1px solid var(--lb-line2);border-radius:6px;padding:5px 7px;font:12px var(--lb-mono)}
 .studio textarea{resize:vertical;white-space:pre;overflow:auto}
-.st-row{display:flex;gap:10px}.st-row>label{flex:1}
+.st-row{display:flex;flex-wrap:wrap;gap:10px}.st-row>label{flex:1 1 200px;min-width:0}
 .st-lbl{color:var(--lb-muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .studio label.st-lbl{display:flex;flex-direction:column;align-items:stretch}
 .st-tokens{display:flex;flex-wrap:wrap;gap:0;align-items:flex-end;padding:6px;background:var(--lb-bg);border:1px solid var(--lb-line);border-radius:6px;font:12.5px var(--lb-mono)}
@@ -308,6 +309,7 @@ li:hover .wb{opacity:1}
 .pmore.on{display:block}
 .panels.sized{max-height:none;flex:0 1 auto;min-height:40px}
 .panels.off,.panels-rz.off{display:none}
+.panels.stale .charts,.panels.stale .states{opacity:.35;pointer-events:none}
 .panels-rz{flex:none;height:6px;margin-top:-1px;cursor:row-resize;border-bottom:1px solid var(--lb-line);background:var(--lb-panel);position:relative}
 .panels-rz::after{content:'';position:absolute;left:50%;top:2px;width:36px;height:2px;margin-left:-18px;border-radius:1px;background:var(--lb-line2)}
 .panels-rz:hover::after,.panels-rz.dragging::after{background:var(--lb-accent)}

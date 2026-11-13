@@ -626,6 +626,10 @@ export class LogbuchViewer extends HTMLElement {
       }, '[data-n]');
       host.appendChild(card);
     }
+    // top right of the table, below its header: away from the dock buttons and the status bar
+    const root = this.els.root.getBoundingClientRect(), table = this.els.scroller.getBoundingClientRect();
+    host.style.top = `${Math.max(8, table.top - root.top + 34)}px`;
+    host.style.right = `${Math.max(8, root.right - table.right + 18)}px`;
     const n = +(card.dataset.n ?? 0) + 1;
     card.dataset.n = String(n);
     card.style.borderLeftColor = w.color ?? '#f5a524';
@@ -1149,6 +1153,7 @@ export class LogbuchViewer extends HTMLElement {
       if (ev.key === 'Escape') { (q as HTMLInputElement).blur(); scroller.focus(); return; }
       if (ev.key !== 'Enter') return;
       ev.preventDefault();
+      this.hideSuggest(); // the list would cover the chips and the table while stepping through matches
       this.nextMatch(ev.shiftKey ? -1 : 1);
     });
     this.shadow.querySelectorAll<HTMLButtonElement>('[data-t]').forEach((b) => b.addEventListener('click', () => {
@@ -1730,6 +1735,12 @@ export class LogbuchViewer extends HTMLElement {
     this.renderMetricList(); this.renderMachineList();
     const defs = this.metrics();
     const key = JSON.stringify(defs);
+    // nothing visible (filters): keep charts and lanes as they were, dimmed, so the layout does not jump
+    const panels = this.els.panels;
+    const keep = !this.result.view.length && this.store.entries.length > 0 && !panels.classList.contains('off')
+      && key === this.compiledMetrics.key && JSON.stringify(this.machines()) === this.compiledMachines.key;
+    panels.classList.toggle('stale', keep);
+    if (keep) { this.renderZoombar(); return; }
     if (key !== this.compiledMetrics.key) {
       const list: CompiledMetric[] = [];
       for (const d of defs) { try { list.push(compileMetric(d)); } catch (err) { this.toast((err as Error).message); } }
@@ -2044,7 +2055,9 @@ export class LogbuchViewer extends HTMLElement {
     // make it visible before drawing: a hidden canvas has no size and would stay blank
     this.timeline.el.classList.toggle('off', !this.showTimeline);
     if (!this.showTimeline) return;
-    this.timeline.update(view, (e) => this.store.timeKey(e), (e) => e.fields.level, this.zoom ?? undefined, this.fullRange);
+    // nothing visible: an empty timeline over the whole log keeps its place (the layout does not jump)
+    const range = this.zoom ?? (!view.length && this.store.entries.length ? { from: this.fullRange.min, to: this.fullRange.max } : undefined);
+    this.timeline.update(view, (e) => this.store.timeKey(e), (e) => e.fields.level, range, this.zoom ? this.fullRange : undefined);
     if (this.timeline.empty) this.timeline.el.classList.add('off');
   }
 

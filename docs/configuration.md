@@ -270,5 +270,5 @@ Repeating the current state is not a transition. Lanes follow the filters; hover
 ## Time range, empty results and value suggestions
 
 - A time range (drag on the timeline, or **Focus table on this range** in the zoom bar) keeps all lines in the table: lines outside are **dimmed**, the edges of the range are marked, and when you scroll away a button leads back: **▼ To the start of the time range** from above, **▲ To the end of the time range** from below. The time chip switches between *others dimmed* and *others hidden*. Charts and state lanes zoom to the range.
-- When filters leave no line, the table says why: what hides the lines, and for field filters without an exact match (e.g. `thread:io`) the values that contain the text, a one-click `thread:*io*`, **Clear search** and **Clear all filters**.
-- Typing `field:` in the search box lists the values of that field with counts (↑ ↓ Enter or click).
+- When filters leave no line, the table says why: what hides the lines, and for field filters without an exact match (e.g. `thread:io`) the values that contain the text, a one-click `thread:*io*`, **Clear search** and **Clear all filters**. Timeline, charts and state lanes keep their place (dimmed) so the layout does not jump.
+- Typing `field:` in the search box lists the values of that field with counts (↑ ↓ Enter or click); the list closes after a choice, on Enter and on Escape.
