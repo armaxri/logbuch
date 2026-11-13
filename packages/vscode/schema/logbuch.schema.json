@@ -609,6 +609,48 @@
       "type": "boolean",
       "default": true,
       "description": "Show the format selector in the sidebar."
+    },
+    "metrics": {
+      "type": "array",
+      "description": "Values to chart over time. The first capture group (or a group named value) is the number; without a group, matching lines are counted.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "regex"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "regex": {
+            "type": "string",
+            "description": "e.g. \"temperature=(-?\\\\d+(?:\\\\.\\\\d+)?)\""
+          },
+          "flags": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string",
+            "description": "Field to search (default msg); raw = the whole line."
+          },
+          "unit": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string",
+            "description": "One series per value of this field (e.g. host or origin)."
+          },
+          "color": {
+            "type": "string"
+          },
+          "chart": {
+            "type": "string",
+            "description": "Metrics with the same chart name share one chart."
+          }
+        },
+        "additionalProperties": false
+      }
     }
   }
 }

@@ -1,6 +1,6 @@
 // Deterministic sample log generators used by gen-samples.mjs and the live writer.
 
-export function createGenerator(seed = 42, startMs = Date.UTC(2026, 10, 13, 9, 12, 5, 41)) {
+export function createGenerator(seed = 42, startMs = Date.UTC(2026, 10, 13, 9, 12, 5, 41), options = {}) {
   let a = seed;
   const rnd = () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   let now = startMs;
@@ -16,6 +16,23 @@ export function createGenerator(seed = 42, startMs = Date.UTC(2026, 10, 13, 9, 1
   const day = () => p(d().getUTCDate());
   const mmdd = () => `${p(d().getUTCMonth() + 1)}${day()}`;
   const lvl = () => pick(['INFO', 'INFO', 'INFO', 'DEBUG', 'DEBUG', 'WARN', 'ERROR', 'TRACE']);
+
+  // Measured values of the gateway samples: smooth curves over time plus a little noise, different per host.
+  // They do not use rnd(), so the line sequence of every sample file stays the same.
+  const noise = () => { const x = Math.sin(seq * 12.9898) * 43758.5453; return x - Math.floor(x) - 0.5; };
+  const secs = () => now / 1000;
+  const wave = (period, phase = 0) => Math.sin((2 * Math.PI * secs()) / period + phase);
+  const hostNo = (host) => (host === 'gw-02' ? 1 : 0);
+  const values = {
+    temperature: (k) => {
+      // gw-02 heats up for a few seconds every minute
+      const bump = k ? 4.5 * Math.exp(-((((secs() % 60) - 20) / 5) ** 2)) : 0;
+      return (21 + 2.5 * k + 1.4 * wave(20, k) + bump + 0.3 * noise()).toFixed(1);
+    },
+    humidity: (k) => Math.round(48 - 7 * k + 4 * wave(30, 2 * k) + noise()),
+    took: () => Math.round((seq % 53 === 0 ? 1400 : 180) + 140 * Math.abs(wave(15)) + 60 * noise()),
+    queue: () => Math.max(0, Math.round(250 + 220 * wave(45) + 30 * noise())),
+  };
 
   const gen = {
     jsonl: () => [rnd() < 0.6
@@ -49,7 +66,9 @@ export function createGenerator(seed = 42, startMs = Date.UTC(2026, 10, 13, 9, 1
     // custom format of the custom-format workspace: <verbosity> <level> <node> <module> <time> <thread> <file>:<line> | <msg>
     gateway: () => {
       if (rnd() < 0.04) {
-        return [`DUMP BEGIN ${iso()} ${pick(['0x10', '0x21'])}`, `  state=${pick(['RUNNING', 'DEGRADED'])} queue=${num(0, 512)}`, `  peers=${num(1, 9)} uptime=${num(100, 9999)}s`, 'DUMP END'];
+        const head = `DUMP BEGIN ${iso()} ${pick(['0x10', '0x21'])}`, state = pick(['RUNNING', 'DEGRADED']);
+        num(0, 512); // was the queue depth; keeps the sequence of the sample files
+        return [head, `  state=${state} queue=${values.queue()}`, `  peers=${num(1, 9)} uptime=${num(100, 9999)}s`, 'DUMP END'];
       }
       const [mod, thread, file] = pick([
         ['0x10', 'io-worker', 'src/storage/cache.c'], ['0x11', 'net-io', 'src/net/socket.c'],
@@ -58,11 +77,14 @@ export function createGenerator(seed = 42, startMs = Date.UTC(2026, 10, 13, 9, 1
       const msg = pick({
         '0x10': ['cache warmed: 1532 entries', 'journal replay complete', 'disk quota at 87%'],
         '0x11': ['listening on 0.0.0.0:8443', 'peer reset connection, retry 1/5', 'connect to upstream timed out'],
-        '0x20': ['read temperature=21.4C humidity=48%', 'i2c bus 1 addr 0x77 nack', 'sensor calibrated'],
+        '0x20': ['read temperature={T}C humidity={H}%', 'i2c bus 1 addr 0x77 nack', 'sensor calibrated'],
         '0x21': ['[mqtt] connected to broker', '[mqtt] subscribe home/+/temperature', '[mqtt] outbound queue full, message dropped'],
-        '0x40': ['uploaded batch of 64 records, took 312 ms', 'upload rejected: HTTP 503, retry 2/5', 'sync complete'],
+        '0x40': ['uploaded batch of 64 records, took {MS} ms', 'upload rejected: HTTP 503, retry 2/5', 'sync complete'],
       }[mod]);
-      return [`${pick(['D', 'I', 'I'])} ${pick(['S', 'I', 'I', 'I', 'W', 'E', 'D'])} ${pick(['gw-01', 'gw-02'])} ${mod} ${iso()} <${thread}> ${file}:${num(5, 60)} | ${msg}`];
+      const verb = pick(['D', 'I', 'I']), level = pick(['S', 'I', 'I', 'I', 'W', 'E', 'D']), picked = pick(['gw-01', 'gw-02']);
+      const host = options.host ?? picked, k = hostNo(host);
+      const text = msg.replace('{T}', values.temperature(k)).replace('{H}', values.humidity(k)).replace('{MS}', values.took());
+      return [`${verb} ${level} ${host} ${mod} ${iso()} <${thread}> ${file}:${num(5, 60)} | ${text}`];
     },
   };
 

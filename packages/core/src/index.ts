@@ -10,6 +10,8 @@ export type { ParsedQuery } from './query';
 export { normalizePattern, patternOf, countPatterns, comparePatterns } from './patterns';
 export type { PatternCount, PatternDiff } from './patterns';
 export { parseCsvTable, resolveExternalMappings } from './external';
+export { compileMetric, collectMetrics, parseMetricValue, suggestMetrics } from './metrics';
+export type { CompiledMetric, MetricSeries } from './metrics';
 export { resolveTimestamp, formatTimestamp, timeOfDay, wallToEpoch, zoneOffset, isValidZone } from './time';
 export {
   LineSplitter, webSocketSource, eventSourceSource, readableStreamSource, customSource, connectSource,

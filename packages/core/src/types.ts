@@ -163,6 +163,24 @@ export interface WatchDefinition {
   threshold?: number;
 }
 
+/**
+ * A value to chart over time, taken from every line that matches `regex`.
+ * The number is the named group `value` or the first capture group; without a group, matching lines are counted.
+ */
+export interface MetricDefinition {
+  name: string;
+  regex: string;
+  flags?: string;
+  /** Field to search (default `msg`); `raw` searches the whole line. */
+  field?: string;
+  unit?: string;
+  /** One series per value of this field, e.g. `host` or `origin` – several values in parallel. */
+  by?: string;
+  color?: string;
+  /** Metrics with the same `chart` share one chart (same unit recommended). Default: one chart per metric. */
+  chart?: string;
+}
+
 /** A saved view: filters and layout that can be applied with one click. */
 export interface ViewDefinition {
   name: string;
@@ -217,6 +235,8 @@ export interface LogbuchConfig {
   spans?: SpanDefinition[];
   watches?: WatchDefinition[];
   views?: ViewDefinition[];
+  /** Values to chart over time (see `MetricDefinition`). */
+  metrics?: MetricDefinition[];
 }
 
 export interface CompiledMapping {

@@ -104,6 +104,7 @@ server.listen(port, () => {
     Only the example log                    ${base}/examples/basic/?log=custom-format/gateway.log
     Two logs merged by time                 ${base}/examples/basic/?log=custom-format/merge/gw-01.log,merge/gw-02.log
     Two logs side by side, time in sync     ${base}/examples/split/
+    Value charts, live (5 values, 2 hosts)  ${base}/examples/basic/?source=ws-lines&kind=gateway&rate=50
     All built-in formats                    ${base}/examples/basic/?log=builtin-formats/mixed.log
     Live, all formats, 1,000 lines/s        ${base}/examples/basic/?source=ws-chunks&kind=mixed&rate=1000
     Stress test: 100,000 lines              ${base}/examples/basic/?big=100000

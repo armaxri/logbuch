@@ -1,5 +1,6 @@
 import {
-  LogStore, comparePatterns, connectSource, fillTemplate, parseQuery, resolveExternalMappings, webSocketSource,
+  LogStore, collectMetrics, compileMetric, comparePatterns, connectSource, fillTemplate, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
+  type CompiledMetric, type MetricDefinition,
   type ColumnDefinition, type FormatDefinition, type LogEntry, type LogSource, type LogSourceText, type LogbuchConfig,
   type DisplayMode, type PatternDiff, type QueryResult, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition,
 } from '@logbuch/core';
@@ -7,6 +8,7 @@ import { BUILTIN_FORMATS, withDefaults } from '@logbuch/formats';
 import { STYLES } from './styles';
 import { Dialogs } from './dialog';
 import { Timeline } from './timeline';
+import { Charts } from './charts';
 import { htmlReport, markdownReport, type ReportData, type ReportLine } from './report';
 import { cleanMenu, copyText, download, esc, fmtN, hue, menuHtml, short, type MenuItem } from './util';
 
@@ -77,6 +79,12 @@ export interface ViewerState {
   /** Display override per field and for all fields (alias/original). */
   displayModes?: Record<string, DisplayMode>;
   displayAll?: DisplayMode;
+  /** Charts added in the UI (configured ones come from `config.metrics`). */
+  metrics?: MetricDefinition[];
+  /** Configured charts the user hid. */
+  hiddenMetrics?: string[];
+  /** `false` hides the chart panel. */
+  charts?: boolean;
 }
 
 /**
@@ -184,6 +192,13 @@ export class LogbuchViewer extends HTMLElement {
   private loading: number | null = null;
   private watchNotified = new Map<string, number>();
   private timeline!: Timeline;
+  private charts!: Charts;
+  private runtimeMetrics: MetricDefinition[] = [];
+  private hiddenMetrics = new Set<string>();
+  private showCharts = true;
+  private compiledMetrics: { key: string; list: CompiledMetric[] } = { key: '', list: [] };
+  private chartTimer: ReturnType<typeof setTimeout> | undefined;
+  private chartLast = 0;
   private dialogs!: Dialogs;
 
   constructor() {
@@ -377,6 +392,9 @@ export class LogbuchViewer extends HTMLElement {
       displayAll: this.displayAll,
       sidebar: { width: this.sideWidth, hidden: this.sideHidden || undefined, side: this.sideRight ? 'right' : undefined },
       watchNotify: Object.keys(this.watchNotify).length ? { ...this.watchNotify } : undefined,
+      metrics: this.runtimeMetrics.length ? this.runtimeMetrics.map((m) => ({ ...m })) : undefined,
+      hiddenMetrics: this.hiddenMetrics.size ? [...this.hiddenMetrics] : undefined,
+      charts: this.showCharts ? undefined : false,
       details: { height: this.dockHeight, collapsed: this.dockCollapsed || undefined, hidden: this.dockClosedByUser || undefined },
     };
   }
@@ -410,6 +428,9 @@ export class LogbuchViewer extends HTMLElement {
     this.sideHidden = !!st.sidebar?.hidden;
     this.sideRight = st.sidebar?.side === 'right';
     this.watchNotify = { ...(st.watchNotify ?? {}) };
+    this.runtimeMetrics = (st.metrics ?? []).map((m) => ({ ...m }));
+    this.hiddenMetrics = new Set(st.hiddenMetrics ?? []);
+    this.showCharts = st.charts !== false;
     if (st.details?.height) this.dockHeight = st.details.height;
     this.dockCollapsed = !!st.details?.collapsed;
     if (!this.hasAttribute('detail')) { this.dockClosedByUser = !!st.details?.hidden; this.detailMode = this.dockClosedByUser ? 'none' : 'panel'; }
@@ -929,6 +950,7 @@ export class LogbuchViewer extends HTMLElement {
     </div>
     <div class="chips" data-k="chips"></div>
     <div data-k="tlHost"></div>
+    <div data-k="chHost"></div>
     <div class="scroller" data-k="scroller" part="table" tabindex="0"><div class="progress" data-k="progress" style="width:0"></div><div class="grid hdr" data-k="hdr"></div><div class="spacer" data-k="spacer"></div></div>
     <div class="dock" data-k="dock" part="detail">
       <div class="dock-rz" data-k="dockRz" title="Drag to resize"></div>
@@ -952,6 +974,14 @@ export class LogbuchViewer extends HTMLElement {
       formatTime: (k) => this.formatKey(k),
     });
     this.els.tlHost.replaceWith(this.timeline.el);
+    this.charts = new Charts({
+      onJump: (id) => { const e = this.store.entries.find((x) => x.id === id); if (e) { this.follow = false; this.syncFollow(); this.selectEntry(e); } },
+      onCursor: (t) => this.charts.setCursor(t),
+      onEdit: (name) => { const m = this.runtimeMetrics.find((x) => x.name === name); if (m) this.editMetric(m); },
+      onRemove: (name) => this.removeMetric(name),
+      formatTime: (k) => this.formatKey(k),
+    });
+    this.els.chHost.replaceWith(this.charts.el);
     this.dialogs = new Dialogs();
     this.els.root.appendChild(this.dialogs.el);
     this.bind();
@@ -1292,7 +1322,125 @@ export class LogbuchViewer extends HTMLElement {
     return `${p(Math.floor(t / 3600000))}:${p(Math.floor(t / 60000) % 60)}:${p(Math.floor(t / 1000) % 60)}.${p(t % 1000, 3)}`;
   }
 
+  /** Charts from the configuration (minus hidden ones) and from the UI. */
+  metrics(): MetricDefinition[] {
+    return [...(this.store.config.metrics ?? []).filter((m) => !this.hiddenMetrics.has(m.name)), ...this.runtimeMetrics];
+  }
+
+  /** Add (or replace by name) a chart of a value over time. */
+  addMetric(def: MetricDefinition): void {
+    compileMetric(def); // throws on an invalid regex
+    this.runtimeMetrics = [...this.runtimeMetrics.filter((m) => m.name !== def.name), def];
+    // a chart with the name of a configured one replaces it
+    if ((this.store.config.metrics ?? []).some((m) => m.name === def.name)) this.hiddenMetrics.add(def.name);
+    else this.hiddenMetrics.delete(def.name);
+    this.showCharts = true;
+    this.renderCharts(); this.stateChanged();
+  }
+
+  /** Remove a chart added in the UI, or hide a configured one. */
+  removeMetric(name: string): void {
+    if (this.runtimeMetrics.some((m) => m.name === name)) this.runtimeMetrics = this.runtimeMetrics.filter((m) => m.name !== name);
+    else this.hiddenMetrics.add(name);
+    this.renderCharts(); this.stateChanged();
+  }
+
+  private scheduleCharts() {
+    if (!this.charts) return;
+    clearTimeout(this.chartTimer);
+    const wait = 250 - (performance.now() - this.chartLast); // live input: at most four redraws per second
+    if (wait <= 0) this.renderCharts();
+    else this.chartTimer = setTimeout(() => this.renderCharts(), wait);
+  }
+
+  private renderCharts() {
+    if (!this.charts || !this.result) return;
+    this.chartLast = performance.now();
+    const defs = this.metrics();
+    const key = JSON.stringify(defs);
+    if (key !== this.compiledMetrics.key) {
+      const list: CompiledMetric[] = [];
+      for (const d of defs) { try { list.push(compileMetric(d)); } catch (err) { this.toast((err as Error).message); } }
+      this.compiledMetrics = { key, list };
+    }
+    const on = this.showCharts && this.compiledMetrics.list.length > 0;
+    this.charts.el.classList.toggle('off', !on);
+    this.charts.configured = new Set((this.store.config.metrics ?? []).map((m) => m.name));
+    if (!on) return;
+    const view = this.result.view;
+    let min = Infinity, max = -Infinity;
+    for (const e of view) { const k = this.store.timeKey(e); if (k == null) continue; if (k < min) min = k; if (k > max) max = k; }
+    if (!isFinite(min)) { this.charts.el.classList.add('off'); return; }
+    const series = collectMetrics(view, this.compiledMetrics.list, (e) => this.store.timeKey(e));
+    this.charts.update(series, min, max);
+    if (this.lastDetail) this.charts.setMarker(this.store.timeKey(this.lastDetail));
+  }
+
+  /** Fields that make sense to split a chart by: origin (several sources) and facets with few values. */
+  private splitFields(): string[] {
+    const out: string[] = [];
+    if (this.store.origins.size > 1) out.push('origin');
+    for (const f of this.store.config.facets ?? []) if (f.field !== 'origin' && f.field !== 'pattern' && f.field !== 'span' && !out.includes(f.field)) out.push(f.field);
+    return out;
+  }
+
+  private defaultSplit(): string | undefined {
+    if (this.store.origins.size > 1) return 'origin';
+    for (const f of ['host', 'node', 'hostname', 'pod', 'instance']) {
+      const values = new Set<string>();
+      for (const e of this.store.entries) { const v = e.fields[f]; if (v) values.add(v); if (values.size > 1) return f; }
+    }
+    return undefined;
+  }
+
+  /** Dialog to add or edit a chart. */
+  editMetric(existing?: MetricDefinition, preset: Partial<MetricDefinition> = {}): void {
+    const m: MetricDefinition = { name: '', regex: '', ...preset, ...existing };
+    const fields = [...new Set(['msg', ...this.columnsAll().map((c) => c.field).filter(Boolean) as string[]])].filter((f) => f !== 'pattern');
+    const splits = this.splitFields();
+    const body = this.dialogs.show(existing ? `Chart “${m.name}”` : 'New chart', `
+      <div class="form">
+        <label>Name<input type="text" data-f="name" value="${esc(m.name)}"></label>
+        <label>Regular expression – the first group (or a group named <code>value</code>) is the number; without a group, matching lines are counted<input type="text" data-f="regex" value="${esc(m.regex)}" spellcheck="false"></label>
+        <label>Look in<select data-f="field"><option value="raw" ${m.field === 'raw' ? 'selected' : ''}>the whole line</option>${fields.map((f) => `<option value="${esc(f)}" ${(m.field ?? 'msg') === f ? 'selected' : ''}>${esc(this.fieldLabel(f))} (${esc(f)})</option>`).join('')}</select></label>
+        <label>One line per value of<select data-f="by"><option value="">– (one line)</option>${splits.map((f) => `<option value="${esc(f)}" ${m.by === f ? 'selected' : ''}>${esc(this.fieldLabel(f))} (${esc(f)})</option>`).join('')}</select></label>
+        <label>Unit<input type="text" data-f="unit" value="${esc(m.unit ?? '')}" placeholder="e.g. ms, °C, %"></label>
+        <label>Chart (same name = shared chart, empty = own chart)<input type="text" data-f="chart" value="${esc(m.chart ?? '')}"></label>
+        <div class="hint" data-f="test"></div>
+      </div>`, '<button class="btn" data-dlg-close>Cancel</button><button class="btn on" data-save>Save</button>');
+    const get = (k: string) => body.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-f="${k}"]`)!;
+    const read = (): MetricDefinition => ({
+      name: get('name').value.trim() || short(get('regex').value, 24), regex: get('regex').value,
+      ...(get('field').value !== 'msg' ? { field: get('field').value } : {}),
+      ...(get('by').value ? { by: get('by').value } : {}),
+      ...(get('unit').value.trim() ? { unit: get('unit').value.trim() } : {}),
+      ...(get('chart').value.trim() ? { chart: get('chart').value.trim() } : {}),
+    });
+    const test = () => {
+      try {
+        const def = read();
+        if (!def.regex) { get('test').textContent = ''; return; }
+        const series = collectMetrics(this.store.entries, [compileMetric(def)], (e) => this.store.timeKey(e));
+        const n = series.reduce((a, x) => a + x.v.length, 0);
+        const vals = series.flatMap((x) => x.v);
+        get('test').textContent = n
+          ? `${fmtN(n)} values${series.length > 1 ? ` in ${series.length} lines (${series.map((x) => x.key || '–').join(', ')})` : ''}${series[0].kind === 'value' ? `, from ${Math.min(...vals)} to ${Math.max(...vals)}` : ' (counted)'}.`
+          : 'No line matches yet.';
+      } catch (err) { get('test').textContent = (err as Error).message; }
+    };
+    for (const k of ['regex', 'field', 'by']) get(k).addEventListener(k === 'regex' ? 'input' : 'change', test);
+    test();
+    this.dialogs.el.querySelector('[data-save]')!.addEventListener('click', () => {
+      const def = read();
+      try { compileMetric(def); } catch (err) { get('test').textContent = (err as Error).message; return; }
+      if (existing && existing.name !== def.name) this.runtimeMetrics = this.runtimeMetrics.filter((x) => x.name !== existing.name);
+      this.dialogs.dismiss();
+      this.addMetric(def);
+    });
+  }
+
   private renderTimeline() {
+    this.scheduleCharts();
     if (!this.result || !this.timeline) return;
     const view = this.result.view;
     // make it visible before drawing: a hidden canvas has no size and would stay blank
@@ -1748,6 +1896,21 @@ export class LogbuchViewer extends HTMLElement {
     return e;
   }
 
+  /** "Chart a number" submenu: one entry per number found in the message. */
+  private chartMenu(e: LogEntry): MenuItem {
+    const text = e.unparsed ? e.raw.split('\n')[0] : e.fields.msg ?? '';
+    const sugg = suggestMetrics(text).slice(0, 8);
+    const by = this.defaultSplit();
+    return {
+      label: 'Chart a number over time', submenu: [
+        ...sugg.map((s) => ({ label: `${s.name}  (${s.value}${s.unit ?? ''})`, action: () => this.editMetric(undefined, { name: s.name, regex: s.regex, unit: s.unit, by, ...(e.unparsed ? { field: 'raw' } : {}) }) })),
+        ...(sugg.length ? [{ sep: true } as MenuItem] : []),
+        { label: 'Count lines like this…', action: () => this.editMetric(undefined, { name: short(text, 20), regex: text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\d+/g, '\\d+'), by }) },
+        { label: 'Custom chart…', action: () => this.editMetric(undefined, { by }) },
+      ],
+    };
+  }
+
   /** Submenu with colour swatches; `current` is checked, `onPick(null)` removes. */
   private colorMenu(label: string, current: string | undefined, onPick: (color: string | null) => void, removeLabel: string, hint?: string): MenuItem {
     return {
@@ -1943,6 +2106,9 @@ export class LogbuchViewer extends HTMLElement {
         { label: 'Copy value', action: () => this.copy(value, 'value') },
         this.displayMenu(field));
       if (shown !== value) items.push({ label: 'Copy shown text', action: () => this.copy(shown, 'text') });
+      if (field !== 'msg' && /^-?\d+(?:[.,]\d+)?\s*\S{0,3}$/.test(value)) {
+        items.push({ label: `Chart ${this.fieldLabel(field)} over time…`, action: () => this.editMetric(undefined, { name: field, field, regex: '(-?\\d+(?:[.,]\\d+)?)', by: this.defaultSplit() }) });
+      }
       items.push({ label: 'Watch this value (count & notify)…', action: () => this.editWatch(undefined, { name: `${this.fieldLabel(field)}=${short(shown, 18)}`, field, regex: `^${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$` }) });
       const mark = this.marks.find((m) => m.field === field && m.value === value);
       items.push(this.colorMenu('Mark lines with this value', mark?.color, (c) => (c ? this.addMark(field, value, c) : this.removeMark(field, value)), 'Remove mark'));
@@ -1970,6 +2136,7 @@ export class LogbuchViewer extends HTMLElement {
       { label: `Copy ${lines} as JSON`, action: () => this.copy(this.asJson(targets), `${lines} as JSON`) },
       this.colorMenu(n > 1 ? `Bookmark ${n} lines` : 'Bookmark', this.bookmarks.get(e.id), (c) => this.setBookmark(targets, c), 'Remove bookmark', 'M'),
       { label: this.notes.has(e.id) ? 'Edit note…' : 'Add note…', hint: 'N', action: () => this.editNote(e) },
+      this.chartMenu(e),
       ...(this.notes.has(e.id) ? [{ label: 'Remove note', action: () => this.setNote(e, null) }] : []),
       { label: this.anchors.includes(e) ? 'Remove time anchor' : 'Set time anchor', hint: 'Dbl-click time', disabled: e.unparsed, action: () => this.toggleAnchor(e) },
     );
@@ -2142,6 +2309,9 @@ export class LogbuchViewer extends HTMLElement {
       { label: 'Theme: light', checked: this.themeMode === 'light', action: () => { this.theme = 'light'; } },
       { label: 'Theme: dark', checked: this.themeMode === 'dark', action: () => { this.theme = 'dark'; } },
       { label: 'Show timeline', checked: this.showTimeline, action: () => { this.showTimeline = !this.showTimeline; this.renderTimeline(); this.stateChanged(); } },
+      { label: 'Show charts', checked: this.showCharts && this.metrics().length > 0, disabled: !this.metrics().length, action: () => { this.showCharts = !this.showCharts; this.renderCharts(); this.stateChanged(); } },
+      { label: 'Add chart…', action: () => this.editMetric(undefined, { by: this.defaultSplit() }) },
+      ...(this.hiddenMetrics.size ? [{ label: `Show hidden charts (${this.hiddenMetrics.size})`, action: () => { this.hiddenMetrics.clear(); this.showCharts = true; this.renderCharts(); this.stateChanged(); } }] : []),
       { label: 'Wrap long messages (3 lines)', checked: this.wrap, action: () => { this.setWrap(!this.wrap); this.stateChanged(); } },
       { label: 'Query syntax in search box', checked: this.querySyntax, action: () => { this.querySyntax = !this.querySyntax; this.refresh(); } },
       { label: 'Show line details panel', checked: this.detailMode === 'panel', action: () => { this.dockClosedByUser = this.detailMode === 'panel'; this.detail = this.detailMode === 'panel' ? 'none' : 'panel'; if (this.lastDetail) this.renderDetail(this.lastDetail); this.stateChanged(); } },
@@ -2241,6 +2411,7 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   private renderDetail(e: LogEntry, quiet = false) {
+    this.charts?.setMarker(this.store.timeKey(e));
     if (!quiet) this.dispatchEvent(new CustomEvent('logbuch:detail', { detail: this.describe(e), bubbles: true, composed: true }));
     this.lastDetail = e;
     if (this.detailMode === 'none') return;

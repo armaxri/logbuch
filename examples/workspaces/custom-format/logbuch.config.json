@@ -243,5 +243,34 @@
       "query": "level:error",
       "context": 3
     }
+  ],
+  "metrics": [
+    {
+      "name": "temperature",
+      "regex": "temperature=(-?\\d+(?:\\.\\d+)?)",
+      "unit": "°C",
+      "by": "host"
+    },
+    {
+      "name": "humidity",
+      "regex": "humidity=(\\d+)",
+      "unit": "%",
+      "by": "host"
+    },
+    {
+      "name": "upload time",
+      "regex": "took (\\d+) ms",
+      "unit": "ms",
+      "by": "host"
+    },
+    {
+      "name": "queue depth",
+      "regex": "queue=(\\d+)"
+    },
+    {
+      "name": "HTTP 503",
+      "regex": "HTTP 503",
+      "by": "host"
+    }
   ]
 }

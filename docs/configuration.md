@@ -159,3 +159,26 @@ Press **N** (or use the context menu) to attach a note to a line; the line is bo
 - **Interactive HTML** – one file with the viewer, the whole log, the configuration and the state. It opens offline in any browser; filters, search and the timeline keep working, and clicking a note jumps to its line.
 
 The HTML report embeds the Logbuch script. When the viewer is loaded from `logbuch.iife.js` this happens automatically; with a bundler, set `report-bundle="/path/to/logbuch.iife.js"` (a URL) or pass `{ bundle: scriptText }`.
+
+## Metrics (value charts)
+
+`metrics` turns numbers in log lines into charts on the time axis of the timeline. Every metric gets its own chart; with `by`, one line per value of that field is drawn (e.g. per host), so several values run in parallel.
+
+```json
+"metrics": [
+  { "name": "temperature", "regex": "temperature=(-?\\d+(?:\\.\\d+)?)", "unit": "°C", "by": "host" },
+  { "name": "upload time", "regex": "took (\\d+) ms", "unit": "ms", "by": "host" },
+  { "name": "queue depth", "regex": "queue=(\\d+)" },
+  { "name": "HTTP 503", "regex": "HTTP 503", "by": "host" }
+]
+```
+
+| Key | Meaning |
+| --- | --- |
+| `regex` | The first capture group (or a group named `value`) is the number. Without a group, matching lines are counted per interval. |
+| `field` | Field to search, default `msg`; `raw` searches the whole line. |
+| `by` | One series per value of this field, e.g. `host` or `origin`. |
+| `unit` | Shown in the legend. |
+| `chart` | Metrics with the same `chart` name share one chart. |
+
+Charts follow the active filters. Hover shows the values of all series at that time, click jumps to the nearest line, and the selected line is marked in every chart. Right-click a line → **Chart a number over time** suggests a chart for each number in the message; a numeric cell offers **Chart … over time**. Charts added in the UI are saved in the state (`metrics`); configured charts can be hidden. In code: `viewer.addMetric(def)`, `viewer.removeMetric(name)`, `viewer.metrics()`.
