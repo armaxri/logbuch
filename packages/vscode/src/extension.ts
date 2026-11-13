@@ -2,6 +2,8 @@ import * as vscode from 'vscode';
 import { promises as fs, watch, type FSWatcher } from 'node:fs';
 import * as path from 'node:path';
 import type { LogbuchConfig } from '@logbuch/core';
+import type { EntryDetail } from '@logbuch/web';
+import { DetailsViewProvider } from './details';
 
 const VIEW_TYPE = 'logbuch.viewer';
 const WORKSPACE_CONFIG_FILES = ['logbuch.config.json', '.vscode/logbuch.json'];
@@ -13,8 +15,10 @@ class LogDocument implements vscode.CustomDocument {
 }
 
 export function activate(context: vscode.ExtensionContext) {
-  const provider = new LogbuchEditorProvider(context);
+  const details = new DetailsViewProvider((file, line) => openSource(file, line));
+  const provider = new LogbuchEditorProvider(context, details);
   context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider(DetailsViewProvider.id, details),
     vscode.window.registerCustomEditorProvider(VIEW_TYPE, provider, {
       webviewOptions: { retainContextWhenHidden: true },
       supportsMultipleEditorsPerDocument: true,
@@ -75,7 +79,7 @@ async function resolveConfig(doc?: vscode.Uri): Promise<LogbuchConfig> {
 
 class LogbuchEditorProvider implements vscode.CustomReadonlyEditorProvider<LogDocument> {
   activeUri: vscode.Uri | undefined;
-  constructor(private readonly context: vscode.ExtensionContext) {}
+  constructor(private readonly context: vscode.ExtensionContext, private readonly details: DetailsViewProvider) {}
 
   openCustomDocument(uri: vscode.Uri): LogDocument { return new LogDocument(uri); }
 
@@ -94,8 +98,9 @@ class LogbuchEditorProvider implements vscode.CustomReadonlyEditorProvider<LogDo
 
     const post = (msg: unknown) => webview.postMessage(msg);
     const sendConfig = async () => {
-      const tz = vscode.workspace.getConfiguration('logbuch').get<string>('timeZone') || undefined;
-      post({ type: 'config', config: await resolveConfig(doc.uri), timeZone: tz });
+      const settings = vscode.workspace.getConfiguration('logbuch', doc.uri);
+      const tz = settings.get<string>('timeZone') || undefined;
+      post({ type: 'config', config: await resolveConfig(doc.uri), timeZone: tz, details: settings.get<string>('details', 'panel') });
     };
 
     const loadAll = async () => {
@@ -141,7 +146,9 @@ class LogbuchEditorProvider implements vscode.CustomReadonlyEditorProvider<LogDo
       } catch { /* file vanished – keep what we have */ }
     };
 
-    disposables.push(webview.onDidReceiveMessage(async (m: { type: string; file?: string; line?: number; message?: string }) => {
+    disposables.push(webview.onDidReceiveMessage(async (m: { type: string; file?: string; line?: number; message?: string; detail?: EntryDetail; filename?: string; content?: string; lines?: number }) => {
+      if (m.type === 'detail' && m.detail) { this.details.show(m.detail); return; }
+      if (m.type === 'export' && m.content != null) { await saveExport(doc.uri, m.filename ?? 'logbuch-export.log', m.content, m.lines ?? 0); return; }
       if (m.type === 'ready') {
         await sendConfig();
         await loadAll();
@@ -183,6 +190,15 @@ logbuch-viewer{height:100vh;
 }
 </style></head><body><logbuch-viewer></logbuch-viewer><script nonce="${nonce}" src="${webview.asWebviewUri(script)}"></script></body></html>`;
   }
+}
+
+async function saveExport(source: vscode.Uri, filename: string, content: string, lines: number) {
+  const base = source.scheme === 'file' ? vscode.Uri.joinPath(source, '..', filename) : undefined;
+  const target = await vscode.window.showSaveDialog({ defaultUri: base, saveLabel: 'Export', title: `Export ${lines} lines` });
+  if (!target) return;
+  await vscode.workspace.fs.writeFile(target, Buffer.from(content, 'utf8'));
+  const open = await vscode.window.showInformationMessage(`Exported ${lines} lines to ${vscode.workspace.asRelativePath(target)}`, 'Open');
+  if (open) vscode.window.showTextDocument(target);
 }
 
 /** Find a source file by name and open it at the line; offer a pick list for several hits. */

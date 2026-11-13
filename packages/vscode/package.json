@@ -25,7 +25,9 @@
     "tail"
   ],
   "main": "./dist/extension.js",
-  "activationEvents": [],
+  "activationEvents": [
+    "onView:logbuch.details"
+  ],
   "contributes": {
     "customEditors": [
       {
@@ -100,6 +102,21 @@
           "type": "string",
           "default": "",
           "markdownDescription": "Override how times are shown: `source`, `utc`, `local` or an IANA zone like `Europe/Berlin`. Empty uses the configuration."
+        },
+        "logbuch.details": {
+          "type": "string",
+          "enum": [
+            "panel",
+            "editor",
+            "off"
+          ],
+          "default": "panel",
+          "enumDescriptions": [
+            "Show line details in the bottom panel (next to the terminal).",
+            "Show line details below the table inside the editor.",
+            "Do not show line details."
+          ],
+          "description": "Where to show the details of the selected log line."
         }
       }
     },
@@ -112,7 +129,25 @@
         ],
         "url": "./schema/logbuch.schema.json"
       }
-    ]
+    ],
+    "viewsContainers": {
+      "panel": [
+        {
+          "id": "logbuch",
+          "title": "Logbuch",
+          "icon": "$(list-flat)"
+        }
+      ]
+    },
+    "views": {
+      "logbuch": [
+        {
+          "type": "webview",
+          "id": "logbuch.details",
+          "name": "Line details"
+        }
+      ]
+    }
   },
   "scripts": {
     "build": "node build.mjs",

@@ -158,3 +158,31 @@ describe('streaming', () => {
     expect(got.flat()).toEqual(['one', 'two', 'three']);
   });
 });
+
+describe('editing and extra filters', () => {
+  const lines = ['I 0x21 2026-11-13T09:00:00.000Z a', 'E 0x10 2026-11-13T09:00:01.000Z b', '    at x()', 'W 0x21 2026-11-13T09:00:02.000Z c', 'I 0x40 2026-11-13T09:00:03.000Z d'];
+
+  it('removes entries before a line, also across reparse and appends', () => {
+    const s = new LogStore(custom);
+    s.load(lines);
+    expect(s.removeBefore(s.entries[2])).toBe(2);
+    expect(s.entries.map((e) => e.fields.msg)).toEqual(['c', 'd']);
+    s.setVariant('demo', 'plain'); // triggers reparse
+    expect(s.entries.map((e) => e.fields.msg)).toEqual(['c', 'd']);
+    s.append(['I 0x21 2026-11-13T09:00:04.000Z e']);
+    expect(s.removeBefore(s.entries[2])).toBe(2);
+    s.reparse();
+    expect(s.entries.map((e) => e.fields.msg)).toEqual(['e']);
+  });
+
+  it('filters by id range, included values, any field and text', () => {
+    const s = new LogStore(custom);
+    s.load(lines);
+    const ids = s.entries.map((e) => e.id);
+    const msgs = (q: Parameters<LogStore['query']>[0]) => s.query(q).view.map((e) => e.fields.msg);
+    expect(msgs({ fromId: ids[1], toId: ids[2] })).toEqual(['b', 'c']);
+    expect(msgs({ included: { app: new Set(['0x21']) } })).toEqual(['a', 'c']);
+    expect(msgs({ excluded: { module: new Set(['0x10']) } })).toEqual(['a', 'c', 'd']); // module is not a facet
+    expect(msgs({ excludeText: ['0x40'] })).toEqual(['a', 'b', 'c']);
+  });
+});

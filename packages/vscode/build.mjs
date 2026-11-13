@@ -1,8 +1,10 @@
 import { context } from 'esbuild';
 import { fileURLToPath } from 'node:url';
+import { copyFileSync } from 'node:fs';
 
 const src = (p) => fileURLToPath(new URL(p, import.meta.url));
 const watch = process.argv.includes('--watch');
+copyFileSync(src('../../LICENSE'), src('LICENSE'));
 const alias = {
   '@logbuch/core': src('../core/src/index.ts'),
   '@logbuch/formats': src('../formats/src/index.ts'),

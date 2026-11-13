@@ -27,9 +27,12 @@ export class LogStore {
 
   private builtins: FormatDefinition[];
   private lines: string[] = [];
+  /** Global line number of lines[0]. */
+  private linesBase = 0;
+  private lineNo = 0;
   private nextId = 0;
   private last: LogEntry | null = null;
-  private block: { fc: CompiledFormat; lines: string[] } | null = null;
+  private block: { fc: CompiledFormat; lines: string[]; start: number } | null = null;
   private blockFormats: CompiledFormat[] = [];
   private listeners = new Set<Listener>();
 
@@ -90,21 +93,42 @@ export class LogStore {
   clear(): void { this.reset(); this.emit(); }
 
   /** Re-parse the retained raw lines with the current configuration. */
-  reparse(): void { const lines = this.lines; this.load(lines); }
+  reparse(): void {
+    const lines = this.lines, base = this.linesBase;
+    this.load(lines);
+    // keep global line numbers stable so removeBefore keeps working after a reparse
+    if (base) { this.linesBase = base; this.lineNo += base; for (const e of this.entries) e.line += base; }
+  }
 
   /** Close an open multi-line block (e.g. at end of stream). */
   flush(): void { if (this.block) { this.closeBlock(); this.emit(); } }
 
   private reset() {
     this.lines = []; this.entries = []; this.nextId = 0; this.last = null; this.block = null; this.dropped = 0;
+    this.linesBase = 0; this.lineNo = 0;
+  }
+
+  /**
+   * Permanently remove all entries before `entry` (and their raw lines), e.g. "remove older logs".
+   * Survives `reparse`. Returns the number of removed entries.
+   */
+  removeBefore(entry: LogEntry): number {
+    const idx = this.entries.indexOf(entry);
+    if (idx <= 0) return 0;
+    this.entries.splice(0, idx);
+    const cut = Math.max(0, Math.min(this.lines.length, entry.line - this.linesBase));
+    this.lines.splice(0, cut);
+    this.linesBase += cut;
+    this.emit();
+    return idx;
   }
 
   private ingestAll(lines: string[]) {
-    for (const l of lines) { this.lines.push(l); this.ingest(l); }
+    for (const l of lines) { this.lines.push(l); this.ingest(l, this.lineNo++); }
     this.trim();
   }
 
-  private ingest(line: string) {
+  private ingest(line: string, lineNo: number) {
     if (this.block) {
       this.block.lines.push(line);
       if (this.block.fc.block!.end.test(line) || this.block.lines.length >= this.block.fc.block!.maxLines) this.closeBlock();
@@ -118,17 +142,17 @@ export class LogStore {
     }
     for (const fc of this.blockFormats) {
       const b = fc.block!;
-      if (b.start.test(line) && !b.end.test(line)) { this.block = { fc, lines: [line] }; return; }
+      if (b.start.test(line) && !b.end.test(line)) { this.block = { fc, lines: [line], start: lineNo }; return; }
     }
-    this.push(line, this.match(line));
+    this.push(line, this.match(line), lineNo);
   }
 
   private closeBlock() {
-    const { fc, lines } = this.block!;
+    const { fc, lines, start } = this.block!;
     this.block = null;
     const text = lines.join(fc.block!.join);
     const f = tryFormat(fc, text);
-    this.push(lines.join('\n'), f ? { fc, f } : this.match(text));
+    this.push(lines.join('\n'), f ? { fc, f } : this.match(text), start);
   }
 
   private match(line: string): { fc: CompiledFormat; f: Record<string, string> } | null {
@@ -139,17 +163,17 @@ export class LogStore {
     return null;
   }
 
-  private push(raw: string, r: { fc: CompiledFormat; f: Record<string, string> } | null) {
+  private push(raw: string, r: { fc: CompiledFormat; f: Record<string, string> } | null, line: number) {
     let e: LogEntry;
     if (r) {
       e = {
-        id: this.nextId++, raw, format: r.fc, fields: r.f,
+        id: this.nextId++, line, raw, format: r.fc, fields: r.f,
         ts: resolveTimestamp(r.f, { zone: r.fc.timeZone, year: this.compiled.year }),
         tod: timeOfDay(r.f.time),
       };
       this.last = e;
     } else {
-      e = { id: this.nextId++, raw, fields: {}, ts: null, tod: null, unparsed: true };
+      e = { id: this.nextId++, line, raw, fields: {}, ts: null, tod: null, unparsed: true };
       this.last = null;
     }
     this.entries.push(e);
@@ -162,7 +186,7 @@ export class LogStore {
       this.entries.splice(0, cut);
       this.dropped += cut;
     }
-    if (this.lines.length > max * 1.5) this.lines.splice(0, this.lines.length - max);
+    if (this.lines.length > max * 1.5) { const cut = this.lines.length - max; this.lines.splice(0, cut); this.linesBase += cut; }
   }
 
   /** Mapped display text of a field. */
@@ -208,12 +232,25 @@ export class LogStore {
     const test = (e: LogEntry) => { re!.lastIndex = 0; return re!.test(e.raw); };
     const searchFilter = !!(state.onlyMatches && re);
     const showUnparsed = state.showUnparsed ?? true;
+    const facetFields = new Set(facetsDef.map((f) => f.field));
+    const extraExcluded = Object.entries(state.excluded ?? {}).filter(([f, set]) => !facetFields.has(f) && set.size);
+    const included = Object.entries(state.included ?? {}).filter(([, set]) => set.size);
+    const excludeText = (state.excludeText ?? []).filter(Boolean);
+    const fromId = state.fromId ?? -Infinity, toId = state.toId ?? Infinity;
+    const otherFilters = (e: LogEntry) => {
+      if (e.id < fromId || e.id > toId) return false;
+      for (const t of excludeText) if (e.raw.includes(t)) return false;
+      if (e.unparsed) return !included.length && !extraExcluded.length;
+      for (const [f, set] of extraExcluded) { const v = e.fields[f]; if (v !== undefined && set.has(v)) return false; }
+      for (const [f, set] of included) { const v = e.fields[f]; if (v === undefined || !set.has(v)) return false; }
+      return true;
+    };
     let unparsed = 0;
 
     for (const e of this.entries) {
       if (e.unparsed) {
         unparsed++;
-        if (showUnparsed && (!searchFilter || test(e))) view.push(e);
+        if (showUnparsed && otherFilters(e) && (!searchFilter || test(e))) view.push(e);
         continue;
       }
       formatCounts.set(e.format!.id, (formatCounts.get(e.format!.id) ?? 0) + 1);
@@ -224,7 +261,7 @@ export class LogStore {
         if (!firsts[i].has(v)) firsts[i].set(v, e);
         if (excluded[i]?.has(v)) { fails++; failIdx = i; }
       }
-      if (searchFilter && !test(e)) continue;
+      if (!otherFilters(e) || (searchFilter && !test(e))) continue;
       if (fails === 0) {
         for (let i = 0; i < nF; i++) {
           const v = e.fields[facetsDef[i].field];

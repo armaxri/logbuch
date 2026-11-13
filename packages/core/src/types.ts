@@ -190,6 +190,8 @@ export interface LogEntry {
   tod: number | null;
   /** Continuation lines attached to this entry. */
   extra?: string[];
+  /** Global number of the entry's first raw line (stable across trimming). */
+  line: number;
   unparsed?: boolean;
 }
 
@@ -203,6 +205,13 @@ export interface SearchOptions {
 export interface QueryState {
   /** field → values that are filtered out */
   excluded?: Record<string, Set<string>>;
+  /** field → the only values that are kept (works for any field, not just facets) */
+  included?: Record<string, Set<string>>;
+  /** Hide entries whose raw text contains any of these strings. */
+  excludeText?: string[];
+  /** Keep only entries with `fromId <= id <= toId`. */
+  fromId?: number;
+  toId?: number;
   search?: SearchOptions;
   /** Only keep entries matching the search. */
   onlyMatches?: boolean;

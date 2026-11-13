@@ -7,6 +7,8 @@ A configurable log viewer – as a TypeScript library, a framework-free web comp
 - **Mappings configured up front:** turn IDs into readable names or emoji (`0x21` → `0x21 · 📡 mqtt`), rewrite messages with regex, add your own levels.
 - **Filters that scale:** facets with live counts, search with case / whole word / regex, “matches only”, time anchors with relative times, hidden-by-default values, ring buffer.
 - **Live data:** WebSocket, Server-Sent Events, `ReadableStream` or your own transport; partial lines are reassembled; updates are batched (10,000 lines/s stays smooth).
+- **Right-click everywhere:** filter by / exclude a value, hide lines containing a text selection, hide lines before/after a line, remove older lines, show in context, copy line / as shown / as JSON, bookmarks, time anchors, export (.log, .tsv, JSON) of visible, selected or all lines, pause live input, clear filters or log.
+- **Keyboard:** `Ctrl/⌘ F` search · `↑ ↓ PgUp PgDn` move (⇧ extends) · `Ctrl/⌘ C` copy lines · `Ctrl/⌘ A` select all · `M` bookmark · `F2` next bookmark · `P` pause · `Home/End` · `?` all shortcuts. Alt+click a value filters by it; double-click a time sets an anchor, double-click a location opens the source.
 - **Time zones:** shows times as logged, in UTC, local time or any IANA zone; understands ISO 8601, syslog, CLF, logcat, klog, epoch and more.
 
 > Status: early (0.1). APIs may still change.
@@ -44,11 +46,13 @@ viewer.connect(customSource((sink) => {
 }));
 ```
 
-Events: `logbuch:select`, `logbuch:open-source` (`{ file, line }`), `logbuch:config-change`, `logbuch:status`.
+Events: `logbuch:select`, `logbuch:detail` (serializable line details), `logbuch:open-source` (`{ file, line }`), `logbuch:config-change`, `logbuch:status`, `logbuch:export` (cancelable – call `preventDefault()` to save the content yourself instead of downloading).
+
+Show line details somewhere else: set `viewer.detail = 'none'` (or `<logbuch-viewer detail="none">`) and listen to `logbuch:detail`.
 
 ## Quick start (VS Code)
 
-Build the extension (`pnpm package:vscode`) and install the `.vsix`. Open a `.log` file with **Open With… → Logbuch**, or run **Logbuch: Use Logbuch as default editor for .log files**. Configuration comes from the `logbuch.config` setting plus `logbuch.config.json` (or `.vscode/logbuch.json`) in the workspace, with autocomplete from the bundled JSON schema.
+Build the extension (`pnpm package:vscode`) and install the `.vsix`. Open a `.log` file with **Open With… → Logbuch**, or run **Logbuch: Use Logbuch as default editor for .log files**. Line details appear in the **Logbuch → Line details** view in the bottom panel next to the terminal (setting `logbuch.details`: `panel`, `editor` or `off`). Exports open a save dialog. Configuration comes from the `logbuch.config` setting plus `logbuch.config.json` (or `.vscode/logbuch.json`) in the workspace, with autocomplete from the bundled JSON schema.
 
 ## Configuration
 
