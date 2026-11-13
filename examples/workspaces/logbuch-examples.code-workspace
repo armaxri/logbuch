@@ -1,10 +1,22 @@
 {
   "folders": [
-    { "path": "custom-format" },
-    { "path": "builtin-formats" },
-    { "path": "live-tail" }
+    {
+      "path": "custom-format"
+    },
+    {
+      "path": "builtin-formats"
+    },
+    {
+      "path": "archives"
+    },
+    {
+      "path": "live-tail"
+    }
   ],
   "settings": {
-    "workbench.editorAssociations": { "*.log": "logbuch.viewer" }
+    "workbench.editorAssociations": {
+      "*.log": "logbuch.viewer",
+      "*.log.*": "logbuch.viewer"
+    }
   }
 }

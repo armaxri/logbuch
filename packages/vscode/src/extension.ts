@@ -1,7 +1,11 @@
 import * as vscode from 'vscode';
 import { promises as fs, watch, type FSWatcher } from 'node:fs';
 import * as path from 'node:path';
-import { resolveExternalMappings, type FormatDefinition, type LogbuchConfig, type ViewDefinition } from '@logbuch/core';
+import { pathToFileURL } from 'node:url';
+import {
+  bytesToText, decodeFile, groupRotated, needsDecoder, registerDecoder, resolveExternalMappings, rotationOf,
+  type DecodedLog, type FormatDefinition, type InputDecoder, type LogbuchConfig, type ViewDefinition,
+} from '@logbuch/core';
 import type { EntryDetail } from '@logbuch/web';
 import { DetailsViewProvider } from './details';
 
@@ -40,6 +44,18 @@ export function activate(context: vscode.ExtensionContext) {
       let picked = uris && uris.length > 1 ? uris : undefined;
       picked ??= await vscode.window.showOpenDialog({ canSelectMany: true, openLabel: 'Open side by side', title: 'Logbuch: choose log files to show side by side (time stays in sync)', filters: { Logs: ['log', 'txt'], All: ['*'] } });
       if (picked?.length) openSplit(context, picked);
+    }),
+    vscode.commands.registerCommand('logbuch.openRotated', async (uri?: vscode.Uri) => {
+      const target = uri ?? activeUris?.[0] ?? vscode.window.activeTextEditor?.document.uri;
+      if (target) await openRotated(context, target);
+    }),
+    vscode.commands.registerCommand('logbuch.openFile', async () => {
+      const picked = await vscode.window.showOpenDialog({ canSelectMany: true, openLabel: 'Open in Logbuch', title: 'Logbuch: open log files (also .gz, .zip, .tar and your own formats)' });
+      if (!picked?.length) return;
+      if (picked.length > 1) { openMerged(context, picked); return; }
+      // own panel: works for any file name, also ones the custom editor does not claim (e.g. *.lrec)
+      const panel = vscode.window.createWebviewPanel(VIEW_TYPE + '.file', `⚓ ${path.basename(picked[0].fsPath)}`, vscode.ViewColumn.Active, { retainContextWhenHidden: true });
+      attachViewer(context, panel, picked);
     }),
     vscode.commands.registerCommand('logbuch.reopenAsText', () => {
       const uri = activeUris?.[0];
@@ -103,6 +119,7 @@ async function resolveConfig(doc?: vscode.Uri): Promise<{ config: LogbuchConfig;
         const dir = vscode.Uri.joinPath(uri, '..');
         const r = await resolveExternalMappings(parsed, (p) => readText(path.isAbsolute(p) ? vscode.Uri.file(p) : vscode.Uri.joinPath(dir, p)));
         errors.push(...r.errors.map((e) => `${rel}: ${e}`));
+        errors.push(...(await loadDecoders(r.config.decoders ?? [], dir)));
         config = { ...config, ...r.config };
       } catch (e) {
         errors.push(`${rel}: ${(e as Error).message}`);
@@ -110,6 +127,47 @@ async function resolveConfig(doc?: vscode.Uri): Promise<{ config: LogbuchConfig;
     }
   }
   return { config, errors, files };
+}
+
+const loadedDecoders = new Map<string, number>();
+// a real dynamic import (not rewritten by the bundler), so decoders can be ES modules
+const importModule = new Function('url', 'return import(url)') as (url: string) => Promise<{ default?: InputDecoder }>;
+
+/** Load decoder modules for own storage formats (only in trusted workspaces). Returns error messages. */
+async function loadDecoders(paths: string[], dir: vscode.Uri): Promise<string[]> {
+  if (!paths.length) return [];
+  if (!vscode.workspace.isTrusted) return ['decoders are only loaded in trusted workspaces'];
+  const errors: string[] = [];
+  for (const p of paths) {
+    const file = path.isAbsolute(p) ? p : vscode.Uri.joinPath(dir, p).fsPath;
+    try {
+      const mtime = (await fs.stat(file)).mtimeMs;
+      if (loadedDecoders.get(file) === mtime) continue;
+      const mod = await importModule(`${pathToFileURL(file).href}?v=${mtime}`);
+      const d = mod.default;
+      if (!d || typeof d.test !== 'function' || typeof d.decode !== 'function') throw new Error('the default export is not a decoder ({ id, name, test, decode })');
+      registerDecoder(d);
+      loadedDecoders.set(file, mtime);
+    } catch (e) { errors.push(`decoder ${p}: ${(e as Error).message}`); }
+  }
+  return errors;
+}
+
+/** Open a log together with its rotated parts (app.log.1, app.log.2.gz, app-2026-11-12.log …). */
+async function openRotated(context: vscode.ExtensionContext, uri: vscode.Uri) {
+  const dir = path.dirname(uri.fsPath);
+  const base = rotationOf(path.basename(uri.fsPath).replace(/\.(gz|gzip)$/i, '')).base;
+  const names = (await fs.readdir(dir)).filter((n) => rotationOf(n.replace(/\.(gz|gzip)$/i, '')).base === base);
+  if (names.length < 2) {
+    vscode.window.showInformationMessage(`Logbuch: no rotated parts of ${base} found next to it.`);
+    vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
+    return;
+  }
+  // the current file first: it is the one that is followed
+  const current = names.find((n) => n === base) ?? path.basename(uri.fsPath);
+  const uris = [current, ...names.filter((n) => n !== current)].map((n) => vscode.Uri.file(path.join(dir, n)));
+  const panel = vscode.window.createWebviewPanel(VIEW_TYPE + '.rotated', `⚓ ${base} (+${names.length - 1} rotated)`, vscode.ViewColumn.Active, { retainContextWhenHidden: true });
+  attachViewer(context, panel, uris, 'rotated');
 }
 
 async function readText(uri: vscode.Uri): Promise<string> {
@@ -165,7 +223,7 @@ function openSplit(context: vscode.ExtensionContext, uris: vscode.Uri[]) {
   attachViewer(context, panel, uris, 'split');
 }
 
-type Mode = 'single' | 'merged' | 'split';
+type Mode = 'single' | 'merged' | 'split' | 'rotated';
 
 /** Wire a webview panel to one log (custom editor), several logs merged by time, or several logs side by side. */
 function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPanel, uris: vscode.Uri[], mode: Mode = uris.length > 1 ? 'merged' : 'single') {
@@ -197,15 +255,24 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
     post({ type: 'config', config, errors, timeZone: settings.get<string>('timeZone') || undefined, details: settings.get<string>('details', 'panel') });
   };
 
-  const readAll = async (uri: vscode.Uri) => {
-    if (uri.scheme === 'file') {
-      const buf = await fs.readFile(uri.fsPath);
-      const text = buf.toString('utf8');
-      const partial = text.endsWith('\n') ? '' : text.slice(text.lastIndexOf('\n') + 1);
-      tails.set(uri.fsPath, { offset: buf.length, partial: '' });
-      return { text, partial };
+  /** Read a file; compressed files, archives and own formats go through the decoders (and are not followed). */
+  const readLogs = async (uri: vscode.Uri): Promise<DecodedLog[]> => {
+    const name = path.basename(uri.fsPath);
+    const buf = uri.scheme === 'file' ? await fs.readFile(uri.fsPath) : Buffer.from(await vscode.workspace.fs.readFile(uri));
+    const bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+    if (needsDecoder(name, bytes.subarray(0, 512))) return decodeFile(name, bytes);
+    // in rotated mode only the current file grows
+    if (uri.scheme === 'file' && (mode !== 'rotated' || uri === first)) tails.set(uri.fsPath, { offset: buf.length, partial: '' });
+    return [{ name, text: bytesToText(bytes) }];
+  };
+  const readAll = async (uri: vscode.Uri) => ({ text: (await readLogs(uri)).map((l) => l.text.replace(/\n$/, '')).join('\n') });
+  const postLines = (text: string) => {
+    const lines = text.replace(/\r/g, '').split('\n');
+    if (lines.length && lines[lines.length - 1] === '') lines.pop();
+    if (!lines.length) { post({ type: 'load', lines: [], first: true, done: true }); return; }
+    for (let i = 0; i < lines.length; i += CHUNK_LINES) {
+      post({ type: 'load', lines: lines.slice(i, i + CHUNK_LINES), first: i === 0, done: i + CHUNK_LINES >= lines.length });
     }
-    return { text: await readText(uri), partial: '' };
   };
 
   const loadAll = async () => {
@@ -221,13 +288,11 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
         post({ type: 'loadSources', sources });
         return;
       }
-      const { text } = await readAll(first);
-      const lines = text.replace(/\r/g, '').split('\n');
-      if (lines.length && lines[lines.length - 1] === '') lines.pop();
-      if (!lines.length) { post({ type: 'load', lines: [], first: true, done: true }); return; }
-      for (let i = 0; i < lines.length; i += CHUNK_LINES) {
-        post({ type: 'load', lines: lines.slice(i, i + CHUNK_LINES), first: i === 0, done: i + CHUNK_LINES >= lines.length });
-      }
+      // one file (an archive may hold several logs) or a file with its rotated parts
+      const logs = (await Promise.all((mode === 'rotated' ? uris : [first]).map(readLogs))).flat();
+      const groups = groupRotated(logs);
+      if (groups.length > 1) post({ type: 'loadSources', sources: groups.map((g) => ({ name: g.name, text: g.text })) });
+      else postLines(groups[0]?.text ?? '');
     } catch (e) {
       post({ type: 'error', message: `Cannot read ${first.fsPath}: ${(e as Error).message}` });
     }

@@ -194,3 +194,37 @@ Open it from **⋯ → Format studio…**, from **＋ New format** in the Format
 5. **Save format** adds it to the configuration (new formats are tried first) and dispatches `logbuch:save-format` with `{ format, formats }`. VS Code asks whether to write it to `logbuch.config.json`. **Copy JSON** copies the definition.
 
 Formats from the studio normalise levels (`E`, `warning`, `err` …) with `transform: { "level": "levelAlias" }`.
+
+## Files, archives and own storage formats
+
+`viewer.loadFiles(files)` (also used for drag and drop and the example's *Open files*) reads `File` objects or `{ name, data }` with bytes:
+
+- **Compressed and archived:** `.gz`, `.zip` (stored or deflated), `.tar`, `.tar.gz`/`.tgz` – also nested, e.g. a `.gz` inside a `.zip`.
+- **Text encodings:** UTF-8 (with or without BOM) and UTF-16 with BOM.
+- **Rotated parts** are joined oldest first: `app.log.2.gz`, `app.log.1`, `app.log` → one `app.log`; also `app-2026-11-12.log` style dates. Pass `{ rotated: false }` to keep them apart.
+- Several different logs are merged by time, each with its `origin`.
+
+### Own storage formats
+
+A decoder turns bytes into log text. Register it before loading:
+
+```js
+import { registerDecoder } from '@logbuch/core'; // or Logbuch.registerDecoder with the IIFE build
+
+registerDecoder({
+  id: 'lrec',
+  name: 'LREC sensor records',
+  test: (name, head) => String.fromCharCode(...head.subarray(0, 4)) === 'LREC', // or by name
+  decode: (name, data, ctx) => [{ name: name.replace(/\.lrec$/, '.log'), text: toLines(data).join('\n') }],
+});
+```
+
+`decode` may return several logs (archives) and may call `ctx.decode(name, bytes)` for nested content, `ctx.inflate(bytes, 'gzip' | 'deflate' | 'deflate-raw')` and `ctx.text(bytes)`. A decoder can emit any format Logbuch parses – JSON lines are the easiest. The complete example is `examples/workspaces/archives/decoders/lrec-decoder.mjs`.
+
+**VS Code:** list decoder modules (ES modules with the decoder as default export) in `logbuch.config.json`; they are loaded in trusted workspaces only, and reloaded when the file changes:
+
+```json
+{ "decoders": ["decoders/lrec-decoder.mjs"] }
+```
+
+VS Code opens `.log`, `.log.*`, `.gz`, `.zip`, `.tgz` and `.tar` with Logbuch on request (*Open With…*). **Logbuch: Open file(s)…** opens any file, e.g. your own `.lrec`. **Open with rotated parts** (explorer context menu on a `.log`) joins `app.log` with its rotated siblings and follows the current file.

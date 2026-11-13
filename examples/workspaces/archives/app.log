@@ -1,0 +1,300 @@
+2026-11-13 09:12:29,722 - app.db - ERROR - connection pool size 10
+INFO:app.tasks:disk quota at 87%
+2026-11-13 09:12:30,969 - app.db - INFO - GET /health 200
+2026-11-13 09:12:30,972 - uvicorn.error - INFO - connection pool size 10
+2026-11-13 09:12:30,974 - app.db - DEBUG - request took 23 ms
+2026-11-13 09:12:30,978 - app.api - INFO - connection pool size 10
+2026-11-13 09:12:30,983 - app.db - INFO - GET /health 200
+2026-11-13 09:12:30,986 - uvicorn.error - ERROR - GET /health 200
+2026-11-13 09:12:30,989 - app.api - DEBUG - request took 23 ms
+2026-11-13 09:12:30,990 - uvicorn.error - INFO - worker timeout
+2026-11-13 09:12:31,002 - app.db - WARNING - GET /health 200
+2026-11-13 09:12:31,012 - uvicorn.error - INFO - GET /health 200
+2026-11-13 09:12:31,013 - app.api - DEBUG - connection pool size 10
+2026-11-13 09:12:31,015 - uvicorn.error - INFO - worker timeout
+2026-11-13 09:12:31,027 - app.db - INFO - worker timeout
+2026-11-13 09:12:31,036 - uvicorn.error - WARNING - GET /health 200
+INFO:app.tasks:task finished
+2026-11-13 09:12:31,052 - app.api - DEBUG - request took 23 ms
+2026-11-13 09:12:31,062 - uvicorn.error - ERROR - GET /health 200
+2026-11-13 09:12:31,068 - uvicorn.error - ERROR - connection pool size 10
+Traceback (most recent call last):
+  File "app/tasks.py", line 31, in run
+    result = compute(x)
+ZeroDivisionError: division by zero
+WARNING:app.tasks:task finished
+2026-11-13 09:12:31,077 - app.db - INFO - worker timeout
+WARNING:root:task finished
+2026-11-13 09:12:31,085 - uvicorn.error - WARNING - request took 23 ms
+2026-11-13 09:12:31,089 - uvicorn.error - ERROR - GET /health 200
+2026-11-13 09:12:31,101 - app.db - INFO - connection pool size 10
+2026-11-13 09:12:31,112 - uvicorn.error - INFO - worker timeout
+2026-11-13 09:12:31,121 - app.db - WARNING - GET /health 200
+2026-11-13 09:12:31,125 - app.db - INFO - connection pool size 10
+2026-11-13 09:12:31,133 - app.api - WARNING - request took 23 ms
+2026-11-13 09:12:31,139 - app.db - ERROR - connection pool size 10
+2026-11-13 09:12:31,144 - app.db - ERROR - worker timeout
+2026-11-13 09:12:31,567 - app.db - ERROR - connection pool size 10
+2026-11-13 09:12:32,578 - app.db - ERROR - GET /health 200
+2026-11-13 09:12:32,588 - app.api - INFO - request took 23 ms
+2026-11-13 09:12:32,600 - app.db - DEBUG - worker timeout
+Traceback (most recent call last):
+  File "app/tasks.py", line 31, in run
+    result = compute(x)
+ZeroDivisionError: division by zero
+2026-11-13 09:12:32,606 - uvicorn.error - ERROR - request took 23 ms
+2026-11-13 09:12:32,617 - app.db - DEBUG - connection pool size 10
+2026-11-13 09:12:32,626 - uvicorn.error - INFO - worker timeout
+2026-11-13 09:12:32,626 - uvicorn.error - WARNING - GET /health 200
+2026-11-13 09:12:32,634 - uvicorn.error - WARNING - connection pool size 10
+2026-11-13 09:12:32,639 - app.api - ERROR - connection pool size 10
+2026-11-13 09:12:32,639 - app.api - DEBUG - worker timeout
+Traceback (most recent call last):
+  File "app/tasks.py", line 31, in run
+    result = compute(x)
+ZeroDivisionError: division by zero
+2026-11-13 09:12:32,646 - app.db - WARNING - connection pool size 10
+INFO:app.tasks:disk quota at 87%
+2026-11-13 09:12:33,495 - app.api - ERROR - GET /health 200
+2026-11-13 09:12:33,496 - app.api - INFO - GET /health 200
+2026-11-13 09:12:33,500 - app.db - INFO - GET /health 200
+INFO:root:task finished
+2026-11-13 09:12:35,001 - app.api - INFO - worker timeout
+2026-11-13 09:12:35,002 - app.api - WARNING - worker timeout
+2026-11-13 09:12:35,012 - uvicorn.error - INFO - GET /health 200
+2026-11-13 09:12:35,018 - uvicorn.error - ERROR - request took 23 ms
+2026-11-13 09:12:35,022 - app.api - ERROR - request took 23 ms
+2026-11-13 09:12:35,026 - app.api - INFO - request took 23 ms
+2026-11-13 09:12:35,032 - app.api - ERROR - request took 23 ms
+WARNING:app.tasks:task finished
+2026-11-13 09:12:35,047 - app.api - INFO - worker timeout
+2026-11-13 09:12:35,051 - app.api - DEBUG - request took 23 ms
+2026-11-13 09:12:35,059 - app.api - ERROR - GET /health 200
+INFO:app.tasks:disk quota at 87%
+2026-11-13 09:12:35,066 - uvicorn.error - INFO - worker timeout
+2026-11-13 09:12:35,078 - app.db - INFO - connection pool size 10
+2026-11-13 09:12:35,078 - uvicorn.error - INFO - GET /health 200
+2026-11-13 09:12:35,085 - app.api - WARNING - connection pool size 10
+2026-11-13 09:12:35,087 - app.db - DEBUG - worker timeout
+2026-11-13 09:12:35,095 - app.api - INFO - connection pool size 10
+Traceback (most recent call last):
+  File "app/tasks.py", line 31, in run
+    result = compute(x)
+ZeroDivisionError: division by zero
+2026-11-13 09:12:35,097 - uvicorn.error - WARNING - GET /health 200
+2026-11-13 09:12:35,107 - app.api - INFO - worker timeout
+2026-11-13 09:12:35,117 - app.api - DEBUG - GET /health 200
+2026-11-13 09:12:35,120 - app.api - DEBUG - connection pool size 10
+2026-11-13 09:12:35,800 - app.db - INFO - request took 23 ms
+2026-11-13 09:12:35,802 - uvicorn.error - WARNING - request took 23 ms
+2026-11-13 09:12:35,808 - app.db - INFO - GET /health 200
+2026-11-13 09:12:35,808 - app.api - ERROR - worker timeout
+2026-11-13 09:12:35,820 - app.api - INFO - worker timeout
+2026-11-13 09:12:35,827 - app.api - WARNING - GET /health 200
+2026-11-13 09:12:35,828 - app.api - INFO - GET /health 200
+INFO:app.tasks:disk quota at 87%
+WARNING:root:disk quota at 87%
+2026-11-13 09:12:35,850 - app.db - INFO - worker timeout
+INFO:root:task finished
+2026-11-13 09:12:35,857 - uvicorn.error - INFO - worker timeout
+2026-11-13 09:12:35,864 - app.api - INFO - connection pool size 10
+2026-11-13 09:12:35,867 - app.db - ERROR - GET /health 200
+WARNING:root:task finished
+2026-11-13 09:12:35,883 - app.db - ERROR - GET /health 200
+2026-11-13 09:12:35,895 - uvicorn.error - DEBUG - request took 23 ms
+2026-11-13 09:12:35,901 - app.api - WARNING - worker timeout
+2026-11-13 09:12:35,907 - app.db - ERROR - connection pool size 10
+WARNING:app.tasks:disk quota at 87%
+2026-11-13 09:12:35,923 - app.db - INFO - worker timeout
+WARNING:app.tasks:disk quota at 87%
+2026-11-13 09:12:35,938 - app.db - DEBUG - GET /health 200
+INFO:app.tasks:task finished
+2026-11-13 09:12:35,950 - app.db - WARNING - request took 23 ms
+2026-11-13 09:12:36,227 - uvicorn.error - INFO - GET /health 200
+2026-11-13 09:12:36,228 - app.api - WARNING - connection pool size 10
+2026-11-13 09:12:36,237 - app.api - ERROR - GET /health 200
+WARNING:app.tasks:disk quota at 87%
+Traceback (most recent call last):
+  File "app/tasks.py", line 31, in run
+    result = compute(x)
+ZeroDivisionError: division by zero
+2026-11-13 09:12:36,247 - uvicorn.error - INFO - GET /health 200
+WARNING:app.tasks:task finished
+2026-11-13 09:12:36,938 - app.api - INFO - worker timeout
+2026-11-13 09:12:36,944 - app.api - DEBUG - request took 23 ms
+2026-11-13 09:12:36,944 - app.db - WARNING - GET /health 200
+2026-11-13 09:12:36,954 - app.api - DEBUG - GET /health 200
+WARNING:app.tasks:disk quota at 87%
+2026-11-13 09:12:36,966 - app.db - INFO - GET /health 200
+2026-11-13 09:12:36,972 - app.db - ERROR - worker timeout
+INFO:app.tasks:disk quota at 87%
+INFO:app.tasks:disk quota at 87%
+2026-11-13 09:12:36,986 - app.db - DEBUG - GET /health 200
+INFO:app.tasks:task finished
+2026-11-13 09:12:36,998 - app.db - WARNING - worker timeout
+2026-11-13 09:12:36,999 - app.api - INFO - request took 23 ms
+Traceback (most recent call last):
+  File "app/tasks.py", line 31, in run
+    result = compute(x)
+ZeroDivisionError: division by zero
+2026-11-13 09:12:37,000 - uvicorn.error - INFO - request took 23 ms
+INFO:app.tasks:task finished
+2026-11-13 09:12:37,008 - app.api - ERROR - request took 23 ms
+2026-11-13 09:12:37,012 - app.api - INFO - worker timeout
+2026-11-13 09:12:37,017 - app.db - WARNING - worker timeout
+2026-11-13 09:12:37,019 - uvicorn.error - ERROR - request took 23 ms
+2026-11-13 09:12:37,022 - uvicorn.error - INFO - connection pool size 10
+2026-11-13 09:12:37,024 - app.db - INFO - GET /health 200
+Traceback (most recent call last):
+  File "app/tasks.py", line 31, in run
+    result = compute(x)
+ZeroDivisionError: division by zero
+2026-11-13 09:12:37,029 - app.api - INFO - connection pool size 10
+Traceback (most recent call last):
+  File "app/tasks.py", line 31, in run
+    result = compute(x)
+ZeroDivisionError: division by zero
+INFO:root:disk quota at 87%
+WARNING:root:task finished
+INFO:root:task finished
+2026-11-13 09:12:37,063 - app.api - DEBUG - GET /health 200
+2026-11-13 09:12:37,063 - app.api - DEBUG - GET /health 200
+2026-11-13 09:12:37,068 - uvicorn.error - DEBUG - connection pool size 10
+2026-11-13 09:12:37,070 - app.db - DEBUG - worker timeout
+2026-11-13 09:12:37,071 - app.db - DEBUG - connection pool size 10
+INFO:root:disk quota at 87%
+2026-11-13 09:12:37,087 - uvicorn.error - INFO - GET /health 200
+2026-11-13 09:12:37,094 - app.db - INFO - worker timeout
+2026-11-13 09:12:37,105 - app.api - WARNING - GET /health 200
+INFO:app.tasks:disk quota at 87%
+Traceback (most recent call last):
+  File "app/tasks.py", line 31, in run
+    result = compute(x)
+ZeroDivisionError: division by zero
+2026-11-13 09:12:37,108 - uvicorn.error - INFO - connection pool size 10
+2026-11-13 09:12:37,117 - app.api - WARNING - worker timeout
+2026-11-13 09:12:37,118 - uvicorn.error - DEBUG - connection pool size 10
+2026-11-13 09:12:37,129 - app.db - ERROR - worker timeout
+2026-11-13 09:12:37,136 - app.db - WARNING - GET /health 200
+2026-11-13 09:12:37,142 - uvicorn.error - INFO - request took 23 ms
+WARNING:root:disk quota at 87%
+2026-11-13 09:12:37,159 - app.db - INFO - worker timeout
+2026-11-13 09:12:37,165 - uvicorn.error - INFO - GET /health 200
+2026-11-13 09:12:38,504 - app.db - ERROR - worker timeout
+2026-11-13 09:12:38,507 - app.db - INFO - connection pool size 10
+2026-11-13 09:12:38,518 - app.api - INFO - request took 23 ms
+2026-11-13 09:12:38,529 - app.api - INFO - worker timeout
+INFO:app.tasks:task finished
+2026-11-13 09:12:38,539 - app.db - ERROR - request took 23 ms
+2026-11-13 09:12:39,826 - app.db - DEBUG - GET /health 200
+2026-11-13 09:12:39,828 - app.db - DEBUG - request took 23 ms
+Traceback (most recent call last):
+  File "app/tasks.py", line 31, in run
+    result = compute(x)
+ZeroDivisionError: division by zero
+WARNING:root:task finished
+Traceback (most recent call last):
+  File "app/tasks.py", line 31, in run
+    result = compute(x)
+ZeroDivisionError: division by zero
+WARNING:app.tasks:task finished
+2026-11-13 09:12:39,847 - uvicorn.error - INFO - worker timeout
+Traceback (most recent call last):
+  File "app/tasks.py", line 31, in run
+    result = compute(x)
+ZeroDivisionError: division by zero
+2026-11-13 09:12:39,855 - uvicorn.error - DEBUG - request took 23 ms
+INFO:app.tasks:disk quota at 87%
+2026-11-13 09:12:39,867 - uvicorn.error - INFO - worker timeout
+WARNING:app.tasks:disk quota at 87%
+2026-11-13 09:12:39,879 - uvicorn.error - DEBUG - GET /health 200
+2026-11-13 09:12:39,889 - app.api - INFO - GET /health 200
+2026-11-13 09:12:39,896 - app.db - DEBUG - request took 23 ms
+2026-11-13 09:12:39,906 - app.db - INFO - connection pool size 10
+Traceback (most recent call last):
+  File "app/tasks.py", line 31, in run
+    result = compute(x)
+ZeroDivisionError: division by zero
+2026-11-13 09:12:39,909 - app.db - ERROR - connection pool size 10
+2026-11-13 09:12:39,916 - uvicorn.error - DEBUG - request took 23 ms
+WARNING:app.tasks:task finished
+2026-11-13 09:12:39,937 - uvicorn.error - DEBUG - request took 23 ms
+2026-11-13 09:12:39,947 - app.api - DEBUG - connection pool size 10
+2026-11-13 09:12:39,957 - uvicorn.error - WARNING - request took 23 ms
+2026-11-13 09:12:39,966 - app.db - INFO - connection pool size 10
+2026-11-13 09:12:39,966 - app.db - INFO - request took 23 ms
+2026-11-13 09:12:39,971 - uvicorn.error - WARNING - GET /health 200
+2026-11-13 09:12:39,982 - app.api - INFO - worker timeout
+2026-11-13 09:12:39,986 - uvicorn.error - INFO - GET /health 200
+WARNING:root:disk quota at 87%
+2026-11-13 09:12:40,003 - uvicorn.error - INFO - GET /health 200
+WARNING:root:disk quota at 87%
+2026-11-13 09:12:40,009 - app.db - WARNING - request took 23 ms
+2026-11-13 09:12:40,009 - uvicorn.error - ERROR - worker timeout
+INFO:app.tasks:task finished
+2026-11-13 09:12:40,586 - app.api - DEBUG - worker timeout
+2026-11-13 09:12:40,588 - app.db - ERROR - worker timeout
+2026-11-13 09:12:40,596 - app.api - DEBUG - request took 23 ms
+2026-11-13 09:12:40,600 - app.db - INFO - request took 23 ms
+WARNING:app.tasks:disk quota at 87%
+2026-11-13 09:12:40,613 - app.db - DEBUG - GET /health 200
+2026-11-13 09:12:40,618 - app.db - DEBUG - GET /health 200
+2026-11-13 09:12:40,629 - app.db - DEBUG - connection pool size 10
+2026-11-13 09:12:40,903 - uvicorn.error - ERROR - worker timeout
+2026-11-13 09:12:40,915 - uvicorn.error - INFO - GET /health 200
+2026-11-13 09:12:40,922 - app.db - INFO - worker timeout
+2026-11-13 09:12:40,927 - uvicorn.error - ERROR - connection pool size 10
+2026-11-13 09:12:40,938 - uvicorn.error - INFO - GET /health 200
+WARNING:app.tasks:disk quota at 87%
+2026-11-13 09:12:40,959 - uvicorn.error - DEBUG - worker timeout
+2026-11-13 09:12:40,964 - app.api - INFO - worker timeout
+2026-11-13 09:12:40,966 - app.db - WARNING - request took 23 ms
+2026-11-13 09:12:40,978 - app.api - INFO - connection pool size 10
+2026-11-13 09:12:40,982 - uvicorn.error - INFO - request took 23 ms
+2026-11-13 09:12:40,994 - uvicorn.error - DEBUG - GET /health 200
+2026-11-13 09:12:42,045 - uvicorn.error - DEBUG - GET /health 200
+2026-11-13 09:12:42,047 - app.db - ERROR - request took 23 ms
+INFO:app.tasks:disk quota at 87%
+2026-11-13 09:12:42,060 - app.db - INFO - connection pool size 10
+2026-11-13 09:12:42,061 - app.api - INFO - request took 23 ms
+2026-11-13 09:12:42,063 - app.api - INFO - request took 23 ms
+2026-11-13 09:12:42,068 - app.db - DEBUG - request took 23 ms
+2026-11-13 09:12:43,492 - uvicorn.error - INFO - worker timeout
+2026-11-13 09:12:43,497 - app.api - WARNING - worker timeout
+2026-11-13 09:12:43,508 - app.db - INFO - connection pool size 10
+2026-11-13 09:12:43,510 - uvicorn.error - INFO - worker timeout
+2026-11-13 09:12:43,510 - app.db - WARNING - connection pool size 10
+2026-11-13 09:12:43,512 - app.db - ERROR - GET /health 200
+WARNING:app.tasks:task finished
+2026-11-13 09:12:43,526 - app.api - INFO - GET /health 200
+WARNING:root:task finished
+2026-11-13 09:12:43,535 - app.db - WARNING - worker timeout
+2026-11-13 09:12:43,547 - app.db - INFO - worker timeout
+2026-11-13 09:12:43,553 - app.db - ERROR - request took 23 ms
+2026-11-13 09:12:43,561 - uvicorn.error - INFO - worker timeout
+2026-11-13 09:12:43,567 - app.api - INFO - GET /health 200
+2026-11-13 09:12:43,568 - uvicorn.error - INFO - request took 23 ms
+2026-11-13 09:12:43,569 - uvicorn.error - INFO - GET /health 200
+2026-11-13 09:12:43,576 - app.api - INFO - connection pool size 10
+2026-11-13 09:12:43,578 - uvicorn.error - DEBUG - connection pool size 10
+2026-11-13 09:12:43,587 - app.db - ERROR - request took 23 ms
+2026-11-13 09:12:43,588 - app.api - WARNING - connection pool size 10
+2026-11-13 09:12:43,595 - app.api - DEBUG - request took 23 ms
+2026-11-13 09:12:43,602 - app.db - WARNING - request took 23 ms
+2026-11-13 09:12:43,602 - uvicorn.error - WARNING - worker timeout
+WARNING:app.tasks:task finished
+2026-11-13 09:12:43,614 - app.db - INFO - request took 23 ms
+INFO:root:task finished
+2026-11-13 09:12:43,628 - app.db - WARNING - GET /health 200
+Traceback (most recent call last):
+  File "app/tasks.py", line 31, in run
+    result = compute(x)
+ZeroDivisionError: division by zero
+WARNING:app.tasks:disk quota at 87%
+2026-11-13 09:12:43,644 - app.db - ERROR - worker timeout
+INFO:app.tasks:task finished
+2026-11-13 09:12:43,647 - app.db - WARNING - worker timeout
+2026-11-13 09:12:43,651 - uvicorn.error - WARNING - connection pool size 10
+2026-11-13 09:12:43,663 - app.api - INFO - worker timeout
+INFO:root:task finished
+2026-11-13 09:12:43,681 - app.api - INFO - worker timeout

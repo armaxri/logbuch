@@ -1,5 +1,5 @@
 import {
-  LogStore, collectMetrics, compileMetric, comparePatterns, connectSource, fillTemplate, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
+  LogStore, collectMetrics, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
   type CompiledMetric, type MetricDefinition,
   type ColumnDefinition, type FormatDefinition, type LogEntry, type LogSource, type LogSourceText, type LogbuchConfig,
   type DisplayMode, type PatternDiff, type QueryResult, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition,
@@ -270,6 +270,27 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   /** Load several logs at once, merged by timestamp; each entry gets an `origin` field. */
+  /**
+   * Load files: compressed (`.gz`), archives (`.zip`, `.tar`, `.tgz`), your own formats (see `registerDecoder`)
+   * and plain text. Rotated parts (`app.log`, `app.log.1`, `app.log.2.gz`) are joined oldest first; several
+   * different logs are merged by time. Dispatches `logbuch:files` with `{ sources: [{ name, parts }], errors }`.
+   */
+  async loadFiles(files: (File | InputFile)[] | FileList, options: { rotated?: boolean } = {}): Promise<{ sources: { name: string; parts: string[] }[]; errors: string[] }> {
+    const input: InputFile[] = await Promise.all([...files].map(async (f) =>
+      typeof (f as File).arrayBuffer === 'function' ? { name: (f as File).name, data: new Uint8Array(await (f as File).arrayBuffer()) } : (f as InputFile)));
+    this.loading = 0; this.renderProgress();
+    const { logs, errors } = await decodeFiles(input);
+    this.loading = null; this.renderProgress();
+    const groups = options.rotated === false ? logs.map((l) => ({ ...l, parts: [l.name] })) : groupRotated(logs);
+    if (groups.length === 1) await this.load(groups[0].text);
+    else if (groups.length) this.loadSources(groups.map((g) => ({ name: g.name, text: g.text })));
+    if (errors.length) this.toast(errors.join(' · '));
+    else if (groups.some((g) => g.parts.length > 1 || g.parts[0] !== g.name)) this.toast(groups.map((g) => `${g.name}${g.parts.length > 1 ? ` (${g.parts.length} parts)` : ''}`).join(', '));
+    const sources = groups.map((g) => ({ name: g.name, parts: g.parts }));
+    this.dispatchEvent(new CustomEvent('logbuch:files', { detail: { sources, errors }, bubbles: true, composed: true }));
+    return { sources, errors };
+  }
+
   loadSources(sources: LogSourceText[]): void {
     this.resetMarks();
     this.store.loadSources(sources);
@@ -991,6 +1012,18 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   private bind() {
+    // drop files onto the viewer (disable with the no-drop attribute)
+    const root = this.els.root;
+    const hasFiles = (ev: DragEvent) => !this.hasAttribute('no-drop') && [...(ev.dataTransfer?.types ?? [])].includes('Files');
+    root.addEventListener('dragover', (ev) => { if (!hasFiles(ev)) return; ev.preventDefault(); root.classList.add('filedrop'); });
+    root.addEventListener('dragleave', (ev) => { if (ev.target === root || !root.contains(ev.relatedTarget as Node)) root.classList.remove('filedrop'); });
+    root.addEventListener('drop', (ev) => {
+      root.classList.remove('filedrop');
+      if (!hasFiles(ev) || !ev.dataTransfer?.files.length) return;
+      ev.preventDefault();
+      this.disconnect();
+      void this.loadFiles(ev.dataTransfer.files);
+    });
     const { q, scroller, spacer, facets, fmts, sideBtn, followBtn, tz, colBtn, actBtn, ctx, chips, hdr } = this.els;
     this.shadow.querySelector<HTMLInputElement>('[data-k="unparsed"]')!.addEventListener('change', (e) => { this.showUnparsed = (e.target as HTMLInputElement).checked; this.refresh(); });
 

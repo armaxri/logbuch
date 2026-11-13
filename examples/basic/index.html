@@ -20,7 +20,7 @@
   <b>⚓ Logbuch</b>
   <select id="ws" title="Prepared example logs (needs npm run dev)"><option value="">Example log…</option></select>
   <button id="big" title="Generate 100,000 lines">Load 100k</button>
-  <label class="btn" title="Several files are merged by time">📂 Open files<input id="file" type="file" multiple hidden></label>
+  <label class="btn" title="Several files are merged by time; .gz, .zip, .tar and rotated parts (app.log.1, …) work too – or drop files on the viewer">📂 Open files<input id="file" type="file" multiple hidden></label>
   <span class="sep"></span>
   <select id="source" title="Live source">
     <option value="sim">Simulated (in page)</option>
@@ -69,6 +69,11 @@
     const exists = await fetch(url, { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
     if (exists) { const err = await viewer.loadConfig(url); if (err) showError(`Config ${workspace}: ${err}`); }
     else viewer.config = {};
+    // decoders for own storage formats, listed in the config like for VS Code
+    for (const path of viewer.config.decoders ?? []) {
+      try { Logbuch.registerDecoder((await import(`../workspaces/${workspace}/${path}`)).default); }
+      catch (e) { showError(`Decoder ${path}: ${e.message}`); }
+    }
   }
 
   // ---- prepared example logs ----
@@ -81,9 +86,13 @@
     const ws = value.split('/')[0];
     await useConfig(ws);
     const files = value.slice(ws.length + 1).split(/[|,]/);
-    const get = async (f) => { const r = await fetch(`../workspaces/${ws}/${f}`); if (!r.ok) throw new Error(`${ws}/${f}: HTTP ${r.status}`); return r.text(); };
-    if (files.length > 1) viewer.loadSources(await Promise.all(files.map(async (f) => ({ name: f.split('/').pop(), text: await get(f) }))));
-    else await viewer.load(await get(files[0]));
+    const get = async (f) => {
+      const r = await fetch(`../workspaces/${ws}/${f}`);
+      if (!r.ok) throw new Error(`${ws}/${f}: HTTP ${r.status}`);
+      return { name: f.split('/').pop(), data: new Uint8Array(await r.arrayBuffer()) };
+    };
+    // loadFiles decodes .gz/.zip/.tar and own formats, joins rotated parts and merges several logs by time
+    await viewer.loadFiles(await Promise.all(files.map(get)));
   }
   $('ws').onchange = () => { if ($('ws').value) loadExample($('ws').value).catch((e) => showError(e.message)); };
 
@@ -96,8 +105,7 @@
     const files = [...ev.target.files];
     if (!files.length) return;
     disconnect();
-    if (files.length === 1) viewer.load(await files[0].text());
-    else viewer.loadSources(await Promise.all(files.map(async (f) => ({ name: f.name, text: await f.text() }))));
+    await viewer.loadFiles(files); // .gz, .zip, .tar, rotated parts (app.log.1 …); several logs are merged by time
   };
 
   // ---- live sources (fake sources are served by npm run dev under /fake) ----

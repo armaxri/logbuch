@@ -86,5 +86,29 @@
       "merge/gw-02.log"
     ],
     "label": "Custom: gw-01 + gw-02 merged by time"
+  },
+  {
+    "workspace": "archives",
+    "files": [
+      "app.log.2.gz",
+      "app.log.1",
+      "app.log"
+    ],
+    "label": "Archives: app.log with rotated parts .1 and .2.gz"
+  },
+  {
+    "workspace": "archives",
+    "file": "logs-bundle.zip",
+    "label": "Archives: logs-bundle.zip (two logs inside, one of them gzipped)"
+  },
+  {
+    "workspace": "archives",
+    "file": "service-logs.tar.gz",
+    "label": "Archives: service-logs.tar.gz (tar inside gzip)"
+  },
+  {
+    "workspace": "archives",
+    "file": "sensor-node.lrec",
+    "label": "Archives: sensor-node.lrec (own binary format, example decoder)"
   }
 ]

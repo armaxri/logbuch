@@ -651,6 +651,13 @@
         },
         "additionalProperties": false
       }
+    },
+    "decoders": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Paths (relative to the workspace folder) of ES modules whose default export is an input decoder for your own storage format. Loaded only in trusted workspaces."
     }
   }
 }

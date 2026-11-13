@@ -1,0 +1,14 @@
+{
+  "name": "Archives and own storage formats",
+  "decoders": [
+    "decoders/lrec-decoder.mjs"
+  ],
+  "metrics": [
+    {
+      "name": "sensor value",
+      "field": "value",
+      "regex": "(-?\\d+(?:\\.\\d+)?)",
+      "by": "app"
+    }
+  ]
+}

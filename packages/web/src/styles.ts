@@ -277,6 +277,7 @@ mark{background:var(--lb-hl);color:#000;border-radius:2px;padding:0 1px}
 .st-prev th{position:sticky;top:0;background:var(--lb-panel2);text-align:left;padding:3px 6px;font-weight:600;color:var(--lb-muted)}
 .st-prev td{padding:2px 6px;border-top:1px solid var(--lb-line);white-space:nowrap;max-width:360px;overflow:hidden;text-overflow:ellipsis}
 .st-prev tr.un td{color:#ff6b6b}.st-prev tr.oth td{color:var(--lb-muted)}.st-prev tr.out td{opacity:.35}
+.root.filedrop::after{content:'Drop log files – .log, .gz, .zip, .tar, rotated parts …';position:absolute;inset:8px;border:2px dashed var(--lb-accent);border-radius:10px;background:color-mix(in srgb,var(--lb-accent) 10%,transparent);display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--lb-fg);z-index:30;pointer-events:none}
 .row.synced{animation:lbSync .9s ease-out}
 @keyframes lbSync{from{background:color-mix(in srgb,var(--lb-accent) 45%,transparent)}to{background:transparent}}
 `;

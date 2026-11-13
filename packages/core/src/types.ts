@@ -237,6 +237,11 @@ export interface LogbuchConfig {
   views?: ViewDefinition[];
   /** Values to chart over time (see `MetricDefinition`). */
   metrics?: MetricDefinition[];
+  /**
+   * VS Code: paths (relative to the workspace folder) of ES modules whose default export is an `InputDecoder`,
+   * for your own storage formats. Loaded only in trusted workspaces. In the browser call `registerDecoder()`.
+   */
+  decoders?: string[];
 }
 
 export interface CompiledMapping {
