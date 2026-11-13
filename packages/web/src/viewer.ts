@@ -224,8 +224,12 @@ export class LogbuchViewer extends HTMLElement {
   private showStates = true;
   /** Height of the charts/state area in px; undefined = automatic. */
   private panelsHeight: number | undefined;
-  /** Time zoom of charts and state lanes (not a filter); null = whole range. */
-  private zoom: { from: number; to: number } | null = null;
+  /** The shared time range of timeline, charts, state lanes and table (see `setTimeRange`); null = everything. */
+  private get zoom(): { from: number; to: number } | null {
+    return this.timeRange.from !== undefined && this.timeRange.to !== undefined ? { from: this.timeRange.from, to: this.timeRange.to } : null;
+  }
+  private zoomFrame = 0;
+  private pendingZoom: { from: number; to: number } | null | undefined;
   private fullRange = { min: 0, max: 1 };
   private compiledMachines: { key: string; list: CompiledMachine[] } = { key: '', list: [] };
   private runtimeMachines: StateMachineDefinition[] = [];
@@ -1042,6 +1046,8 @@ export class LogbuchViewer extends HTMLElement {
     this.timeline = new Timeline({
       onJump: (i) => { const e = this.result?.view[i]; if (e) { this.follow = false; this.syncFollow(); this.selectEntry(e); } },
       onRange: (from, to) => this.setTimeRange(from, to),
+      onZoom: (factor, t) => this.zoomBy(factor, t),
+      onPan: (fraction) => this.zoomCallbacks().onPan(fraction),
       formatTime: (k) => this.formatKey(k),
     });
     this.els.tlHost.replaceWith(this.timeline.el);
@@ -1065,7 +1071,6 @@ export class LogbuchViewer extends HTMLElement {
     this.els.smHost.replaceWith(this.lanes.el);
     onPress(this.els.zoombar, (_ev, b) => {
       if (b.dataset.z === 'reset') this.setZoom(null);
-      else if (b.dataset.z === 'filter' && this.zoom) this.setTimeRange(this.zoom.from, this.zoom.to);
       else if (b.dataset.z === 'chart') this.editMetric(undefined, { by: this.defaultSplit() });
       else if (b.dataset.z === 'state') this.editMachine(undefined, { key: this.defaultSplit() });
       else if (b.dataset.z === 'in' || b.dataset.z === 'out') { const r = this.zoom ?? { from: this.fullRange.min, to: this.fullRange.max }; this.zoomBy(b.dataset.z === 'in' ? 0.5 : 2, (r.from + r.to) / 2); }
@@ -1445,6 +1450,7 @@ export class LogbuchViewer extends HTMLElement {
       displayModes: Object.fromEntries((this.store.config.facets ?? []).map((f) => [f.field, this.modeOf(f.field)]).filter(([, m]) => m)),
     });
     if (this.matchIndex >= this.result.matches.length) this.matchIndex = -1;
+    this.computeFullRange();
     this.computeInRange();
     const err = this.result.searchError ?? this.queryErrors[0];
     this.els.searchBox.classList.toggle('bad', !!err);
@@ -1461,13 +1467,19 @@ export class LogbuchViewer extends HTMLElement {
    * Focus a time range (null clears it). Charts and state lanes zoom to it; in the table, lines outside are
    * dimmed (default) or hidden – see the time chip.
    */
-  setTimeRange(from: number | null, to: number | null): void {
-    if (from == null || to == null) { this.timeRange = {}; this.zoom = null; this.refresh(); return; }
+  setTimeRange(from: number | null, to: number | null, scroll = true): void {
+    if (from == null || to == null) { this.timeRange = {}; this.refresh(); return; }
     this.timeRange = { from, to };
-    this.zoom = { from, to };
     this.follow = false; this.syncFollow();
-    this.scrollToRange = true;
+    this.scrollToRange = scroll;
     this.refresh();
+  }
+
+  /** Time span of all loaded lines (the limit for zooming out and panning). */
+  private computeFullRange() {
+    let min = Infinity, max = -Infinity;
+    for (const e of this.store.entries) { const k = this.store.timeKey(e); if (k == null) continue; if (k < min) min = k; if (k > max) max = k; }
+    if (isFinite(min)) this.fullRange = { min, max: max > min ? max : min + 1 };
   }
 
   /** Distinct values of a field with counts, most frequent first. */
@@ -1665,12 +1677,7 @@ export class LogbuchViewer extends HTMLElement {
     const view = this.result.view;
     let min = Infinity, max = -Infinity;
     for (const e of view) { const k = this.store.timeKey(e); if (k == null) continue; if (k < min) min = k; if (k > max) max = k; }
-    if (isFinite(min)) this.fullRange = { min, max };
-    if (this.zoom && isFinite(min)) {
-      // keep the zoom inside the data; drop it when the data no longer covers it
-      if (this.zoom.to < min || this.zoom.from > max) this.zoom = null;
-      else { min = this.zoom.from; max = this.zoom.to; }
-    }
+    if (this.zoom) { min = this.zoom.from; max = this.zoom.to; }
     this.renderZoombar();
     this.renderStates(min, max);
     const any = on || !this.lanes.el.classList.contains('off');
@@ -1809,20 +1816,20 @@ export class LogbuchViewer extends HTMLElement {
     return {
       onZoom: (factor: number, t: number) => this.zoomBy(factor, t),
       onPan: (fraction: number) => {
-        const r = this.zoom;
+        const r = this.pendingZoom ?? this.zoom;
         if (!r) return;
         const span = r.to - r.from, d = fraction * span;
         const from = Math.max(this.fullRange.min, Math.min(this.fullRange.max - span, r.from + d));
         this.setZoom({ from, to: from + span });
       },
-      onRange: (from: number, to: number) => this.setZoom({ from, to }),
+      onRange: (from: number, to: number) => this.setTimeRange(from, to),
       onReset: () => this.setZoom(null),
     };
   }
 
   private zoomBy(factor: number, t: number) {
     const { min, max } = this.fullRange;
-    const r = this.zoom ?? { from: min, to: max };
+    const r = this.pendingZoom ?? this.zoom ?? { from: min, to: max };
     const span = Math.max(5, (r.to - r.from) * factor);
     if (span >= max - min) { this.setZoom(null); return; }
     let from = t - (t - r.from) * (span / (r.to - r.from));
@@ -1830,22 +1837,31 @@ export class LogbuchViewer extends HTMLElement {
     this.setZoom({ from, to: from + span });
   }
 
-  /** Zoom charts and state lanes to a time range (null: everything). The table is not filtered. */
+  /**
+   * Zoom timeline, charts and state lanes to a time range (null: everything) – the same as `setTimeRange`,
+   * but without scrolling the table. Wheel zooming is coalesced to one update per frame.
+   */
   setZoom(range: { from: number; to: number } | null): void {
-    this.zoom = range && range.to - range.from >= 5 ? range : null;
-    this.renderCharts();
+    this.pendingZoom = range && range.to - range.from >= 5 ? range : null;
+    if (this.zoomFrame) return;
+    this.zoomFrame = requestAnimationFrame(() => {
+      this.zoomFrame = 0;
+      const r = this.pendingZoom;
+      this.pendingZoom = undefined;
+      this.setTimeRange(r?.from ?? null, r?.to ?? null, false);
+    });
   }
 
   private renderZoombar() {
     const z = this.zoom, bar = this.els.zoombar;
     const btns = '<button class="ib" data-z="in" title="Zoom in (Ctrl/⌘ + wheel, or drag across a chart)">＋</button><button class="ib" data-z="out" title="Zoom out">－</button>'
       + '<button class="ib" data-z="chart" title="Chart a value over time">＋ Chart</button><button class="ib" data-z="state" title="Show states over time">＋ State machine</button>';
-    if (!z) { bar.innerHTML = `<span class="hint">Zoom: Ctrl/⌘ + wheel or drag across a chart · double-click resets</span>${btns}`; bar.classList.remove('on'); return; }
+    if (!z) { bar.innerHTML = `<span class="hint">Zoom: drag across the timeline or a chart, or Ctrl/⌘ + wheel · double-click resets</span>${btns}`; bar.classList.remove('on'); return; }
     const secs = (z.to - z.from) / 1000;
     bar.classList.add('on');
     bar.innerHTML = `<span>🔍 <b>${esc(this.formatKey(z.from))}</b> – <b>${esc(this.formatKey(z.to))}</b> (${secs < 10 ? secs.toFixed(2) : secs < 120 ? secs.toFixed(1) : Math.round(secs)} s)</span>${btns}`
-      + (this.timeRange.from === z.from && this.timeRange.to === z.to ? '<span class="hint">= time range of the table</span>' : '<button class="ib" data-z="filter" title="Focus the table on this time range (other lines are dimmed)">Focus table on this range</button>')
-      + '<button class="ib" data-z="reset" title="Show everything (double-click a chart)">✕ Reset zoom</button>';
+      + `<span class="hint">timeline, charts and table · other lines ${this.timeMode === 'dim' ? 'dimmed' : 'hidden'}</span>`
+      + '<button class="ib" data-z="reset" title="Show everything (double-click the timeline or a chart)">✕ Show all</button>';
   }
 
   private applyPanelsHeight() {
@@ -1932,7 +1948,7 @@ export class LogbuchViewer extends HTMLElement {
     // make it visible before drawing: a hidden canvas has no size and would stay blank
     this.timeline.el.classList.toggle('off', !this.showTimeline);
     if (!this.showTimeline) return;
-    this.timeline.update(view, (e) => this.store.timeKey(e), (e) => e.fields.level);
+    this.timeline.update(view, (e) => this.store.timeKey(e), (e) => e.fields.level, this.zoom ?? undefined, this.fullRange);
     if (this.timeline.empty) this.timeline.el.classList.add('off');
   }
 
@@ -2098,7 +2114,7 @@ export class LogbuchViewer extends HTMLElement {
     else if (kind === 'txt') this.excludeText.splice(+rest, 1);
     else if (kind === 'from') delete this.range.from;
     else if (kind === 'to') delete this.range.to;
-    else if (kind === 'time') { this.timeRange = {}; this.zoom = null; }
+    else if (kind === 'time') this.timeRange = {};
     else if (kind === 'context') { this.context = 0; (this.els.ctxSel as HTMLSelectElement).value = '0'; }
     else if (kind === 'only') { this.onlyMatches = false; this.syncToggles(); }
     else if (kind === 'unparsed') { this.showUnparsed = true; this.shadow.querySelector<HTMLInputElement>('[data-k="unparsed"]')!.checked = true; }

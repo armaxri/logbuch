@@ -6,6 +6,10 @@ export interface TimelineCallbacks {
   /** Drag selected a time range; null clears it. */
   onRange(from: number | null, to: number | null): void;
   formatTime(key: number): string;
+  /** Ctrl/⌘ + wheel: zoom by `factor` around time `t`. */
+  onZoom?(factor: number, t: number): void;
+  /** Horizontal wheel: pan by a fraction of the visible width. */
+  onPan?(fraction: number): void;
 }
 
 interface Bucket { from: number; to: number; err: number; warn: number; other: number; first: number }
@@ -19,6 +23,8 @@ export class Timeline {
   private min = 0;
   private max = 0;
   private drag: { x0: number; x1: number } | null = null;
+  /** Position of the zoomed range within all data (0..1), shown as a small overview bar. */
+  private window: { a: number; b: number } | null = null;
   private colors = { err: '#ff6b6b', warn: '#f5a524', other: '#5b6678', sel: 'rgba(106,167,255,.25)' };
 
   constructor(private readonly cb: TimelineCallbacks) {
@@ -33,12 +39,20 @@ export class Timeline {
     this.el.addEventListener('mousemove', (e) => this.move(e));
     this.el.addEventListener('mouseleave', () => { this.tip.style.display = 'none'; });
     this.el.addEventListener('dblclick', () => this.cb.onRange(null, null));
+    this.el.addEventListener('wheel', (ev) => {
+      if (!this.buckets.length) return;
+      if (ev.ctrlKey || ev.metaKey) { ev.preventDefault(); this.cb.onZoom?.(Math.exp(Math.max(-1, Math.min(1, ev.deltaY / 300))), this.keyAt(ev.offsetX)); }
+      else if (Math.abs(ev.deltaX) > Math.abs(ev.deltaY) || ev.shiftKey) { ev.preventDefault(); this.cb.onPan?.((Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY) / Math.max(1, this.el.clientWidth)); }
+    }, { passive: false });
   }
 
   /** Recompute buckets. `key` returns the time key (or null), `level` the canonical level. */
-  update(entries: LogEntry[], key: (e: LogEntry) => number | null, level: (e: LogEntry) => string | undefined) {
+  update(entries: LogEntry[], key: (e: LogEntry) => number | null, level: (e: LogEntry) => string | undefined,
+    range?: { from: number; to: number }, full?: { min: number; max: number }) {
     let min = Infinity, max = -Infinity;
-    for (const e of entries) { const k = key(e); if (k == null) continue; if (k < min) min = k; if (k > max) max = k; }
+    if (range) { min = range.from; max = range.to; }
+    else for (const e of entries) { const k = key(e); if (k == null) continue; if (k < min) min = k; if (k > max) max = k; }
+    this.window = range && full && full.max > full.min ? { a: (range.from - full.min) / (full.max - full.min), b: (range.to - full.min) / (full.max - full.min) } : null;
     const width = Math.max(50, this.el.clientWidth || 600);
     const n = Math.max(20, Math.min(400, Math.floor(width / 4)));
     this.buckets = [];
@@ -49,7 +63,7 @@ export class Timeline {
     for (let i = 0; i < n; i++) this.buckets.push({ from: min + i * size, to: min + (i + 1) * size, err: 0, warn: 0, other: 0, first: -1 });
     entries.forEach((e, i) => {
       const k = key(e);
-      if (k == null) return;
+      if (k == null || k < min || k > max) return;
       const b = this.buckets[Math.min(n - 1, Math.floor((k - min) / size))];
       const l = level(e);
       if (l === 'ERROR' || l === 'FATAL') b.err++; else if (l === 'WARN') b.warn++; else b.other++;
@@ -87,6 +101,12 @@ export class Timeline {
         y -= bh;
       }
     });
+    if (this.window) {
+      // overview: where the zoomed range lies within the whole log
+      g.fillStyle = this.colors.other; g.globalAlpha = 0.35; g.fillRect(0, 0, w, 3);
+      g.globalAlpha = 1; g.fillStyle = '#5aa9ff';
+      g.fillRect(this.window.a * w, 0, Math.max(3, (this.window.b - this.window.a) * w), 3);
+    }
     if (this.drag) {
       const [a, z] = [Math.min(this.drag.x0, this.drag.x1), Math.max(this.drag.x0, this.drag.x1)];
       g.fillStyle = this.colors.sel;
