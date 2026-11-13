@@ -11,7 +11,15 @@ import { cleanMenu, copyText, download, esc, fmtN, hue, menuHtml, short, type Me
 
 const ROW_H = 22;
 const ROW_H_WRAP = 52;
-const MARK_COLORS: [string, string][] = [['yellow', 'rgba(245,217,10,.22)'], ['green', 'rgba(70,195,123,.22)'], ['blue', 'rgba(90,169,255,.24)'], ['red', 'rgba(255,107,107,.24)'], ['purple', 'rgba(192,132,252,.24)']];
+/** Colours for marks and bookmarks: name, solid colour (swatch, bookmark stripe). Row tint is derived. */
+const COLORS: [string, string][] = [
+  ['yellow', '#f5d90a'], ['orange', '#f5a524'], ['red', '#ff6b6b'], ['pink', '#f472b6'], ['purple', '#c084fc'],
+  ['indigo', '#818cf8'], ['blue', '#5aa9ff'], ['cyan', '#22d3ee'], ['teal', '#2dd4bf'], ['green', '#46c37b'],
+  ['lime', '#a3e635'], ['brown', '#b08968'], ['gray', '#9aa5b5'],
+];
+const colorHex = (name: string) => COLORS.find(([n]) => n === name)?.[1] ?? name;
+const tint = (name: string) => `color-mix(in srgb, ${colorHex(name)} 24%, transparent)`;
+const DEFAULT_BOOKMARK = 'purple';
 const WATCH_COLORS = ['#f5a524', '#c084fc', '#46c37b', '#5aa9ff', '#ff6b6b', '#7fc8c2'];
 const TIME_ZONES = ['source', 'utc', 'local'];
 
@@ -48,7 +56,8 @@ export interface ViewerState {
   wrap?: boolean;
   timeline?: boolean;
   querySyntax?: boolean;
-  bookmarks?: number[];
+  /** Bookmarked line numbers, optionally with colour. */
+  bookmarks?: (number | { line: number; color: string })[];
   marks?: { field?: string; value: string; color: string }[];
   watches?: WatchDefinition[];
   views?: ViewDefinition[];
@@ -102,7 +111,9 @@ export class LogbuchViewer extends HTMLElement {
   private selected: number | null = null;
   private selection = new Set<number>();
   private selAnchor: number | null = null;
-  private bookmarks = new Set<number>();
+  /** entry id → colour name */
+  private bookmarks = new Map<number, string>();
+  private pendingBookmarkColors = new Map<number, string>();
   private anchors: LogEntry[] = [];
 
   // view
@@ -239,7 +250,7 @@ export class LogbuchViewer extends HTMLElement {
   private afterLoad() {
     if (this.pendingBookmarkLines.length) {
       const lines = new Set(this.pendingBookmarkLines);
-      for (const e of this.store.entries) if (lines.has(e.line)) this.bookmarks.add(e.id);
+      for (const e of this.store.entries) if (lines.has(e.line)) this.bookmarks.set(e.id, this.pendingBookmarkColors.get(e.line) ?? DEFAULT_BOOKMARK);
       this.pendingBookmarkLines = [];
     }
     this.refresh();
@@ -325,14 +336,17 @@ export class LogbuchViewer extends HTMLElement {
   /** Current UI state (filters, layout, bookmarks …). */
   getState(): ViewerState {
     const sets = (o: Record<string, Set<string>>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v.size).map(([k, v]) => [k, [...v]]));
-    const ids = new Set(this.bookmarks);
+    const ids = this.bookmarks;
     return {
       query: this.search.query || undefined, excluded: sets(this.excluded), included: sets(this.included),
       excludeText: this.excludeText.length ? [...this.excludeText] : undefined, onlyMatches: this.onlyMatches || undefined,
       showUnparsed: this.showUnparsed ? undefined : false, context: this.context || undefined, timeZone: this.timeZone,
       hiddenColumns: [...this.hiddenColumns], colWidths: { ...this.colWidths }, colOrder: [...this.colOrder],
       wrap: this.wrap || undefined, timeline: this.showTimeline ? undefined : false, querySyntax: this.querySyntax ? undefined : false,
-      bookmarks: this.store.entries.filter((e) => ids.has(e.id)).map((e) => e.line),
+      bookmarks: this.store.entries.filter((e) => ids.has(e.id)).map((e) => {
+        const color = ids.get(e.id)!;
+        return color === DEFAULT_BOOKMARK ? e.line : { line: e.line, color };
+      }),
       marks: this.marks.length ? [...this.marks] : undefined,
       watches: this.store.runtimeWatches.length ? this.store.runtimeWatches : undefined,
       views: this.savedViews.length ? [...this.savedViews] : undefined,
@@ -376,10 +390,11 @@ export class LogbuchViewer extends HTMLElement {
     this.dockCollapsed = !!st.details?.collapsed;
     if (!this.hasAttribute('detail')) { this.dockClosedByUser = !!st.details?.hidden; this.detailMode = this.dockClosedByUser ? 'none' : 'panel'; }
     this.applyLayout();
-    this.pendingBookmarkLines = st.bookmarks ?? [];
+    this.pendingBookmarkLines = (st.bookmarks ?? []).map((b) => (typeof b === 'number' ? b : b.line));
+    this.pendingBookmarkColors = new Map((st.bookmarks ?? []).filter((b) => typeof b !== 'number').map((b) => [(b as { line: number }).line, (b as { color: string }).color]));
     if (this.pendingBookmarkLines.length && this.store.entries.length) {
       const lines = new Set(this.pendingBookmarkLines);
-      for (const e of this.store.entries) if (lines.has(e.line)) this.bookmarks.add(e.id);
+      for (const e of this.store.entries) if (lines.has(e.line)) this.bookmarks.set(e.id, this.pendingBookmarkColors.get(e.line) ?? DEFAULT_BOOKMARK);
     }
     this.shadow.querySelector<HTMLInputElement>('[data-k="unparsed"]')!.checked = this.showUnparsed;
     this.syncContextSelect();
@@ -944,8 +959,11 @@ export class LogbuchViewer extends HTMLElement {
   private renderTimeline() {
     if (!this.result || !this.timeline) return;
     const view = this.result.view;
+    // make it visible before drawing: a hidden canvas has no size and would stay blank
+    this.timeline.el.classList.toggle('off', !this.showTimeline);
+    if (!this.showTimeline) return;
     this.timeline.update(view, (e) => this.store.timeKey(e), (e) => e.fields.level);
-    this.timeline.el.classList.toggle('off', !this.showTimeline || this.timeline.empty);
+    if (this.timeline.empty) this.timeline.el.classList.add('off');
   }
 
   private renderProgress() {
@@ -1201,9 +1219,14 @@ export class LogbuchViewer extends HTMLElement {
 
   private markOf(e: LogEntry): string | undefined {
     for (const m of this.marks) {
-      if (m.field ? e.fields[m.field] === m.value : e.raw.includes(m.value)) return MARK_COLORS.find(([n]) => n === m.color)?.[1];
+      if (m.field ? e.fields[m.field] === m.value : e.raw.includes(m.value)) return tint(m.color);
     }
     return undefined;
+  }
+
+  private removeMark(field: string | undefined, value: string) {
+    this.marks = this.marks.filter((m) => !(m.field === field && m.value === value));
+    this.renderRows(); this.stateChanged();
   }
 
   private addMark(field: string | undefined, value: string, color: string) {
@@ -1238,10 +1261,12 @@ export class LogbuchViewer extends HTMLElement {
       if (this.selected === e.id) cls.push('sel');
       else if (this.selection.has(e.id)) cls.push('multi');
       if (isMatch) cls.push('match');
-      if (this.bookmarks.has(e.id)) cls.push('bm');
+      const bm = this.bookmarks.get(e.id);
       const bg = this.markOf(e) ?? (e.unparsed ? '' : this.store.rowBackground(e));
       const w = this.store.watchOf(e);
-      const shadow = w ? `box-shadow:inset 3px 0 0 ${w.color ?? '#f5a524'};` : '';
+      const stripes = [bm ? `inset 4px 0 0 ${colorHex(bm)}` : '', w ? `inset ${bm ? 7 : 3}px 0 0 ${w.color ?? '#f5a524'}` : ''].filter(Boolean);
+      if (stripes.length && isMatch) stripes.push(`inset ${bm && w ? 10 : 7}px 0 0 var(--lb-hl)`);
+      const shadow = stripes.length ? `box-shadow:${stripes.join(',')};` : '';
       html += `<div class="${cls.join(' ')}" data-i="${i}"${gapAttr} style="top:${i * this.rowH}px;height:${this.rowH}px;grid-template-columns:${cols};${bg ? `background:${bg};` : ''}${shadow}">`
         + (e.unparsed ? `<div>${this.hl(e.raw) || '&nbsp;'}</div>` : columns.map((c, ci) => this.cell(e, c, ci)).join('')) + '</div>';
     }
@@ -1327,8 +1352,25 @@ export class LogbuchViewer extends HTMLElement {
 
   private toggleBookmark(entries: LogEntry[]) {
     const allSet = entries.every((e) => this.bookmarks.has(e.id));
-    for (const e of entries) allSet ? this.bookmarks.delete(e.id) : this.bookmarks.add(e.id);
+    for (const e of entries) allSet ? this.bookmarks.delete(e.id) : this.bookmarks.set(e.id, DEFAULT_BOOKMARK);
+    this.stateChanged();
     this.renderRows(); this.renderStatus();
+  }
+
+  private setBookmark(entries: LogEntry[], color: string | null) {
+    for (const e of entries) color ? this.bookmarks.set(e.id, color) : this.bookmarks.delete(e.id);
+    this.renderRows(); this.renderStatus(); this.stateChanged();
+  }
+
+  /** Submenu with colour swatches; `current` is checked, `onPick(null)` removes. */
+  private colorMenu(label: string, current: string | undefined, onPick: (color: string | null) => void, removeLabel: string, hint?: string): MenuItem {
+    return {
+      label, hint, submenu: [
+        ...COLORS.map(([name, hex]) => ({ label: name[0].toUpperCase() + name.slice(1), swatch: hex, checked: current === name, action: () => onPick(name) })),
+        { sep: true },
+        { label: removeLabel, disabled: !current, action: () => onPick(null) },
+      ],
+    };
   }
 
   private jumpBookmark(dir: 1 | -1) {
@@ -1498,7 +1540,7 @@ export class LogbuchViewer extends HTMLElement {
         { label: 'Show only lines containing selection', action: () => this.setSearch(text, { onlyMatches: true }) },
         { label: 'Copy selection', action: () => this.copy(text, 'selection') },
         { label: 'Watch selection', action: () => this.addWatch({ name: short(text, 24), regex: text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') }) },
-        ...MARK_COLORS.slice(0, 3).map(([c]) => ({ label: `Mark lines containing it ${c}`, action: () => this.addMark(undefined, text, c) })),
+        this.colorMenu('Mark lines containing it', this.marks.find((m) => !m.field && m.value === text)?.color, (c) => (c ? this.addMark(undefined, text, c) : this.removeMark(undefined, text)), 'Remove mark'),
         { sep: true });
     }
 
@@ -1517,8 +1559,7 @@ export class LogbuchViewer extends HTMLElement {
       if (shown !== value) items.push({ label: 'Copy shown text', action: () => this.copy(shown, 'text') });
       items.push({ label: 'Watch this value', action: () => this.addWatch({ name: `${this.fieldLabel(field)}=${short(shown, 18)}`, field, regex: `^${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$` }) });
       const mark = this.marks.find((m) => m.field === field && m.value === value);
-      items.push(...MARK_COLORS.map(([c]) => ({ label: `Mark ${c}`, checked: mark?.color === c, action: () => this.addMark(field, value, c) })));
-      if (mark) items.push({ label: 'Remove mark', action: () => { this.marks = this.marks.filter((m) => m !== mark); this.renderRows(); this.stateChanged(); } });
+      items.push(this.colorMenu('Mark lines with this value', mark?.color, (c) => (c ? this.addMark(field, value, c) : this.removeMark(field, value)), 'Remove mark'));
       if (col.render === 'location') items.push({ label: 'Open source location', hint: 'Double-click', action: () => this.openSource(e) });
       items.push({ sep: true });
     } else if (!e.unparsed && field === 'msg' && value) {
@@ -1541,7 +1582,7 @@ export class LogbuchViewer extends HTMLElement {
       { label: `Copy ${lines}`, hint: 'Ctrl+C', action: () => this.copy(targets.map((x) => x.raw).join('\n'), lines) },
       { label: `Copy ${lines} as shown`, action: () => this.copy(this.asShown(targets).trimEnd(), `${lines} as shown`) },
       { label: `Copy ${lines} as JSON`, action: () => this.copy(this.asJson(targets), `${lines} as JSON`) },
-      { label: this.bookmarks.has(e.id) ? 'Remove bookmark' : 'Bookmark', hint: 'M', action: () => this.toggleBookmark(targets) },
+      this.colorMenu(n > 1 ? `Bookmark ${n} lines` : 'Bookmark', this.bookmarks.get(e.id), (c) => this.setBookmark(targets, c), 'Remove bookmark', 'M'),
       { label: this.anchors.includes(e) ? 'Remove time anchor' : 'Set time anchor', hint: 'Dbl-click time', disabled: e.unparsed, action: () => this.toggleAnchor(e) },
     );
     if (this.hasFilters()) items.push({ label: 'Show in context (clear filters)', action: () => this.showInContext(e) });
@@ -1698,7 +1739,7 @@ export class LogbuchViewer extends HTMLElement {
       { label: 'Go to end and follow', hint: 'End', action: () => { this.follow = true; this.syncFollow(); this.toEnd(); } },
       { label: 'Next bookmark', hint: 'F2', disabled: !this.bookmarks.size, action: () => this.jumpBookmark(1) },
       { label: 'Previous bookmark', hint: 'Shift+F2', disabled: !this.bookmarks.size, action: () => this.jumpBookmark(-1) },
-      { label: 'Clear bookmarks', disabled: !this.bookmarks.size, action: () => { this.bookmarks.clear(); this.renderRows(); this.renderStatus(); } },
+      { label: 'Clear bookmarks', disabled: !this.bookmarks.size, action: () => { this.bookmarks.clear(); this.renderRows(); this.renderStatus(); this.stateChanged(); } },
       { label: 'Clear time anchors', disabled: !this.anchors.length, action: () => { this.anchors = []; this.renderRows(); this.renderStatus(); } },
       { label: 'Clear color marks', disabled: !this.marks.length, action: () => { this.marks = []; this.renderRows(); this.stateChanged(); } },
       { sep: true },
