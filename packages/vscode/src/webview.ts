@@ -20,6 +20,8 @@ let detailsMode: 'panel' | 'editor' | 'off' = 'panel';
 viewer.setAttribute('detail', 'none');
 // follow the VS Code theme (light, dark, high contrast); the toggle is hidden in VS Code
 viewer.setAttribute('no-theme-toggle', '');
+// watch notifications are shown by VS Code itself
+viewer.setAttribute('notify', 'host');
 const syncTheme = () => viewer.setAttribute('theme', /vscode-(light|high-contrast-light)/.test(document.body.className) ? 'light' : 'dark');
 syncTheme();
 new MutationObserver(syncTheme).observe(document.body, { attributes: true, attributeFilter: ['class'] });
@@ -77,8 +79,8 @@ viewer.addEventListener('logbuch:pick-compare', (ev) => { ev.preventDefault(); v
 viewer.addEventListener('logbuch:state', (ev) => vscode.postMessage({ type: 'state', state: (ev as CustomEvent<ViewerState>).detail }));
 viewer.addEventListener('logbuch:save-view', (ev) => vscode.postMessage({ type: 'saveView', view: (ev as CustomEvent).detail.view }));
 viewer.addEventListener('logbuch:watch', (ev) => {
-  const d = (ev as CustomEvent<{ watch: WatchDefinition; line: string }>).detail;
-  vscode.postMessage({ type: 'watch', name: d.watch.name, notify: !!d.watch.notify, line: d.line });
+  const d = (ev as CustomEvent<{ watch: WatchDefinition; line: string; notify: boolean; ratePerMinute: number }>).detail;
+  vscode.postMessage({ type: 'watch', name: d.watch.name, notify: d.notify, line: d.line, rate: d.ratePerMinute, threshold: d.watch.threshold });
 });
 
 vscode.postMessage({ type: 'ready' });

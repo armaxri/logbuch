@@ -154,8 +154,13 @@ export interface WatchDefinition {
   regex: string;
   flags?: string;
   color?: string;
-  /** Ask the host to notify when new lines match (VS Code shows a message). */
-  notify?: boolean;
+  /**
+   * Notify when new (live) lines match: `true` = in-app notification (VS Code: message),
+   * `"system"` = additionally an operating-system notification (browser permission needed).
+   */
+  notify?: boolean | 'system';
+  /** Only notify when at least this many lines matched within the last minute. */
+  threshold?: number;
 }
 
 /** A saved view: filters and layout that can be applied with one click. */

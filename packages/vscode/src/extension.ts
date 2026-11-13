@@ -213,7 +213,7 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
 
   disposables.push(webview.onDidReceiveMessage(async (m: {
     type: string; file?: string; line?: number | string; message?: string; detail?: EntryDetail; filename?: string;
-    content?: string; lines?: number; state?: unknown; view?: ViewDefinition; name?: string; notify?: boolean;
+    content?: string; lines?: number; state?: unknown; view?: ViewDefinition; name?: string; notify?: boolean; rate?: number; threshold?: number;
   }) => {
     switch (m.type) {
       case 'ready': {
@@ -244,9 +244,9 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
         const always = vscode.workspace.getConfiguration('logbuch', first).get<boolean>('notifyWatches', false);
         if (!m.notify && !always) break;
         const last = lastNotice.get(m.name!) ?? 0;
-        if (Date.now() - last < 10_000) break; // at most one notification per watch every 10 s
+        if (Date.now() - last < 10_000) break; // at most one VS Code message per watch every 10 s
         lastNotice.set(m.name!, Date.now());
-        vscode.window.showWarningMessage(`Logbuch watch “${m.name}”: ${String(m.line).slice(0, 200)}`);
+        vscode.window.showWarningMessage(`Logbuch watch “${m.name}”${m.threshold ? ` (${m.rate}/min ≥ ${m.threshold})` : ''}: ${String(m.line).slice(0, 200)}`);
         break;
       }
     }

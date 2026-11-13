@@ -47,7 +47,7 @@ Any other group becomes an extra field (shown in the detail panel, usable in fac
 | `availableFormats` | `string[]` | Only these format ids exist; all others are hidden completely (also via the `formats` attribute). |
 | `showFormatSelector` | boolean | Show the format selector in the sidebar (default `true`). |
 | `spans` | `{ name, start: {field?, regex}, end: {field?, regex}, key? }[]` | Duration between a start and an end line; the end line gets `span` and `duration` fields. |
-| `watches` | `{ name, regex, field?, flags?, color?, notify? }[]` | Mark, count and report matching lines (`logbuch:watch`). |
+| `watches` | `{ name, regex, field?, flags?, color?, notify?, threshold? }[]` | Mark, count and report matching lines. `notify`: `true` (in the app / VS Code) or `"system"` (also an OS notification); `threshold`: only notify at ≥ n matches per minute. Shown in the sidebar with count, rate per minute, bell, previous/next hit, show-only and edit. |
 | `views` | `{ name, query?, exclude?, include?, excludeText?, hiddenColumns?, timeZone?, context? }[]` | Saved views shown in the *Views* menu. |
 | `time` | `{ display?, sourceTimeZone?, year?, gapMs? }` | `display`: `source`, `utc`, `local` or an IANA zone. `sourceTimeZone`: zone for timestamps without offset (default `UTC`). |
 

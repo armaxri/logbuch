@@ -162,3 +162,15 @@ describe('display modes', () => {
     expect(f.values.map((v) => v.label)).toEqual(['0x10', 'mqtt']);
   });
 });
+
+describe('watch editing', () => {
+  it('updates runtime watches and keeps config watches', () => {
+    const s = new LogStore({ ...base, watches: [{ name: 'disk', regex: 'disk' }] });
+    s.load(lines);
+    s.addWatch({ name: 'retry', regex: 'retry' });
+    s.updateWatch('retry', { regex: 'retry 2', color: '#f00' });
+    expect(s.watchStatus().find((w) => w.name === 'retry')).toMatchObject({ count: 1, color: '#f00' });
+    expect(s.isConfigWatch('disk')).toBe(true);
+    expect(s.isConfigWatch('retry')).toBe(false);
+  });
+});

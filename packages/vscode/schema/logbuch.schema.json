@@ -524,7 +524,20 @@
             "type": "string"
           },
           "notify": {
-            "type": "boolean"
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "const": "system"
+              }
+            ],
+            "description": "true: notify in the app/VS Code; \"system\": also an OS notification (browser)."
+          },
+          "threshold": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Only notify when at least this many lines matched within the last minute."
           }
         }
       }

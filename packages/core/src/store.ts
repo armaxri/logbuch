@@ -331,6 +331,17 @@ export class LogStore {
     this.emit();
   }
 
+  /** Change a watch added at runtime (name, regex, colour, notify, threshold). */
+  updateWatch(name: string, patch: Partial<WatchDefinition>): void {
+    this.extraWatches = this.extraWatches.map((w) => (w.name === name ? { ...w, ...patch } : w));
+    this.compileWatches();
+    this.recountWatches();
+    this.emit();
+  }
+
+  /** True if the watch comes from the configuration (cannot be removed at runtime). */
+  isConfigWatch(name: string): boolean { return (this.compiled.config.watches ?? []).some((w) => w.name === name); }
+
   removeWatch(name: string): void {
     this.extraWatches = this.extraWatches.filter((w) => w.name !== name);
     this.compileWatches();

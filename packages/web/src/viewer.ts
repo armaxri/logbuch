@@ -63,6 +63,8 @@ export interface ViewerState {
   views?: ViewDefinition[];
   theme?: 'auto' | 'light' | 'dark';
   sidebar?: { width?: number; hidden?: boolean; side?: 'left' | 'right' };
+  /** Bell overrides per watch name. */
+  watchNotify?: Record<string, boolean | 'system'>;
   details?: { height?: number; collapsed?: boolean; hidden?: boolean };
   /** Display override per field and for all fields (alias/original). */
   displayModes?: Record<string, DisplayMode>;
@@ -146,6 +148,11 @@ export class LogbuchViewer extends HTMLElement {
   private lastFacetHtml = '';
   private lastFmtHtml = '';
   private sideRight = false;
+  /** live hit times per watch (ms) for the per-minute rate */
+  private watchHits = new Map<string, number[]>();
+  private watchAlertAt = new Map<string, number>();
+  /** notify overrides (bell button), also for watches from the configuration */
+  private watchNotify: Record<string, boolean | 'system'> = {};
   private longPress: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | null = null;
   private mql = typeof matchMedia !== 'undefined' ? matchMedia('(prefers-color-scheme: light)') : null;
   private context = 0;
@@ -173,12 +180,7 @@ export class LogbuchViewer extends HTMLElement {
     this.shadow = this.attachShadow({ mode: 'open' });
     this.store = new LogStore(withDefaults({}), { builtins: this.hasAttribute('no-builtins') ? [] : BUILTIN_FORMATS });
     this.store.onChange(() => this.scheduleRefresh());
-    this.store.onWatch((w, e) => {
-      const last = this.watchNotified.get(w.name) ?? 0;
-      if (Date.now() - last < 1000) return; // at most one event per watch and second
-      this.watchNotified.set(w.name, Date.now());
-      this.dispatchEvent(new CustomEvent('logbuch:watch', { detail: { watch: w, line: e.raw, entry: e }, bubbles: true, composed: true }));
-    });
+    this.store.onWatch((w, e) => this.onWatchHit(w, e));
     this.render();
     this.applyConfigDefaults();
     this.mql?.addEventListener('change', () => this.applyTheme());
@@ -354,6 +356,7 @@ export class LogbuchViewer extends HTMLElement {
       displayModes: Object.keys(this.displayModes).length ? { ...this.displayModes } : undefined,
       displayAll: this.displayAll,
       sidebar: { width: this.sideWidth, hidden: this.sideHidden || undefined, side: this.sideRight ? 'right' : undefined },
+      watchNotify: Object.keys(this.watchNotify).length ? { ...this.watchNotify } : undefined,
       details: { height: this.dockHeight, collapsed: this.dockCollapsed || undefined, hidden: this.dockClosedByUser || undefined },
     };
   }
@@ -386,6 +389,7 @@ export class LogbuchViewer extends HTMLElement {
     if (st.sidebar?.width) this.sideWidth = st.sidebar.width;
     this.sideHidden = !!st.sidebar?.hidden;
     this.sideRight = st.sidebar?.side === 'right';
+    this.watchNotify = { ...(st.watchNotify ?? {}) };
     if (st.details?.height) this.dockHeight = st.details.height;
     this.dockCollapsed = !!st.details?.collapsed;
     if (!this.hasAttribute('detail')) { this.dockClosedByUser = !!st.details?.hidden; this.detailMode = this.dockClosedByUser ? 'none' : 'panel'; }
@@ -438,8 +442,156 @@ export class LogbuchViewer extends HTMLElement {
   /** Add a watch at runtime: matching lines are marked, counted and reported via `logbuch:watch`. */
   addWatch(def: Omit<WatchDefinition, 'color'> & { color?: string }): void {
     const color = def.color ?? WATCH_COLORS[this.store.watchStatus().length % WATCH_COLORS.length];
-    this.store.addWatch({ ...def, color });
+    let name = def.name, i = 2;
+    while (this.store.watchStatus().some((w) => w.name === name)) name = `${def.name} (${i++})`;
+    this.store.addWatch({ ...def, name, color });
     this.stateChanged();
+  }
+
+  private notifyOf(w: WatchDefinition): boolean | 'system' { return this.watchNotify[w.name] ?? w.notify ?? false; }
+
+  /** Hits of a watch within the last minute (live lines only). */
+  private watchRate(name: string): number {
+    const hits = this.watchHits.get(name);
+    if (!hits) return 0;
+    const cutoff = Date.now() - 60_000;
+    while (hits.length && hits[0] < cutoff) hits.shift();
+    return hits.length;
+  }
+
+  private onWatchHit(w: WatchDefinition, e: LogEntry) {
+    const now = Date.now();
+    const hits = this.watchHits.get(w.name) ?? [];
+    hits.push(now);
+    if (hits.length > 5000) hits.splice(0, hits.length - 5000);
+    this.watchHits.set(w.name, hits);
+    const notify = this.notifyOf(w);
+    let alert = false;
+    if (notify) {
+      const last = this.watchAlertAt.get(w.name) ?? 0;
+      const rate = this.watchRate(w.name);
+      alert = w.threshold ? rate >= w.threshold && now - last > 30_000 : now - last > 3_000;
+      if (alert) {
+        this.watchAlertAt.set(w.name, now);
+        if (this.getAttribute('notify') !== 'host') this.showNotice(w, e, rate);
+        if (notify === 'system' && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          try { new Notification(`Logbuch: ${w.name}`, { body: `${w.threshold ? `${rate}/min · ` : ''}${e.raw.slice(0, 180)}`, tag: `logbuch-${w.name}` }); } catch { /* not allowed here */ }
+        }
+      }
+    }
+    const last = this.watchNotified.get(w.name) ?? 0;
+    if (!alert && now - last < 1000) return; // events: at most one per watch and second (alerts always)
+    this.watchNotified.set(w.name, now);
+    this.dispatchEvent(new CustomEvent('logbuch:watch', { detail: { watch: w, line: e.raw, entry: e, notify: alert, ratePerMinute: this.watchRate(w.name) }, bubbles: true, composed: true }));
+  }
+
+  /** One card per watch: repeated hits update it (×n) instead of stacking new cards. */
+  private showNotice(w: WatchDefinition, e: LogEntry, rate: number) {
+    const host = this.els.notices;
+    let card = host.querySelector<HTMLElement>(`.notice[data-w="${CSS.escape(w.name)}"]`);
+    if (!card) {
+      while (host.children.length >= 4) host.firstElementChild!.remove();
+      card = document.createElement('div');
+      card.className = 'notice';
+      card.dataset.w = w.name;
+      card.dataset.n = '0';
+      card.innerHTML = '<div class="nh"><b></b><span></span><button title="Dismiss">✕</button></div><div class="nb" title="Click to show this line"></div>';
+      card.querySelector('button')!.addEventListener('click', () => card!.remove());
+      host.appendChild(card);
+    }
+    const n = +(card.dataset.n ?? 0) + 1;
+    card.dataset.n = String(n);
+    card.style.borderLeftColor = w.color ?? '#f5a524';
+    card.querySelector('b')!.textContent = `🔔 ${w.name}${n > 1 ? `  ×${n}` : ''}`;
+    card.querySelector('.nh span')!.textContent = w.threshold ? `${rate}/min ≥ ${w.threshold}` : `${rate}/min`;
+    const nb = card.querySelector<HTMLElement>('.nb')!;
+    nb.textContent = short(e.fields.msg ?? e.raw, 140);
+    nb.onclick = () => { card!.remove(); if (this.result?.view.includes(e)) { this.follow = false; this.syncFollow(); this.selectEntry(e); } else this.showInContext(e); };
+    clearTimeout(Number(card.dataset.t));
+    card.dataset.t = String(setTimeout(() => card!.remove(), 10_000));
+  }
+
+  private watchMatches(w: WatchDefinition, e: LogEntry): boolean {
+    const v = w.field ? e.fields[w.field] : e.raw;
+    if (v == null) return false;
+    try { return new RegExp(w.regex, w.flags ?? 'i').test(v); } catch { return false; }
+  }
+
+  private jumpWatch(w: WatchDefinition, dir: 1 | -1) {
+    const view = this.result?.view ?? [];
+    const cur = this.selected === null ? (dir > 0 ? -1 : view.length) : view.findIndex((x) => x.id === this.selected);
+    const re = new RegExp(w.regex, w.flags ?? 'i');
+    for (let k = 1; k <= view.length; k++) {
+      const i = (cur + dir * k + view.length * 2) % view.length;
+      const v = w.field ? view[i].fields[w.field] : view[i].raw;
+      if (v != null && re.test(v)) { this.follow = false; this.syncFollow(); this.clickSelect(i, {} as MouseEvent); this.scrollToIndex(i); return; }
+    }
+    this.toast(`No visible line matches “${esc(w.name)}”`);
+  }
+
+  private showOnlyWatch(w: WatchDefinition) {
+    const re = w.regex.replace(/\//g, '\\/');
+    if (w.field) this.setSearch(`${w.field}:/${re}/${w.flags?.includes('i') === false ? '' : 'i'}`);
+    else this.setSearch(`/${re}/i`, { onlyMatches: true });
+  }
+
+  /** Dialog to add or edit a watch. */
+  async editWatch(existing?: WatchDefinition, preset: Partial<WatchDefinition> = {}) {
+    const isConfig = !!existing && this.store.isConfigWatch(existing.name);
+    const w: WatchDefinition = { name: '', regex: '', ...preset, ...existing };
+    const fields = [...new Set([...(this.store.config.facets ?? []).map((f) => f.field), ...this.columnsAll().map((c) => c.field).filter(Boolean) as string[]])].filter((f) => f !== 'pattern');
+    const notify = this.notifyOf(w);
+    const body = this.dialogs.show(existing ? `Watch “${w.name}”${isConfig ? ' (from configuration)' : ''}` : 'New watch', `
+      <div class="form">
+        <label>Name<input type="text" data-f="name" value="${esc(w.name)}" ${isConfig ? 'disabled' : ''}></label>
+        <label>Regular expression (case-insensitive)<input type="text" data-f="regex" value="${esc(w.regex)}" spellcheck="false" ${isConfig ? 'disabled' : ''}></label>
+        <label>Look in<select data-f="field" ${isConfig ? 'disabled' : ''}><option value="">the whole line</option>${fields.map((f) => `<option value="${esc(f)}" ${w.field === f ? 'selected' : ''}>${esc(this.fieldLabel(f))} (${esc(f)})</option>`).join('')}</select></label>
+        <div class="lbl">Colour</div><div class="swatches">${WATCH_COLORS.map((c) => `<button class="swb ${w.color === c ? 'on' : ''}" data-color="${c}" style="background:${c}" ${isConfig ? 'disabled' : ''}></button>`).join('')}</div>
+        <label>Notify on new lines<select data-f="notify"><option value="">no</option><option value="app" ${notify === true ? 'selected' : ''}>in the app</option><option value="system" ${notify === 'system' ? 'selected' : ''}>in the app and as system notification</option></select></label>
+        <label>Only when at least … lines per minute (empty = every hit, at most every 3 s)<input type="text" inputmode="numeric" data-f="threshold" value="${w.threshold ?? ''}" ${isConfig ? 'disabled' : ''}></label>
+        <div class="hint" data-f="test"></div>
+      </div>`, '<button class="btn" data-dlg-close>Cancel</button><button class="btn on" data-save>Save</button>');
+    let color = w.color ?? WATCH_COLORS[this.store.watchStatus().length % WATCH_COLORS.length];
+    const get = (k: string) => body.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-f="${k}"]`)!;
+    const test = () => {
+      try {
+        const re = new RegExp(get('regex').value, 'i');
+        const n = this.store.entries.reduce((c, e) => c + ((get('field').value ? e.fields[get('field').value] : e.raw)?.match(re) ? 1 : 0), 0);
+        get('test').textContent = get('regex').value ? `Matches ${fmtN(n)} of ${fmtN(this.store.entries.length)} lines so far.` : '';
+      } catch (err) { get('test').textContent = `Invalid regex: ${(err as Error).message}`; }
+    };
+    get('regex').addEventListener('input', test); get('field').addEventListener('change', test); test();
+    body.querySelectorAll<HTMLButtonElement>('[data-color]').forEach((b) => b.addEventListener('click', () => {
+      color = b.dataset.color!; body.querySelectorAll('.swb').forEach((x) => x.classList.toggle('on', x === b));
+    }));
+    this.dialogs.el.querySelector('[data-save]')!.addEventListener('click', async () => {
+      const nv = get('notify').value;
+      const notifyVal: boolean | 'system' = nv === 'system' ? 'system' : nv === 'app';
+      if (nv === 'system' && typeof Notification !== 'undefined' && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch { /* ignore */ } }
+      if (isConfig) { this.watchNotify[w.name] = notifyVal; this.dialogs.dismiss(); this.refresh(); return; }
+      const regex = get('regex').value.trim();
+      if (!regex) { get('test').textContent = 'Please enter a regular expression or text.'; return; }
+      try { new RegExp(regex, 'i'); } catch (err) { get('test').textContent = `Invalid regex: ${(err as Error).message}`; return; }
+      const thr = parseInt(get('threshold').value, 10);
+      const def: WatchDefinition = { name: get('name').value.trim() || short(regex, 24), regex, field: get('field').value || undefined, color, notify: notifyVal || undefined, threshold: thr > 0 ? thr : undefined };
+      if (existing) { this.store.updateWatch(existing.name, def); delete this.watchNotify[existing.name]; }
+      else this.addWatch(def);
+      this.dialogs.dismiss();
+      this.stateChanged();
+    });
+  }
+
+  private renderWatches() {
+    const list = this.store.watchStatus();
+    const host = this.els.watches;
+    if (!list.length) { host.innerHTML = ''; return; }
+    host.innerHTML = `<div class="facet"><h4>Watches <span class="n">(${list.length})</span><span style="flex:1"></span><button class="ib" data-wadd>+ Add</button></h4><ul class="wl">${list.map((w, i) => {
+      const rate = this.watchRate(w.name), notify = this.notifyOf(w), cfg = this.store.isConfigWatch(w.name);
+      return `<li data-wi="${i}" title="${esc(w.field ? `${w.field}: ` : '')}/${esc(w.regex)}/${w.threshold ? ` · notify at ≥ ${w.threshold}/min` : ''}${cfg ? ' · from configuration' : ''}">
+        <i class="wdot" style="background:${esc(w.color ?? '#f5a524')}"></i><span class="lbl">${esc(w.name)}</span>
+        <span class="c">${fmtN(w.count)}</span><span class="rate ${rate ? 'up' : ''}">${rate ? `+${rate}/min` : ''}</span>
+        <span class="wb"><button data-wa="bell" title="${notify ? 'Notifications on' : 'Notifications off'}">${notify ? '🔔' : '🔕'}</button><button data-wa="prev" title="Previous hit">‹</button><button data-wa="next" title="Next hit">›</button><button data-wa="only" title="Show only these lines">⏷</button><button data-wa="edit" title="Edit">✎</button>${cfg ? '' : '<button data-wa="del" title="Remove">✕</button>'}</span></li>`;
+    }).join('')}</ul></div>`;
   }
 
   private syncContextSelect() {
@@ -595,6 +747,7 @@ export class LogbuchViewer extends HTMLElement {
       <button class="ib" data-k="sideSwap" title="Move the sidebar to the other side">⇄ Side</button>
       <button class="ib" data-k="sideHide" title="Hide the sidebar (☰ in the toolbar or the tab at the edge brings it back)">✕ Hide</button></div>
     <label class="chk"><input type="checkbox" data-k="unparsed" checked> Show unparsed lines</label>
+    <div data-k="watches"></div>
     <div data-k="facets"></div>
     <details class="fmtbox" data-k="fmtBox"><summary data-k="fmtSum">Formats</summary>
       <div class="fmts" data-k="fmts"></div>
@@ -638,6 +791,7 @@ export class LogbuchViewer extends HTMLElement {
   <div class="ctx" data-k="ctx" role="menu"></div>
   <div class="ctx sub" data-k="ctx2" role="menu"></div>
   <div class="toast" data-k="toast"></div>
+  <div class="notices" data-k="notices"></div>
 </div>`;
     this.els = {};
     this.shadow.querySelectorAll<HTMLElement>('[data-k]').forEach((el) => { this.els[el.dataset.k!] = el; });
@@ -816,7 +970,7 @@ export class LogbuchViewer extends HTMLElement {
       const w = (ev.target as HTMLElement).closest<HTMLElement>('[data-wname]');
       if (!w) return;
       const def = this.store.watchStatus().find((x) => x.name === w.dataset.wname);
-      if (def) this.setSearch(def.regex, { regex: true, onlyMatches: true });
+      if (def) this.showOnlyWatch(def);
     });
     this.addEventListener('keydown', (ev) => this.onKey(ev));
 
@@ -846,6 +1000,25 @@ export class LogbuchViewer extends HTMLElement {
       if (!t.dataset.fq) return;
       this.facetQ[t.dataset.fq] = t.value;
       this.renderFacets();
+    });
+    this.els.watches.addEventListener('mousedown', (ev) => {
+      if (ev.button !== 0) return;
+      const t = ev.target as HTMLElement;
+      if (t.closest('[data-wadd]')) { ev.preventDefault(); this.editWatch(); return; }
+      const b = t.closest<HTMLButtonElement>('[data-wa]');
+      const li = t.closest<HTMLElement>('li[data-wi]');
+      if (!li) return;
+      ev.preventDefault();
+      const w = this.store.watchStatus()[+li.dataset.wi!];
+      if (!w) return;
+      switch (b?.dataset.wa ?? 'next') {
+        case 'bell': this.watchNotify[w.name] = this.notifyOf(w) ? false : true; this.renderWatches(); this.stateChanged(); break;
+        case 'prev': this.jumpWatch(w, -1); break;
+        case 'next': this.jumpWatch(w, 1); break;
+        case 'only': this.showOnlyWatch(w); break;
+        case 'edit': this.editWatch(w); break;
+        case 'del': this.store.removeWatch(w.name); delete this.watchNotify[w.name]; this.stateChanged(); break;
+      }
     });
     fmts.addEventListener('mousedown', (ev) => {
       if (ev.button !== 0) return;
@@ -939,7 +1112,7 @@ export class LogbuchViewer extends HTMLElement {
     this.els.searchBox.classList.toggle('bad', !!err);
     this.els.searchBox.title = err ?? 'Free text is highlighted. Filters: field:value, -field:value, field:a,b, field:pre*, -"text", /regex/';
     this.els.banner.innerHTML = this.configError ? `<div class="err-banner">Configuration error: ${esc(this.configError)}</div>` : '';
-    this.renderFormats(); this.renderFacets(); this.renderChips(); this.renderTimeline(); this.renderHeader(); this.renderRows(); this.renderStatus(); this.renderSearchCount();
+    this.renderFormats(); this.renderWatches(); this.renderFacets(); this.renderChips(); this.renderTimeline(); this.renderHeader(); this.renderRows(); this.renderStatus(); this.renderSearchCount();
     if (this.follow) this.toEnd();
     this.stateChanged();
   }
@@ -1539,7 +1712,7 @@ export class LogbuchViewer extends HTMLElement {
         { label: 'Hide lines containing selection', action: () => { this.excludeText.push(text); this.refresh(); } },
         { label: 'Show only lines containing selection', action: () => this.setSearch(text, { onlyMatches: true }) },
         { label: 'Copy selection', action: () => this.copy(text, 'selection') },
-        { label: 'Watch selection', action: () => this.addWatch({ name: short(text, 24), regex: text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') }) },
+        { label: 'Watch selection (count & notify)…', action: () => this.editWatch(undefined, { name: short(text, 24), regex: text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') }) },
         this.colorMenu('Mark lines containing it', this.marks.find((m) => !m.field && m.value === text)?.color, (c) => (c ? this.addMark(undefined, text, c) : this.removeMark(undefined, text)), 'Remove mark'),
         { sep: true });
     }
@@ -1557,7 +1730,7 @@ export class LogbuchViewer extends HTMLElement {
         { label: 'Copy value', action: () => this.copy(value, 'value') },
         this.displayMenu(field));
       if (shown !== value) items.push({ label: 'Copy shown text', action: () => this.copy(shown, 'text') });
-      items.push({ label: 'Watch this value', action: () => this.addWatch({ name: `${this.fieldLabel(field)}=${short(shown, 18)}`, field, regex: `^${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$` }) });
+      items.push({ label: 'Watch this value (count & notify)…', action: () => this.editWatch(undefined, { name: `${this.fieldLabel(field)}=${short(shown, 18)}`, field, regex: `^${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$` }) });
       const mark = this.marks.find((m) => m.field === field && m.value === value);
       items.push(this.colorMenu('Mark lines with this value', mark?.color, (c) => (c ? this.addMark(field, value, c) : this.removeMark(field, value)), 'Remove mark'));
       if (col.render === 'location') items.push({ label: 'Open source location', hint: 'Double-click', action: () => this.openSource(e) });
@@ -1728,10 +1901,7 @@ export class LogbuchViewer extends HTMLElement {
       { sep: true },
       { heading: 'Analyse' },
       { label: 'Compare with another log…', action: () => this.pickFileAndCompare() },
-      { label: 'Add watch…', action: async () => {
-        const r = await this.dialogs.ask('Add watch', 'Text or regular expression to watch (matching lines are marked and counted)');
-        if (r) { try { new RegExp(r); this.addWatch({ name: short(r, 24), regex: r }); } catch { this.addWatch({ name: short(r, 24), regex: r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') }); } }
-      } },
+      { label: 'Add watch (count & notify)…', action: () => this.editWatch() },
       ...this.store.runtimeWatches.map((w) => ({ label: `Remove watch “${w.name}”`, action: () => { this.store.removeWatch(w.name); this.stateChanged(); } })),
       { sep: true },
       { heading: 'Navigate' },
@@ -1870,7 +2040,7 @@ export class LogbuchViewer extends HTMLElement {
     if (!r) return;
     const s = this.store;
     const conn = this.sourceStatus ? `<span><i class="dot ${this.sourceStatus}"></i>${this.sourceStatus}</span>` : '';
-    const watches = this.store.watchStatus().map((w) => `<span class="wchip" data-wname="${esc(w.name)}" title="Click: show matching lines"><i class="wdot" style="background:${esc(w.color ?? '#f5a524')}"></i>${esc(w.name)} <b>${fmtN(w.count)}</b></span>`).join('');
+    const watches = this.store.watchStatus().map((w) => { const r = this.watchRate(w.name); return `<span class="wchip" data-wname="${esc(w.name)}" title="Click: show matching lines"><i class="wdot" style="background:${esc(w.color ?? '#f5a524')}"></i>${esc(w.name)} <b>${fmtN(w.count)}</b>${r ? ` <span class="rate up">+${r}/min</span>` : ''}</span>`; }).join('');
     this.els.status.innerHTML = `${conn}`
       + (this.loading != null ? `<span class="paused">loading ${Math.round(this.loading * 100)}%</span>` : '')
       + watches
