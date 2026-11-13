@@ -47,7 +47,7 @@ Any other group becomes an extra field (shown in the detail panel, usable in fac
 | `availableFormats` | `string[]` | Only these format ids exist; all others are hidden completely (also via the `formats` attribute). |
 | `showFormatSelector` | boolean | Show the format selector in the sidebar (default `true`). |
 | `spans` | `{ name, start: {field?, regex}, end: {field?, regex}, key? }[]` | Duration between a start and an end line; the end line gets `span` and `duration` fields. |
-| `watches` | `{ name, regex, field?, flags?, color?, notify?, threshold? }[]` | Mark, count and report matching lines. `notify`: `true` (in the app / VS Code) or `"system"` (also an OS notification); `threshold`: only notify at ≥ n matches per minute. Shown in the sidebar with count, rate per minute, bell, previous/next hit, show-only and edit. |
+| `watches` | `{ name, regex, field?, flags?, color?, notify?, threshold? }[]` | Mark, count and report matching lines. `notify`: `true` (in the app / VS Code) or `"system"` (also an OS notification); `threshold`: only notify at ≥ n matches per minute. Shown in the sidebar with count, rate per minute, bell, previous/next hit, show-only and edit. Notification cards repeat as ×n; ✕ on a card closes it and snoozes new cards of that watch for 5 minutes (shown in the watch's tooltip), 🔕 turns its notifications off. |
 | `views` | `{ name, query?, exclude?, include?, excludeText?, hiddenColumns?, timeZone?, context? }[]` | Saved views shown in the *Views* menu. |
 | `time` | `{ display?, sourceTimeZone?, year?, gapMs? }` | `display`: `source`, `utc`, `local` or an IANA zone. `sourceTimeZone`: zone for timestamps without offset (default `UTC`). |
 
@@ -146,6 +146,8 @@ Field names are the facet/column field names or their labels without spaces (`mo
 | `addPane(name, { text, source, config, attributes })` | adds a viewer and returns it |
 | `removePane(name)`, `names`, `viewer(name)` | manage panes |
 | `logbuch:sync` event | `{ time, from }` after the panes were synchronised |
+
+Closing a pane with ✕ in its tab can be undone for ten seconds (**Undo** next to the tabs); `removePane` removes it at once. Panes narrower than 760 px start with a compact set of columns – time, level, message and origin – so the message stays readable; choosing columns in **Columns ▾** (or a wider pane) shows the others again. Single viewers get the same behaviour with the attribute `compact-columns`.
 
 A single viewer offers the same jump through `viewer.revealTime(epochMs)`.
 
@@ -280,5 +282,7 @@ Repeating the current state is not a transition. Lanes follow the filters; hover
 - **Undo instead of surprises:** removing lines (**Remove lines ▸ Remove … lines before …** and **Clear log**, both in their own submenu at the end of the row and ⋯ menus), **Clear bookmarks and notes** and **Show in context** (which clears filters) show a message with **Undo** for ten seconds (also Ctrl/⌘+Z). Removed lines come back with their bookmarks and notes; lines that arrived in the meantime stay after them.
 - **Dialogs keep your input:** a click next to a dialog closes it only when nothing was changed; otherwise it stays open and says so. Esc asks for a second press when there are changes; **Cancel** and ✕ always close. Enter in a single-line field saves (charts, state machines, watches). After a dialog the keyboard works on the table again.
 - **Menus by keyboard:** while a menu is open, ↑ ↓ move inside it, → opens a submenu, ← goes back, Enter or Space runs the item and Esc closes it. Buttons and checkboxes in the sidebar work with Enter and Space; bookmarks can be focused with Tab and opened with Enter.
+- **Separators:** drag to resize, double-click for the default size – sidebar width, details height, charts area (automatic) and column edges in the header.
+- **Comparing logs:** **⋯ → Compare with another log…** reads the file like opening one (`.gz`, `.zip`, `.tar`, UTF-16, rotated parts). The result groups lines into patterns and counts them A → B: *new* / *gone* occur in only one log, *more* / *fewer* at least twice / at most half as often in B, *same* less than a factor of 2 apart. **⋯ → Compare results** opens the last comparison again.
 - **Ctrl/⌘ F** focuses the search box also when nothing in the page has the focus yet (e.g. right after loading).
 - **Live data and the mouse:** while the mouse button is held in the table or text is selected there, new lines do not scroll the table, so clicks, double-clicks and copying text work while lines arrive. Clicking a line stops following (**Follow** or End resumes).

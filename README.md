@@ -60,7 +60,7 @@ Events: `logbuch:select`, `logbuch:detail` (serializable line details), `logbuch
 
 In narrow layouts (split panes, small windows) rarely used toolbar controls – context lines, time display, views, columns, theme – move into the ⋯ menu, and columns with a configured width shrink (time and level excepted) so more of the message stays in view.
 
-Useful attributes: `theme="auto|light|dark"`, `sidebar="left|right|hidden"`, `formats="jsonl,my-format"` (only these formats exist), `persist-key="…"` (remember UI state), `config-src="…/logbuch.config.json"` (also resolves `valuesFrom` files), `detail="none"`. Colours can be overridden with CSS custom properties on the element, e.g. `--logbuch-bg`, `--logbuch-fg`, `--logbuch-accent`, `--logbuch-selection`, `--logbuch-ok` (durations and relative times) or `--logbuch-anchor` / `--logbuch-anchor-fg` (time anchors).
+Useful attributes: `theme="auto|light|dark"`, `sidebar="left|right|hidden"`, `formats="jsonl,my-format"` (only these formats exist), `persist-key="…"` (remember UI state), `config-src="…/logbuch.config.json"` (also resolves `valuesFrom` files), `detail="none"`, `compact-columns` (narrow viewers start with time, level, message and origin). Colours can be overridden with CSS custom properties on the element, e.g. `--logbuch-bg`, `--logbuch-fg`, `--logbuch-accent`, `--logbuch-selection`, `--logbuch-ok` (durations and relative times) or `--logbuch-anchor` / `--logbuch-anchor-fg` (time anchors).
 
 More API: `loadSources([{ name, text }])`, `connect(source, { origin, keepOthers: true })`, `compareWith(text)`, `addWatch({ name, regex })`, `saveView(name)`, `applyView(view)`, `getState()` / `setState(state)`, `loadConfig(url)`.
 

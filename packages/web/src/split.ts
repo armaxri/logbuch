@@ -26,6 +26,10 @@ const STYLE = /* css */ `
 .seg button{border:0;background:var(--logbuch-panel2,#1b212a);color:inherit;padding:3px 9px;cursor:pointer;font:inherit;font-size:12px}
 .seg button+button{border-left:1px solid var(--logbuch-line2,#323c4b)}
 .seg button.on{background:var(--logbuch-accent-strong,#2f6fd6);color:#fff}
+.undo{font-size:12px;display:flex;align-items:center;gap:6px;color:var(--logbuch-muted,#8592a6)}
+.undo button{border:0;background:none;color:var(--logbuch-accent,#5aa9ff);cursor:pointer;font:inherit;font-weight:600;text-decoration:underline;padding:0}
+.undo[hidden]{display:none}
+.pane.closing{display:none!important}
 .sync{display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;user-select:none}
 .body{flex:1;min-height:0;display:flex}
 .body.rows{flex-direction:column}
@@ -62,12 +66,13 @@ export class LogbuchSplit extends HTMLElement {
   private panes: { name: string; el: HTMLElement; viewer: LogbuchViewer }[] = [];
   private active = 0;
   private syncing = false;
+  private closed: { pane: { name: string; el: HTMLElement; viewer: LogbuchViewer }; timer: ReturnType<typeof setTimeout> } | null = null;
 
   constructor() {
     super();
     this.shadow = this.attachShadow({ mode: 'open' });
     this.shadow.innerHTML = `<style>${STYLE}</style>
-      <div class="bar"><div class="tabs" part="tabs"></div>
+      <div class="bar"><div class="tabs" part="tabs"></div><span class="undo" hidden></span>
         <span class="seg" title="Layout"><button data-l="tabs">Tabs</button><button data-l="columns">Side by side</button><button data-l="rows">Stacked</button></span>
         <label class="sync" title="Selecting a line in one log shows the same time in the others"><input type="checkbox" checked> Sync time</label></div>
       <div class="body" part="body"></div>`;
@@ -80,7 +85,7 @@ export class LogbuchSplit extends HTMLElement {
       const t = (e.target as HTMLElement);
       const tab = t.closest<HTMLElement>('[data-i]');
       if (!tab) return;
-      if (t.closest('.x')) { this.removePane(this.panes[+tab.dataset.i!].name); return; }
+      if (t.closest('.x')) { this.closePane(+tab.dataset.i!); return; }
       this.active = +tab.dataset.i!;
       this.render();
     });
@@ -105,7 +110,8 @@ export class LogbuchSplit extends HTMLElement {
     el.innerHTML = `<div class="ph">⚓ <b>${esc(name)}</b></div>`;
     const viewer = document.createElement('logbuch-viewer') as LogbuchViewer;
     const theme = this.getAttribute('theme');
-    for (const [k, v] of Object.entries({ sidebar: 'hidden', ...(theme ? { theme } : {}), ...opts.attributes })) viewer.setAttribute(k, v);
+    // narrow panes start with time, level, message and origin (the user can change the columns)
+    for (const [k, v] of Object.entries({ sidebar: 'hidden', 'compact-columns': '', ...(theme ? { theme } : {}), ...opts.attributes })) viewer.setAttribute(k, v);
     el.appendChild(viewer);
     this.shadow.querySelector('.body')!.appendChild(el);
     this.panes.push({ name, el, viewer });
@@ -127,6 +133,42 @@ export class LogbuchSplit extends HTMLElement {
     this.render();
   }
 
+  /** Close a pane from its tab: it stays restorable for 10 s (Undo in the bar), then it is removed. */
+  private closePane(i: number) {
+    this.finishClose();
+    const [pane] = this.panes.splice(i, 1);
+    if (!pane) return;
+    pane.el.classList.add('closing');
+    this.active = Math.max(0, Math.min(this.active, this.panes.length - 1));
+    const undo = this.shadow.querySelector<HTMLElement>('.undo')!;
+    undo.innerHTML = `“${esc(pane.name)}” closed <button title="Bring the pane back">Undo</button>`;
+    undo.hidden = false;
+    undo.querySelector('button')!.addEventListener('click', () => {
+      if (this.closed?.pane !== pane) return;
+      clearTimeout(this.closed.timer);
+      this.closed = null;
+      pane.el.classList.remove('closing');
+      const at = Math.min(i, this.panes.length);
+      this.panes.splice(at, 0, pane);
+      this.shadow.querySelector('.body')!.insertBefore(pane.el, this.panes[at + 1]?.el ?? null);
+      this.active = at;
+      undo.hidden = true;
+      this.render();
+    });
+    this.closed = { pane, timer: setTimeout(() => this.finishClose(), 10_000) };
+    this.render();
+  }
+
+  private finishClose() {
+    if (!this.closed) return;
+    const { pane, timer } = this.closed;
+    clearTimeout(timer);
+    this.closed = null;
+    pane.viewer.disconnect();
+    pane.el.remove();
+    this.shadow.querySelector<HTMLElement>('.undo')!.hidden = true;
+  }
+
   private onSelect(from: LogbuchViewer, entry: LogEntry) {
     if (this.syncing || this.hasAttribute('nosync')) return;
     const key = from.store.timeKey(entry);
@@ -143,7 +185,7 @@ export class LogbuchSplit extends HTMLElement {
     body.className = `body ${layout}`;
     this.panes.forEach((p, i) => p.el.classList.toggle('on', i === this.active));
     this.shadow.querySelector('.tabs')!.innerHTML = this.panes.map((p, i) =>
-      `<button class="tab ${layout === 'tabs' && i === this.active ? 'on' : ''}" data-i="${i}">${esc(p.name)}<span class="x" title="Close">✕</span></button>`).join('');
+      `<button class="tab ${layout === 'tabs' && i === this.active ? 'on' : ''}" data-i="${i}">${esc(p.name)}<span class="x" title="Close (Undo appears next to the tabs)">✕</span></button>`).join('');
   }
 }
 

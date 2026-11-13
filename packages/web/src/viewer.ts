@@ -158,10 +158,14 @@ export class LogbuchViewer extends HTMLElement {
   private autoScroll = false;
   private timeZone = 'source';
   private hiddenColumns = new Set<string>();
+  /** The user chose columns (ends the automatic compact set of narrow split panes). */
+  private userColumns = false;
   private pending: ReturnType<typeof setTimeout> | undefined;
   private menuItems: MenuItem[] = [];
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   private toastUndo: (() => void) | null = null;
+  /** The last comparison, so it can be opened again. */
+  private lastCompare: { diff: PatternDiff[]; name: string; filter: PatternDiff['status'] | 'all' } | null = null;
   /** Row elements of the rendered window by entry id (kept between renders). */
   private rowEls = new Map<number, HTMLElement>();
   /** Entries that flash briefly (time synchronisation in split views). */
@@ -495,7 +499,7 @@ export class LogbuchViewer extends HTMLElement {
     this.showUnparsed = st.showUnparsed !== false;
     this.context = st.context ?? 0;
     if (st.timeZone) this.timeZone = st.timeZone;
-    if (st.hiddenColumns) this.hiddenColumns = new Set(st.hiddenColumns);
+    if (st.hiddenColumns) { this.hiddenColumns = new Set(st.hiddenColumns); this.userColumns = true; }
     this.colWidths = { ...(st.colWidths ?? {}) };
     this.colOrder = [...(st.colOrder ?? [])];
     this.setWrap(!!st.wrap);
@@ -631,11 +635,11 @@ export class LogbuchViewer extends HTMLElement {
       card.className = 'notice';
       card.dataset.w = w.name;
       card.dataset.n = '0';
-      card.innerHTML = '<div class="nh"><b></b><span></span><button data-n="mute" title="Turn notifications for this watch off (bell in the Watches list turns them on again)">🔕</button><button data-n="close" title="Close (no new card for this watch for 5 minutes)">✕</button></div><div class="nb" title="Click to show this line"></div>';
+      card.innerHTML = '<div class="nh"><b></b><span></span><button data-n="mute" title="Turn notifications for this watch off (bell in the Watches list turns them on again)">🔕</button><button data-n="close" title="Close (no new card for this watch for 5 minutes)">✕</button></div><div class="nb" title="Click to show this line · ✕ closes the card and snoozes this watch for 5 minutes · 🔕 turns its notifications off"></div>';
       const c = card;
       onPress(c, (_ev, b) => {
         if (b.dataset.n === 'mute') { this.watchNotify[w.name] = false; this.renderWatches(); this.stateChanged(); this.toast(`Notifications for “${w.name}” are off – the bell in Watches turns them on again`); }
-        else { this.noticeSnooze.set(w.name, Date.now() + 5 * 60_000); }
+        else { this.noticeSnooze.set(w.name, Date.now() + 5 * 60_000); this.renderWatches(); }
         c.remove();
       }, '[data-n]');
       host.appendChild(card);
@@ -738,7 +742,9 @@ export class LogbuchViewer extends HTMLElement {
     if (!list.length && !hidden.length) { host.innerHTML = `<div class="facet${this.collapsed.has('watches') ? ' closed' : ''}">${head}<div class="sec-empty">Count and highlight lines that match a pattern, optionally with a notification for new lines. Right-click a value → “Watch this value”.</div></div>`; return; }
     host.innerHTML = `<div class="facet${this.collapsed.has('watches') ? ' closed' : ''}">${head}<ul class="wl">${list.map((w, i) => {
       const rate = this.watchRate(w.name), notify = this.notifyOf(w), cfg = this.store.isConfigWatch(w.name);
-      return `<li data-wi="${i}" title="${esc(w.field ? `${w.field}: ` : '')}/${esc(w.regex)}/${w.threshold ? ` · notify at ≥ ${w.threshold}/min` : ''}${cfg ? ' · from configuration' : ''}">
+      const snooze = this.noticeSnooze.get(w.name) ?? 0;
+      const snoozed = notify && snooze > Date.now() ? ` · cards snoozed until ${new Date(snooze).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (closed)` : '';
+      return `<li data-wi="${i}" title="${esc(w.field ? `${w.field}: ` : '')}/${esc(w.regex)}/${w.threshold ? ` · notify at ≥ ${w.threshold}/min` : ''}${cfg ? ' · from configuration' : ''}${snoozed}">
         <i class="wdot" style="background:${esc(w.color ?? '#f5a524')}"></i><span class="lbl">${esc(w.name)}</span>
         <span class="c">${fmtN(w.count)}</span><span class="rate ${rate ? 'up' : ''}">${rate ? `+${rate}/min` : ''}</span>
         <span class="wb"><button data-wa="bell" title="${notify ? 'Notifications on' : 'Notifications off'}">${notify ? '🔔' : '🔕'}</button><button data-wa="prev" title="Previous hit">‹</button><button data-wa="next" title="Next hit">›</button><button data-wa="only" title="Show only these lines">⏷</button><button data-wa="edit" title="${cfg ? 'Edit (saves your own copy instead of the configured watch)' : 'Edit'}">✎</button><button data-wa="del" title="${cfg ? 'Hide (from configuration)' : 'Remove'}">✕</button></span></li>`;
@@ -1063,7 +1069,7 @@ export class LogbuchViewer extends HTMLElement {
       <div class="hint">First match wins: custom formats are tried first, then built-ins. Aa = plain, 😀 = emoji.</div>
       <button class="ib" data-k="studioBtn" title="Build a format for your log from sample lines">＋ New format (studio)…</button>
     </details>
-  </aside><div class="side-rz" data-k="sideRz" title="Drag to resize · double-click to hide"></div></div>
+  </aside><div class="side-rz" data-k="sideRz" title="Drag to resize · double-click: default width"></div></div>
   <button class="side-tab" data-k="sideTab" title="Show filters">Filters</button>
   <main>
     <div data-k="banner"></div>
@@ -1091,10 +1097,10 @@ export class LogbuchViewer extends HTMLElement {
     <div class="chips" data-k="chips"></div>
     <div data-k="tlHost"></div>
     <div class="panels" data-k="panels"><div class="zoombar" data-k="zoombar"></div><div data-k="smHost"></div><div data-k="chHost"></div><div class="pmore" data-k="pmore"></div></div>
-    <div class="panels-rz" data-k="panelsRz" title="Drag to resize charts and state lanes · double-click: automatic size"></div>
+    <div class="panels-rz" data-k="panelsRz" title="Drag to resize charts and state lanes · double-click: default (automatic) size"></div>
     <div class="scroller" data-k="scroller" part="table" tabindex="0"><div class="progress" data-k="progress" style="width:0"></div><div class="grid hdr" data-k="hdr"></div><div class="rj top"><button data-k="rjUp" title="The time range is above – jump to its last line">▲ To the end of the time range</button></div><div class="spacer" data-k="spacer"></div><div class="emptyview" data-k="emptyView"></div><div class="rj bottom"><button data-k="rjDown" title="The time range is below – jump to its first line">▼ To the start of the time range</button></div></div>
     <div class="dock" data-k="dock" part="detail">
-      <div class="dock-rz" data-k="dockRz" title="Drag to resize"></div>
+      <div class="dock-rz" data-k="dockRz" title="Drag to resize · double-click: default height"></div>
       <div class="dock-head"><span class="t" data-k="dockTitle">Line details</span>
         <button class="ib" data-k="dockFold" title="Collapse">▾ Collapse</button><button class="ib" data-k="dockClose" title="Hide line details (bring back via the status bar or the ⋯ menu)">✕ Hide</button></div>
       <div class="detail" data-k="detail"><div class="empty">Select a line to see its fields, mapped values and the raw text.</div></div>
@@ -1210,7 +1216,8 @@ export class LogbuchViewer extends HTMLElement {
     this.els.sideHide.addEventListener('click', () => toggleSide(true));
     this.els.sideTab.addEventListener('click', () => toggleSide(false));
     this.els.sideSwap.addEventListener('click', () => { this.sideRight = !this.sideRight; this.applyLayout(); this.stateChanged(); });
-    this.els.sideRz.addEventListener('dblclick', () => { this.sideHidden = true; this.applyLayout(); this.stateChanged(); });
+    // separators: double-click = default size (the sidebar hides with ✕ Hide or ☰)
+    this.els.sideRz.addEventListener('dblclick', () => { this.sideWidth = 290; this.applyLayout(); this.renderTimeline(); this.stateChanged(); });
     let panelsH0 = 0, tableH0 = 0;
     this.els.panelsRz.addEventListener('mousedown', () => { panelsH0 = this.els.panels.getBoundingClientRect().height; tableH0 = this.els.scroller.getBoundingClientRect().height; }, true);
     this.dragResize(this.els.panelsRz, (_dx, dy) => {
@@ -1229,6 +1236,7 @@ export class LogbuchViewer extends HTMLElement {
       this.dockHeight = Math.max(60, Math.min(max, dockH0 - dy));
       this.els.dock.style.setProperty('--dock-h', `${this.dockHeight}px`);
     });
+    this.els.dockRz.addEventListener('dblclick', () => { this.dockHeight = 220; this.applyLayout(); this.stateChanged(); });
     this.els.dockFold.addEventListener('click', () => this.toggleDock());
     this.els.dock.querySelector('.dock-head')!.addEventListener('dblclick', (ev) => { if ((ev.target as HTMLElement).closest('button')) return; this.toggleDock(); });
     this.els.dockClose.addEventListener('click', () => { this.dockClosedByUser = true; this.detail = 'none'; this.stateChanged(); });
@@ -2353,7 +2361,27 @@ export class LogbuchViewer extends HTMLElement {
   private columns(): ColumnDefinition[] {
     const all = this.columnsAll();
     const byKey = new Map(all.map((c) => [this.colKey(c), c]));
-    return this.orderedKeys(all.map((c) => this.colKey(c))).map((k) => byKey.get(k)!).filter((c) => !this.hiddenColumns.has(this.colKey(c)));
+    const compact = this.compactColumns();
+    return this.orderedKeys(all.map((c) => this.colKey(c))).map((k) => byKey.get(k)!).filter((c) => !this.hiddenColumns.has(this.colKey(c)) && (!compact || compact.has(this.colKey(c))));
+  }
+
+  /**
+   * Narrow panes with the `compact-columns` attribute (set by `<logbuch-split>`) start with time, level, message
+   * and origin, so the message stays readable. Returns the keys shown, or null when all columns apply.
+   */
+  private compactColumns(): Set<string> | null {
+    if (this.userColumns || !this.hasAttribute('compact-columns')) return null;
+    const w = this.clientWidth;
+    if (!w || w >= 760) return null;
+    const keep = this.columnsAll().filter((c) => c.render === 'time' || c.field === 'level' || c.field === 'msg' || c.field === 'origin').map((c) => this.colKey(c));
+    return keep.length ? new Set(keep) : null;
+  }
+
+  /** Before the user changes columns in a compact pane: make what is shown the starting point. */
+  private takeColumns() {
+    const compact = this.compactColumns();
+    if (compact) for (const c of this.columnsAll()) if (!compact.has(this.colKey(c))) this.hiddenColumns.add(this.colKey(c));
+    this.userColumns = true;
   }
   private width(c: ColumnDefinition): number | string { return this.colWidths[this.colKey(c)] ?? c.width ?? '1fr'; }
   /**
@@ -2462,7 +2490,7 @@ export class LogbuchViewer extends HTMLElement {
         let extra = c.field === 'msg' && e.extra ? `<span class="more-l">⤵ ${e.extra.length}</span>` : '';
         if (c.field === 'msg' && e.fields.duration && this.hiddenColumns.has('duration')) extra += `<span class="dur">⏱ ${esc(this.store.display(e, 'duration'))}${e.fields.span ? ` · ${esc(e.fields.span)}` : ''}</span>`;
         const cls = c.render === 'location' && txt ? ' class="cl"' : c.field === 'msg' ? ' class="msgc"' : '';
-        const tip = cls ? `${txt} – double-click to open` : txt;
+        const tip = c.render === 'location' && txt ? `${txt} – double-click to open` : txt;
         return `<div${cls} data-c="${ci}" style="${st}" title="${esc(tip)}">${this.hl(txt)}${extra}</div>`;
       }
     }
@@ -3170,21 +3198,24 @@ export class LogbuchViewer extends HTMLElement {
       if (col.field && !['time', 'level'].includes(col.render ?? '') && col.render !== 'badge' && col.render !== 'time') items.push(this.displayMenu(col.field));
       items.push({ sep: true });
     }
-    items.push({ heading: 'Columns' });
+    items.push({ heading: this.compactColumns() ? 'Columns (compact for this narrow pane)' : 'Columns' });
     for (const c of this.columnsAll()) {
       const k = this.colKey(c);
-      items.push({ label: c.label ?? c.field ?? k, checked: !this.hiddenColumns.has(k), action: () => {
-        if (this.hiddenColumns.has(k)) { this.hiddenColumns.delete(k); this.renderHeader(); this.renderRows(); this.stateChanged(); } else this.hideColumn(k);
+      const shown = this.columns().includes(c);
+      items.push({ label: c.label ?? c.field ?? k, checked: shown, action: () => {
+        this.takeColumns();
+        if (!shown) { this.hiddenColumns.delete(k); this.renderHeader(); this.renderRows(); this.stateChanged(); } else this.hideColumn(k);
       } });
     }
     items.push({ sep: true },
-      { label: 'Show all columns', action: () => { this.hiddenColumns.clear(); this.renderHeader(); this.renderRows(); this.stateChanged(); } },
+      { label: 'Show all columns', action: () => { this.userColumns = true; this.hiddenColumns.clear(); this.renderHeader(); this.renderRows(); this.stateChanged(); } },
       { label: 'Reset widths and order', disabled: !Object.keys(this.colWidths).length && !this.colOrder.length, action: () => { this.colWidths = {}; this.colOrder = []; this.renderHeader(); this.renderRows(); this.stateChanged(); } },
       { label: 'Wrap long messages (3 lines)', checked: this.wrap, action: () => { this.setWrap(!this.wrap); this.stateChanged(); } });
     return items;
   }
 
   private hideColumn(k: string) {
+    this.takeColumns();
     if (k === 'origin') this.userHiddenOrigin = true;
     this.hiddenColumns.add(k);
     this.renderHeader(); this.renderRows(); this.stateChanged();
@@ -3209,7 +3240,8 @@ export class LogbuchViewer extends HTMLElement {
     const tmp = new LogStore(this.store.config, { builtins: this.store.builtinFormats });
     await tmp.loadAsync(other);
     const diff = comparePatterns(tmp.entries, this.store.entries);
-    this.showCompare(diff, name);
+    this.lastCompare = { diff, name, filter: diff.some((d) => d.status === 'new') ? 'new' : 'all' };
+    this.showCompare();
     return diff;
   }
 
@@ -3219,20 +3251,35 @@ export class LogbuchViewer extends HTMLElement {
     if (!this.dispatchEvent(ev)) return;
     const input = document.createElement('input');
     input.type = 'file';
-    input.addEventListener('change', async () => { const f = input.files?.[0]; if (f) await this.compareWith(await f.text(), f.name); });
+    input.addEventListener('change', async () => {
+      const f = input.files?.[0];
+      if (!f) return;
+      // same decoders as opening files: .gz, .zip, .tar, UTF-16, rotated parts
+      const { logs, errors } = await decodeFiles([{ name: f.name, data: new Uint8Array(await f.arrayBuffer()) }]);
+      if (!logs.length) { this.toast(`Could not read ${esc(f.name)}${errors.length ? `: ${esc(errors.join(' · '))}` : ''}`); return; }
+      await this.compareWith(groupRotated(logs).map((g) => g.text).join('\n'), f.name);
+    });
     input.click();
   }
 
-  private showCompare(diff: PatternDiff[], name: string) {
-    let filter: PatternDiff['status'] | 'all' = diff.some((d) => d.status === 'new') ? 'new' : 'all';
+  /** The last comparison (⋯ → Compare results) – reopened with the tab that was chosen last. */
+  private showCompare() {
+    const last = this.lastCompare;
+    if (!last) return;
+    const { diff, name } = last;
     const counts = (st: string) => diff.filter((d) => st === 'all' || d.status === st).length;
     const body = this.dialogs.show(`Compare: ${name} (A) → current log (B)`, '');
+    const tips: Record<string, string> = {
+      new: 'only in the current log (B)', gone: 'only in the other log (A)', more: 'at least twice as often in B as in A',
+      fewer: 'at most half as often in B as in A', same: 'in both, less than a factor of 2 apart', all: 'every pattern',
+    };
     const draw = () => {
+      const filter = last.filter;
       const rows = diff.filter((d) => filter === 'all' || d.status === filter).slice(0, 500);
-      body.innerHTML = `<div class="tabs">${(['new', 'gone', 'more', 'fewer', 'same', 'all'] as const).map((st) => `<button class="btn ${filter === st ? 'on' : ''}" data-st="${st}">${st} (${counts(st)})</button>`).join('')}</div>
-        <p class="hint">Patterns ignore numbers, ids, addresses and times. Click a row to show those lines in the current log.</p>
+      body.innerHTML = `<div class="tabs">${(['new', 'gone', 'more', 'fewer', 'same', 'all'] as const).map((st) => `<button class="btn ${filter === st ? 'on' : ''}" data-st="${st}" title="${esc(tips[st])}">${st} (${counts(st)})</button>`).join('')}</div>
+        <p class="hint">Lines are grouped into patterns that ignore numbers, ids, addresses and times; counts are A → B. <b>new</b> / <b>gone</b>: only in one log · <b>more</b> / <b>fewer</b>: at least twice / at most half as often in B · <b>same</b>: less than a factor of 2 apart. Click a row to show those lines in the current log; ⋯ → Compare results opens this again.</p>
         <table class="diff">${rows.map((d, i) => `<tr data-i="${i}"><td><span class="st ${d.status}">${d.status}</span></td><td style="white-space:nowrap">${d.a} → ${d.b}</td><td class="p">${esc(d.pattern)}</td></tr>`).join('')}</table>`;
-      body.querySelectorAll<HTMLButtonElement>('[data-st]').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.st as typeof filter; draw(); }));
+      body.querySelectorAll<HTMLButtonElement>('[data-st]').forEach((b) => b.addEventListener('click', () => { last.filter = b.dataset.st as typeof last.filter; draw(); }));
       body.querySelectorAll<HTMLElement>('tr[data-i]').forEach((tr) => tr.addEventListener('click', () => {
         const d = rows[+tr.dataset.i!];
         if (!d.b) { this.toast('This pattern only occurs in the other log'); return; }
@@ -3284,6 +3331,7 @@ export class LogbuchViewer extends HTMLElement {
       { heading: 'Analyse' },
       { label: 'Format studio…', hint: 'own formats', action: () => this.formatStudio(this.result && this.result.unparsed > 0 ? this.unparsedLines() : undefined) },
       { label: 'Compare with another log…', action: () => this.pickFileAndCompare() },
+      ...(this.lastCompare ? [{ label: `Compare results (${short(this.lastCompare.name, 24)})…`, action: () => this.showCompare() }] : []),
       { label: 'Add watch (count & notify)…', action: () => this.editWatch() },
       ...this.store.runtimeWatches.map((w) => ({ label: `Remove watch “${w.name}”`, action: () => { this.store.removeWatch(w.name); this.stateChanged(); } })),
       { sep: true },

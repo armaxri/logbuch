@@ -92,6 +92,7 @@ main>*{flex:none}
 .form .hint.bad{color:#ff6b6b}
 .chart.flash,.smachine.flash{outline:2px solid var(--lb-accent);outline-offset:-2px;transition:outline-color .3s}
 .tg-only{font-family:var(--lb-ui);white-space:nowrap}
+@container lbtb (max-width:760px){.toolbar .tg-only .tb-l{display:none}}
 .cnt{color:var(--lb-muted);font-size:11px;padding:0 6px;white-space:nowrap}
 .tg{border:0;background:transparent;color:var(--lb-muted);padding:3px 6px;border-radius:4px;cursor:pointer;font-family:var(--lb-mono);font-size:12px}
 .tg.on{background:var(--lb-accent2);color:#fff}
