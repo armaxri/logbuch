@@ -197,33 +197,61 @@ async function readText(uri: vscode.Uri): Promise<string> {
   return Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8');
 }
 
-/** Store a saved view in the workspace's logbuch.config.json (created if needed). */
-async function persistView(doc: vscode.Uri | undefined, view: ViewDefinition) {
-  const folder = configFolder(doc);
-  if (!folder) return;
-  const uri = vscode.Uri.joinPath(folder.uri, 'logbuch.config.json');
-  let cfg: LogbuchConfig = {};
-  try { cfg = JSON.parse(await readText(uri)); } catch { /* new file */ }
-  const answer = await vscode.window.showInformationMessage(`Save view “${view.name}” to ${vscode.workspace.asRelativePath(uri)} so it is shared with your team?`, 'Save to config', 'Only for me');
-  if (answer !== 'Save to config') return;
-  cfg.views = [...(cfg.views ?? []).filter((v) => v.name !== view.name), view];
-  await vscode.workspace.fs.writeFile(uri, Buffer.from(JSON.stringify(cfg, null, 2) + '\n'));
+/** Lists of logbuch.config.json that the UI can write to, with the key that identifies an item and a label. */
+const CONFIG_LISTS = {
+  views: { id: 'name', label: 'view' },
+  formats: { id: 'id', label: 'format' },
+  watches: { id: 'name', label: 'watch' },
+  metrics: { id: 'name', label: 'chart' },
+  stateMachines: { id: 'name', label: 'state machine' },
+} as const;
+type ConfigList = keyof typeof CONFIG_LISTS;
+
+const configFileOf = (doc?: vscode.Uri) => { const f = configFolder(doc); return f && vscode.Uri.joinPath(f.uri, 'logbuch.config.json'); };
+
+async function readConfigFile(uri: vscode.Uri): Promise<Record<string, unknown> | null> {
+  let raw: string;
+  try { raw = await readText(uri); } catch { return {}; } // new file
+  try { return JSON.parse(raw); } catch (e) {
+    vscode.window.showErrorMessage(`Logbuch: ${vscode.workspace.asRelativePath(uri)} is not valid JSON (${(e as Error).message}) – fix it first.`, 'Open config').then((a) => a && vscode.window.showTextDocument(uri));
+    return null;
+  }
 }
 
-async function persistFormat(doc: vscode.Uri | undefined, format: FormatDefinition) {
-  const folder = configFolder(doc);
-  if (!folder) { vscode.window.showWarningMessage('Logbuch: open a workspace folder to save formats to logbuch.config.json.'); return; }
-  const uri = vscode.Uri.joinPath(folder.uri, 'logbuch.config.json');
-  let cfg: LogbuchConfig = {};
-  try { cfg = JSON.parse(await readText(uri)); } catch { /* new file */ }
-  const exists = (cfg.formats ?? []).some((f) => f.id === format.id);
-  const answer = await vscode.window.showInformationMessage(`${exists ? 'Update' : 'Add'} format “${format.name}” in ${vscode.workspace.asRelativePath(uri)}?`, 'Save to config', 'Only for this session');
-  if (answer !== 'Save to config') return;
-  const list = [...(cfg.formats ?? [])];
-  const i = list.findIndex((f) => f.id === format.id);
-  if (i >= 0) list[i] = format; else list.unshift(format);
-  cfg.formats = list;
+/**
+ * Add or update an item (view, format, watch, chart, state machine) in the workspace's logbuch.config.json
+ * after asking. Returns true when it was written.
+ */
+async function persistItem(doc: vscode.Uri | undefined, list: ConfigList, item: Record<string, unknown>, options: { decline?: string } = {}): Promise<boolean> {
+  const uri = configFileOf(doc);
+  const { id, label } = CONFIG_LISTS[list];
+  if (!uri) { vscode.window.showWarningMessage(`Logbuch: open a workspace folder to save a ${label} to logbuch.config.json.`); return false; }
+  const cfg = await readConfigFile(uri);
+  if (!cfg) return false;
+  const items = Array.isArray(cfg[list]) ? [...(cfg[list] as Record<string, unknown>[])] : [];
+  const i = items.findIndex((x) => x?.[id] === item[id]);
+  const name = String(item.name ?? item[id]);
+  const answer = await vscode.window.showInformationMessage(`${i >= 0 ? 'Update' : 'Add'} ${label} “${name}” in ${vscode.workspace.asRelativePath(uri)} so it is shared with your team?`, 'Save to config', options.decline ?? 'Only for me');
+  if (answer !== 'Save to config') return false;
+  if (i >= 0) items[i] = item; else if (list === 'formats') items.unshift(item); else items.push(item); // own formats are tried first
+  cfg[list] = items;
   await vscode.workspace.fs.writeFile(uri, Buffer.from(JSON.stringify(cfg, null, 2) + '\n'));
+  return true;
+}
+
+/** Remove an item from logbuch.config.json after asking (e.g. a deleted format). Returns true when it was removed. */
+async function removeItem(doc: vscode.Uri | undefined, list: ConfigList, key: string): Promise<boolean> {
+  const uri = configFileOf(doc);
+  if (!uri) return false;
+  const cfg = await readConfigFile(uri);
+  const { id, label } = CONFIG_LISTS[list];
+  const items = cfg && Array.isArray(cfg[list]) ? (cfg[list] as Record<string, unknown>[]) : [];
+  if (!cfg || !items.some((x) => x?.[id] === key)) return false;
+  const answer = await vscode.window.showWarningMessage(`Also remove ${label} “${key}” from ${vscode.workspace.asRelativePath(uri)}? Otherwise it comes back when the log is opened again.`, 'Remove from config', 'Only for this session');
+  if (answer !== 'Remove from config') return false;
+  cfg[list] = items.filter((x) => x?.[id] !== key);
+  await vscode.workspace.fs.writeFile(uri, Buffer.from(JSON.stringify(cfg, null, 2) + '\n'));
+  return true;
 }
 
 class LogbuchEditorProvider implements vscode.CustomReadonlyEditorProvider<LogDocument> {
@@ -425,7 +453,7 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
 
   disposables.push(webview.onDidReceiveMessage(async (m: {
     type: string; file?: string; line?: number | string; message?: string; detail?: EntryDetail; filename?: string;
-    content?: string; lines?: number; state?: unknown; view?: ViewDefinition; format?: FormatDefinition; name?: string; pane?: string; notify?: boolean; rate?: number; threshold?: number;
+    content?: string; lines?: number; state?: unknown; view?: ViewDefinition; format?: FormatDefinition | null; name?: string; pane?: string; notify?: boolean; deleted?: string; kind?: string; item?: Record<string, unknown>; rate?: number; threshold?: number;
   }) => {
     switch (m.type) {
       case 'ready': {
@@ -443,8 +471,12 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
       case 'export': if (m.content != null) await saveExport(first, m.filename ?? 'logbuch-export.log', m.content, m.lines ?? 0); break;
       case 'openSource': if (m.file) await openSource(m.file, m.line ? +m.line : undefined, first && vscode.workspace.getWorkspaceFolder(first)); break;
       case 'configError': vscode.window.showErrorMessage(`Logbuch configuration: ${m.message}`, 'Open config').then((a) => a && openWorkspaceConfig(first)); break;
-      case 'saveView': if (m.view) await persistView(first, m.view); break;
-      case 'saveFormat': if (m.format) await persistFormat(first, m.format); break;
+      case 'saveView': if (m.view) await persistItem(first, 'views', m.view as never); break;
+      case 'saveFormat':
+        if (m.format) await persistItem(first, 'formats', m.format as never, { decline: 'Only for this session' });
+        else if (m.deleted) await removeItem(first, 'formats', m.deleted);
+        break;
+      case 'saveConfig': if (m.kind && m.kind in CONFIG_LISTS && m.item) await persistItem(first, m.kind as ConfigList, m.item); break;
       case 'pickCompare': await pickCompare(m.pane); break;
       case 'watch': {
         const always = vscode.workspace.getConfiguration('logbuch', first).get<boolean>('notifyWatches', false);

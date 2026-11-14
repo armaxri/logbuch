@@ -51,6 +51,10 @@ Any other group becomes an extra field (shown in the detail panel, usable in fac
 | `views` | `{ name, query?, exclude?, include?, excludeText?, hiddenColumns?, timeZone?, context? }[]` | Saved views shown in the *Views* menu. |
 | `time` | `{ display?, sourceTimeZone?, year?, gapMs?, offsets? }` | `display`: `source`, `utc`, `local` or an IANA zone. `sourceTimeZone`: zone for timestamps without offset (default `UTC`). `offsets`: clock correction per source, see [Clock offsets](#clock-offsets). |
 
+### Sharing items from the UI
+
+Watches, charts (`metrics`) and state machines created or edited in the UI live in the UI state. To share them, use **Copy as JSON** in their editor or in the right-click menu of the item in the sidebar and paste the definition into the matching list of a configuration. With the attribute `config-save="<file name>"` the viewer also offers **Save to <file name>** and dispatches `logbuch:save-config` with `{ kind, item }` (`kind` is the configuration key: `watches`, `metrics` or `stateMachines`); VS Code sets it and writes the item to `logbuch.config.json` after asking. Views (`logbuch:save-view`) and formats (`logbuch:save-format`, `format: null` with `deleted: id` when a format was deleted) work the same way.
+
 ## Format
 
 | Key | Description |

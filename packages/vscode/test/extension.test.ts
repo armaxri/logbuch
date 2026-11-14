@@ -159,3 +159,70 @@ describe('commands for the active viewer', () => {
     expect(ofType(a, 'compare')[0]).toMatchObject({ name: 'o.log', text: 'y\nz' });
   });
 });
+
+describe('saving to logbuch.config.json', () => {
+  const cfgFile = () => path.join(dir, 'logbuch.config.json');
+  const readCfg = () => JSON.parse(fs.readFileSync(cfgFile(), 'utf8'));
+  async function panel() {
+    const file = path.join(dir, 's.log');
+    fs.writeFileSync(file, 'x\n');
+    return openEditor(file);
+  }
+
+  it('adds and updates charts, watches and state machines after asking', async () => {
+    fs.writeFileSync(cfgFile(), JSON.stringify({ formats: [], metrics: [{ name: 'temp', regex: 't=(\\d+)' }] }));
+    const p = await panel();
+    mock.answers.push('Save to config', 'Save to config', 'Save to config');
+    await p.send({ type: 'saveConfig', kind: 'metrics', item: { name: 'temp', regex: 'temp=(\\d+)', unit: '°C' } });
+    await p.send({ type: 'saveConfig', kind: 'watches', item: { name: 'timeouts', regex: 'timeout' } });
+    await p.send({ type: 'saveConfig', kind: 'stateMachines', item: { name: 'link', regex: 'link (\\w+)' } });
+    const cfg = readCfg();
+    expect(cfg.metrics).toEqual([{ name: 'temp', regex: 'temp=(\\d+)', unit: '°C' }]);
+    expect(cfg.watches).toEqual([{ name: 'timeouts', regex: 'timeout' }]);
+    expect(cfg.stateMachines[0].name).toBe('link');
+    expect(mock.notices.map((n) => n[1])).toEqual([
+      expect.stringMatching(/^Update chart “temp”/), expect.stringMatching(/^Add watch “timeouts”/), expect.stringMatching(/^Add state machine “link”/),
+    ]);
+  });
+
+  it('writes nothing when the user keeps it for themselves, or for unknown lists', async () => {
+    const p = await panel();
+    mock.answers.push('Only for me');
+    await p.send({ type: 'saveConfig', kind: 'watches', item: { name: 'w', regex: 'x' } });
+    await p.send({ type: 'saveConfig', kind: 'columns', item: { field: 'x' } });
+    expect(fs.existsSync(cfgFile())).toBe(false);
+  });
+
+  it('views and formats go through the same path (formats first in the list)', async () => {
+    fs.writeFileSync(cfgFile(), JSON.stringify({ formats: [{ id: 'a', name: 'A', patterns: ['x'] }] }));
+    const p = await panel();
+    mock.answers.push('Save to config', 'Save to config');
+    await p.send({ type: 'saveFormat', format: { id: 'b', name: 'B', patterns: ['y'] } });
+    await p.send({ type: 'saveView', view: { name: 'errors', query: 'level:error' } });
+    expect(readCfg().formats.map((f: { id: string }) => f.id)).toEqual(['b', 'a']);
+    expect(readCfg().views).toEqual([{ name: 'errors', query: 'level:error' }]);
+  });
+
+  it('a deleted format is removed from the config only when confirmed', async () => {
+    fs.writeFileSync(cfgFile(), JSON.stringify({ formats: [{ id: 'a', name: 'A', patterns: ['x'] }, { id: 'b', name: 'B', patterns: ['y'] }] }));
+    const p = await panel();
+    mock.answers.push('Only for this session');
+    await p.send({ type: 'saveFormat', format: null, deleted: 'a' });
+    expect(readCfg().formats.length).toBe(2);
+    mock.answers.push('Remove from config');
+    await p.send({ type: 'saveFormat', format: null, deleted: 'a' });
+    expect(readCfg().formats.map((f: { id: string }) => f.id)).toEqual(['b']);
+    // not in the config: no question
+    const n = mock.notices.length;
+    await p.send({ type: 'saveFormat', format: null, deleted: 'zzz' });
+    expect(mock.notices.length).toBe(n);
+  });
+
+  it('does not overwrite a config with broken JSON', async () => {
+    fs.writeFileSync(cfgFile(), '{ broken');
+    const p = await panel();
+    await p.send({ type: 'saveConfig', kind: 'watches', item: { name: 'w', regex: 'x' } });
+    expect(fs.readFileSync(cfgFile(), 'utf8')).toBe('{ broken');
+    expect(mock.notices.at(-1)![0]).toBe('error');
+  });
+});

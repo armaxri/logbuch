@@ -38,6 +38,8 @@ export interface OpenSourceDetail { file: string; line?: number; entry: LogEntry
 export interface ExportDetail { filename: string; mime: string; content: string; lines: number }
 export type ExportKind = 'raw' | 'shown' | 'json';
 export type ExportScope = 'visible' | 'selected' | 'all';
+/** Configuration keys of items that can be saved to the team configuration from the UI. */
+export type ConfigItemKind = 'watches' | 'metrics' | 'stateMachines';
 /** Serializable description of an entry, sent with `logbuch:detail` (e.g. to show it elsewhere). */
 export interface EntryDetail {
   line: number;
@@ -834,7 +836,7 @@ export class LogbuchViewer extends HTMLElement {
         <label>Only when at least … lines per minute<input type="text" inputmode="numeric" data-f="threshold" value="${w.threshold ?? ''}" placeholder="empty = every hit (at most one notification every 3 s)" ><span class="fhint">For things that are normal now and then but bad in bursts, e.g. 10 retries per minute.</span></label>
         <label>Alert when missing for (heartbeat)<input type="text" data-f="absentFor" value="${esc(w.absentFor ?? '')}" placeholder="empty = off · e.g. 30s, 2m" spellcheck="false"><span class="fhint">For lines that must keep coming (heartbeats, “sync complete”): during live input you get a notification when no matching line arrived for this long, the watch shows “⚠ missing for …”, and the table marks the gap before the next matching line.</span></label>
         <div class="hint" data-f="test"></div>
-      </div>`, '<button class="btn" data-dlg-close>Cancel</button><button class="btn on" data-save>Save</button>');
+      </div>`, this.itemFoot());
     let color = w.color ?? WATCH_COLORS[this.store.watchStatus().length % WATCH_COLORS.length];
     const get = (k: string) => body.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-f="${k}"]`)!;
     const test = () => {
@@ -849,7 +851,9 @@ export class LogbuchViewer extends HTMLElement {
     body.querySelectorAll<HTMLButtonElement>('[data-color]').forEach((b) => b.addEventListener('click', () => {
       color = b.dataset.color!; body.querySelectorAll('.swb').forEach((x) => x.classList.toggle('on', x === b)); this.dialogs.markDirty();
     }));
+    this.bindItemFoot();
     this.dialogs.el.querySelector('[data-save]')!.addEventListener('click', async () => {
+      const then = this.saveThen;
       const nv = get('notify').value;
       const notifyVal: boolean | 'system' = nv === 'system' ? 'system' : nv === 'app';
       if (nv === 'system' && typeof Notification !== 'undefined' && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch { /* ignore */ } }
@@ -867,6 +871,7 @@ export class LogbuchViewer extends HTMLElement {
       this.dialogs.dismiss();
       this.stateChanged();
       this.toast(`Watch “${esc(def.name)}” ${existing ? 'saved' : 'added'} – ${plural(this.store.watchStatus().find((x) => x.name === def.name)?.count ?? 0, 'line')} so far`);
+      this.afterItemSaved('watches', def, then);
     });
   }
 
@@ -2143,7 +2148,7 @@ export class LogbuchViewer extends HTMLElement {
         <label>One lane per value of (separate instances)<select data-f="key"><option value="">– (one lane)</option>${splits.map((f) => `<option value="${esc(f)}" ${m.key === f ? 'selected' : ''}>${esc(this.fieldLabel(f))} (${esc(f)})</option>`).join('')}</select></label>
         <label>Allowed transitions (optional, one per line like “A -&gt; B”, “*” = any state) – others are marked red<textarea data-f="trans" rows="3" spellcheck="false" placeholder="ONLINE -> RECONNECTING&#10;RECONNECTING -> ONLINE">${esc((m.transitions ?? []).join('\n'))}</textarea></label>
         <div class="hint" data-f="test"></div>
-      </div>`, '<button class="btn" data-dlg-close>Cancel</button><button class="btn on" data-save>Save</button>');
+      </div>`, this.itemFoot());
     const get = (k: string) => body.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(`[data-f="${k}"]`)!;
     const read = (): StateMachineDefinition => {
       const mode = get('mode').value;
@@ -2189,8 +2194,10 @@ export class LogbuchViewer extends HTMLElement {
     this.bindHelp(body, (k, v) => { const el = get(k); if (el) el.value = v; }, test);
     // a fresh rule from the context menu: put the cursor where the state name goes
     if (preset.events?.some((ev) => !ev.state)) setTimeout(() => { const ta = get('rules') as HTMLTextAreaElement; ta.focus(); ta.selectionStart = ta.selectionEnd = ta.value.length; ta.value += ''; });
+    this.bindItemFoot();
     this.dialogs.el.querySelector('[data-save]')!.addEventListener('click', () => {
       touched = true;
+      const then = this.saveThen;
       const def = read();
       if (def.events?.some((ev) => !ev.state)) { problem('Every rule needs a state after “=>”, e.g. “connected => ONLINE”.'); return; }
       if (def.regex !== undefined && !def.regex.trim()) { problem('Enter a regular expression whose first group is the state, e.g. state=(\\w+).'); return; }
@@ -2199,7 +2206,101 @@ export class LogbuchViewer extends HTMLElement {
       this.dialogs.dismiss();
       this.addMachine(def);
       this.revealPanel(`.smachine[data-machine="${CSS.escape(def.name)}"]`, `State machine “${esc(def.name)}” ${existing ? 'saved' : 'added'}`, 'no line sets a state yet');
+      this.afterItemSaved('stateMachines', def, then);
     });
+  }
+
+  /* ---------------- items for the team configuration ---------------- */
+
+  /** Which button of an item editor was pressed: plain Save, Copy as JSON or Save to the config file. */
+  private saveThen: 'copy' | 'config' | null = null;
+
+  /** Foot of the watch, chart and state machine editors. */
+  private itemFoot(): string {
+    const file = this.getAttribute('config-save');
+    return '<button class="btn" data-dlg-close>Cancel</button>'
+      + '<button class="btn" data-then="copy" title="Save, then copy the definition as JSON – paste it into a configuration file">Copy as JSON</button>'
+      + (file ? `<button class="btn" data-then="config" title="Save, then add it to ${esc(file)} so your team gets it">Save to ${esc(file)}</button>` : '')
+      + '<button class="btn on" data-save>Save</button>';
+  }
+
+  private bindItemFoot() {
+    this.saveThen = null;
+    this.dialogs.el.querySelectorAll<HTMLButtonElement>('[data-then]').forEach((b) => b.addEventListener('click', () => {
+      this.saveThen = b.dataset.then as 'copy' | 'config';
+      this.dialogs.el.querySelector<HTMLButtonElement>('[data-save]')?.click();
+      this.saveThen = null;
+    }));
+  }
+
+  private afterItemSaved(kind: ConfigItemKind, def: object, then: 'copy' | 'config' | null) {
+    if (!then) return;
+    // after the confirmation toast of the editor (charts and state machines show theirs in the next frame)
+    setTimeout(() => { if (then === 'copy') void this.copyItem(kind, def); else this.saveItemToConfig(kind, def); }, 40);
+  }
+
+  /** A definition without runtime-only or empty properties, as it belongs into a configuration file. */
+  private cleanItem<T extends object>(def: T): T {
+    return JSON.parse(JSON.stringify(def, (_k, v) => (v === '' || v === null ? undefined : v))) as T;
+  }
+
+  /** Copy a watch, chart or state machine definition as JSON (for `watches`, `metrics`, `stateMachines`). */
+  async copyItem(kind: ConfigItemKind, def: object): Promise<boolean> {
+    const ok = await copyText(JSON.stringify(this.cleanItem(def), null, 2), this.shadow);
+    this.toast(ok ? `Copied as JSON – paste it into <code>"${kind}": [ … ]</code> of a configuration` : 'Copying failed');
+    return ok;
+  }
+
+  /**
+   * Ask the host to store a watch, chart or state machine in the team configuration. Dispatches
+   * `logbuch:save-config` with `{ kind, item }` (kind = the configuration key: `watches`, `metrics`, `stateMachines`);
+   * VS Code writes it to `logbuch.config.json`. Without a listener nothing happens.
+   */
+  saveItemToConfig(kind: ConfigItemKind, def: object): void {
+    this.dispatchEvent(new CustomEvent('logbuch:save-config', { detail: { kind, item: this.cleanItem(def) }, bubbles: true, composed: true }));
+  }
+
+  /** Context menu entries of a sidebar item (watch, chart, state machine). */
+  private itemMenu(kind: ConfigItemKind, def: { name: string }, edit: () => void, remove: () => void, fromConfig: boolean): MenuItem[] {
+    const file = this.getAttribute('config-save');
+    return [
+      { heading: def.name },
+      { label: fromConfig ? 'Edit (as your own copy)…' : 'Edit…', action: edit },
+      { label: 'Copy as JSON', hint: kind, action: () => void this.copyItem(kind, def) },
+      ...(file ? [{ label: `Save to ${file}`, hint: 'team', action: () => this.saveItemToConfig(kind, def) }] : []),
+      { sep: true },
+      { label: fromConfig ? 'Hide' : 'Remove', action: remove },
+    ];
+  }
+
+  private sidebarItemMenu(t: HTMLElement): MenuItem[] | null {
+    const wli = t.closest<HTMLElement>('li[data-wi]');
+    if (wli && this.els.watches.contains(wli)) {
+      const st = this.store.watchStatus()[+wli.dataset.wi!];
+      if (!st) return null;
+      const def = this.store.runtimeWatches.find((w) => w.name === st.name) ?? (this.store.config.watches ?? []).find((w) => w.name === st.name);
+      if (!def) return null;
+      const cfg = this.store.isConfigWatch(def.name) && !this.store.runtimeWatches.some((x) => x.name === def.name);
+      return this.itemMenu('watches', def, () => this.editWatch(def), () => {
+        if (cfg) this.store.setWatchHidden(def.name, true); else { this.store.removeWatch(def.name); delete this.watchNotify[def.name]; }
+        this.stateChanged();
+      }, cfg);
+    }
+    const mli = t.closest<HTMLElement>('[data-mname]');
+    if (mli && this.els.mlist.contains(mli)) {
+      const name = mli.dataset.mname!;
+      const def = [...this.runtimeMetrics, ...(this.store.config.metrics ?? [])].find((m) => m.name === name);
+      if (!def) return null;
+      return this.itemMenu('metrics', def, () => this.editMetric(def), () => this.removeMetric(name), !this.runtimeMetrics.some((m) => m.name === name));
+    }
+    const sli = t.closest<HTMLElement>('[data-sname]');
+    if (sli && this.els.slist.contains(sli)) {
+      const name = sli.dataset.sname!;
+      const def = [...this.runtimeMachines, ...(this.store.config.stateMachines ?? [])].find((m) => m.name === name);
+      if (!def) return null;
+      return this.itemMenu('stateMachines', def, () => this.editMachine(def), () => this.removeMachine(name), !this.runtimeMachines.some((m) => m.name === name));
+    }
+    return null;
   }
 
   /** After saving a chart or state machine: confirm and scroll it into view in the charts area. */
@@ -2323,7 +2424,7 @@ export class LogbuchViewer extends HTMLElement {
         <label>Unit<input type="text" data-f="unit" value="${esc(m.unit ?? '')}" placeholder="e.g. ms, °C, %"><span class="fhint">Only for display.</span></label>
         <label>Share a chart with (optional)<input type="text" data-f="chart" value="${esc(m.chart ?? '')}" placeholder="empty = own chart"><span class="fhint">Values with the same name here are drawn into one chart (use the same unit).</span></label>
         <div class="hint" data-f="test"></div>
-      </div>`, '<button class="btn" data-dlg-close>Cancel</button><button class="btn on" data-save>Save</button>');
+      </div>`, this.itemFoot());
     const get = (k: string) => body.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-f="${k}"]`)!;
     const read = (): MetricDefinition => ({
       name: get('name').value.trim() || short(get('regex').value, 24), regex: get('regex').value,
@@ -2352,8 +2453,10 @@ export class LogbuchViewer extends HTMLElement {
     for (const k of ['regex', 'field', 'by']) get(k).addEventListener(k === 'regex' ? 'input' : 'change', test);
     test();
     this.bindHelp(body, (k, v) => { const el = get(k); if (el) el.value = v; }, test);
+    this.bindItemFoot();
     this.dialogs.el.querySelector('[data-save]')!.addEventListener('click', () => {
       touched = true;
+      const then = this.saveThen;
       const def = read();
       if (!def.regex.trim()) { problem('Enter a pattern – the part in ( ) is the number, e.g. took (\\d+) ms.'); return; }
       try { compileMetric(def); } catch (err) { problem((err as Error).message); return; }
@@ -2361,6 +2464,7 @@ export class LogbuchViewer extends HTMLElement {
       this.dialogs.dismiss();
       this.addMetric(def);
       this.revealPanel(`.chart[data-chart="${CSS.escape(def.chart ?? def.name)}"]`, `Chart “${esc(def.name)}” ${existing ? 'saved' : 'added'}`, 'no visible line matches yet');
+      this.afterItemSaved('metrics', def, then);
     });
   }
 
@@ -3265,8 +3369,9 @@ export class LogbuchViewer extends HTMLElement {
     const row = t.closest<HTMLElement>('.row');
     const head = t.closest<HTMLElement>('[data-h]');
     const fmt = t.closest<HTMLElement>('.fmt[data-fid]');
-    let items: MenuItem[] | null = null;
-    if (li) items = this.facetMenu(li.dataset.f!, li.dataset.v!);
+    let items: MenuItem[] | null = this.sidebarItemMenu(t);
+    if (items) { /* watch, chart or state machine in the sidebar */ }
+    else if (li) items = this.facetMenu(li.dataset.f!, li.dataset.v!);
     else if (row && this.result) {
       const i = +row.dataset.i!;
       const e = this.result.view[i];

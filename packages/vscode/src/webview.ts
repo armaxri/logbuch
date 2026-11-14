@@ -76,7 +76,10 @@ function wire(viewer: LogbuchViewer, pane?: string) {
   viewer.addEventListener('logbuch:pick-compare', (ev) => { ev.preventDefault(); send({ type: 'pickCompare' }); });
   viewer.addEventListener('logbuch:state', (ev) => send({ type: 'state', state: (ev as CustomEvent<ViewerState>).detail }));
   viewer.addEventListener('logbuch:save-view', (ev) => send({ type: 'saveView', view: (ev as CustomEvent).detail.view }));
-  viewer.addEventListener('logbuch:save-format', (ev) => send({ type: 'saveFormat', format: (ev as CustomEvent).detail.format }));
+  viewer.addEventListener('logbuch:save-format', (ev) => { const d = (ev as CustomEvent).detail; send({ type: 'saveFormat', format: d.format, deleted: d.deleted }); });
+  viewer.addEventListener('logbuch:save-config', (ev) => { const d = (ev as CustomEvent).detail; send({ type: 'saveConfig', kind: d.kind, item: d.item }); });
+  // watches, charts and state machines offer “Save to logbuch.config.json”
+  viewer.setAttribute('config-save', 'logbuch.config.json');
   viewer.addEventListener('logbuch:watch', (ev) => {
     const d = (ev as CustomEvent<{ watch: WatchDefinition; line: string; notify: boolean; ratePerMinute: number }>).detail;
     send({ type: 'watch', name: d.watch.name, notify: d.notify, line: d.line, rate: d.ratePerMinute, threshold: d.watch.threshold });
