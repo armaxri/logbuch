@@ -42,6 +42,10 @@ export class LogStore {
   entries: LogEntry[] = [];
   /** Number of entries dropped by the ring buffer. */
   dropped = 0;
+  /** Entries dropped while loading (not by live input); the log had `entries.length + loadDropped` entries. */
+  loadDropped = 0;
+  /** Raises (or lowers) the ring buffer size instead of `maxLines` from the config, e.g. "load all lines" once. */
+  maxLinesOverride: number | null = null;
   /** Duration of the last `load`/`reparse` in ms. */
   lastLoadMs = 0;
   /** Names of all origins seen (see `loadSources` / `append(lines, origin)`). */
@@ -158,7 +162,7 @@ export class LogStore {
     this.notifyWatches = true;
     this.ingestAll(lines, origin, true);
     this.notifyWatches = false;
-    this.trim();
+    this.trim(true);
     this.emit();
   }
 
@@ -167,10 +171,12 @@ export class LogStore {
   /** Re-parse the retained raw lines with the current configuration. */
   reparse(): void {
     const lines = this.lines, origins = this.lineOrigins;
+    const { dropped, loadDropped } = this;
     const t0 = now();
     this.reset();
     for (let i = 0; i < lines.length; i++) { this.lines.push(lines[i]); this.lineOrigins.push(origins[i]); this.ingest(lines[i], this.lineNo++, origins[i]); }
     this.closeBlocks();
+    this.dropped += dropped; this.loadDropped += loadDropped;
     this.finishLoad(t0);
   }
 
@@ -223,7 +229,7 @@ export class LogStore {
   }
 
   private reset() {
-    this.lines = []; this.lineOrigins = []; this.entries = []; this.nextId = 0; this.lineNo = 0; this.dropped = 0;
+    this.lines = []; this.lineOrigins = []; this.entries = []; this.nextId = 0; this.lineNo = 0; this.dropped = 0; this.loadDropped = 0;
     this.originState.clear(); this.openSpans.clear(); this.origins.clear(); this.epochKnown = null;
     for (const w of this.watches) w.count = 0;
   }
@@ -433,12 +439,16 @@ export class LogStore {
     if (i === n) this.entries.push(e); else this.entries.splice(i, 0, e);
   }
 
-  private trim() {
-    const max = this.compiled.maxLines;
+  /** Ring buffer size in effect (`maxLinesOverride` or `maxLines` from the config). */
+  get maxLines(): number { return this.maxLinesOverride ?? this.compiled.maxLines; }
+
+  private trim(live = false) {
+    const max = this.maxLines;
     if (this.entries.length > max * 1.1) {
       const cut = this.entries.length - max;
       this.entries.splice(0, cut);
       this.dropped += cut;
+      if (!live) this.loadDropped += cut;
       this.rebuildLines();
       this.recountWatches();
     } else if (this.lines.length > max * 1.5) {

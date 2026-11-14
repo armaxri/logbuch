@@ -43,7 +43,7 @@ Any other group becomes an extra field (shown in the detail panel, usable in fac
 | `facets` | `{ field, label?, search? }[]` | Filter lists in the sidebar. |
 | `columns` | `Column[]` | Table columns (see below). |
 | `highlights` | `{ field, regex, flags?, background }[]` | Row background when a field matches. |
-| `maxLines` | number | Ring buffer size (default 200,000). |
+| `maxLines` | number | Ring buffer size (default 200,000). A file with more lines is not cut silently: a banner says how many lines the log has and how many older ones were dropped, and **Load all n lines** loads it again with a limit large enough for all of them (for this load only; `viewer.loadAllLines()` in code). Live input keeps the ring buffer: the oldest lines are removed and the status bar shows **⚠ dropped n oldest · limit m**. |
 | `availableFormats` | `string[]` | Only these format ids exist; all others are hidden completely (also via the `formats` attribute). |
 | `showFormatSelector` | boolean | Show the format selector in the sidebar (default `true`). |
 | `spans` | `{ name, start: {field?, regex}, end: {field?, regex}, key? }[]` | Duration between a start and an end line; the end line gets `span` and `duration` fields. |

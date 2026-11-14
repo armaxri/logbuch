@@ -220,6 +220,9 @@ export class LogbuchViewer extends HTMLElement {
   private noHits = false;
   /** The “lines not recognised” banner was closed for this log. */
   private unparsedBannerOff = false;
+  private dropBannerOff = false;
+  /** The last loaded text, kept only while the ring buffer dropped lines of it (see `loadAllLines`). */
+  private lastLoad: { text?: string | string[]; origin?: string; sources?: LogSourceText[] } | null = null;
   private lastBannerHtml = '';
   private rowH = ROW_H;
   private wrap = false;
@@ -318,8 +321,10 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   /** Replace the content. Very large logs are parsed in slices with a progress bar. */
-  async load(text: string | string[], origin?: string): Promise<void> {
+  async load(text: string | string[], origin?: string, keepLimit = false): Promise<void> {
     this.resetMarks();
+    if (!keepLimit) this.store.maxLinesOverride = null;
+    this.lastLoad = { text, origin };
     const n = typeof text === 'string' ? text.length / 80 : text.length;
     if (n > 50_000) {
       this.loading = 0; this.renderStatus();
@@ -351,13 +356,30 @@ export class LogbuchViewer extends HTMLElement {
     return { sources, errors };
   }
 
-  loadSources(sources: LogSourceText[]): void {
+  loadSources(sources: LogSourceText[], keepLimit = false): void {
     this.resetMarks();
+    if (!keepLimit) this.store.maxLinesOverride = null;
+    this.lastLoad = { sources };
     this.store.loadSources(sources);
     this.afterLoad();
   }
 
+  /**
+   * Load the last file again with a ring buffer large enough for all its lines (the banner's “Load all n lines”).
+   * Only for this load; the next one uses `maxLines` from the configuration again.
+   */
+  async loadAllLines(): Promise<void> {
+    const last = this.lastLoad;
+    if (!last || this.loading != null) return;
+    const total = this.store.entries.length + this.store.loadDropped;
+    this.store.maxLinesOverride = Math.max(this.store.maxLines, total);
+    if (last.sources) this.loadSources(last.sources, true);
+    else await this.load(last.text!, last.origin, true);
+  }
+
   private afterLoad() {
+    // keep the text only while lines were dropped (for “Load all”), not for every load
+    if (!this.store.loadDropped) this.lastLoad = null;
     if (this.pendingBookmarkLines.length) {
       this.applyPendingBookmarks();
       this.pendingBookmarkLines = [];
@@ -1055,7 +1077,7 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   private resetMarks() {
-    this.unparsedBannerOff = false;
+    this.unparsedBannerOff = false; this.dropBannerOff = false;
     this.anchors = []; this.selected = null; this.lastDetail = null; this.dockForcedOpen = false;
     this.selection.clear(); this.selAnchor = null; this.bookmarks.clear(); this.notes.clear(); this.range = {}; this.timeRange = {};
     if (this.els) { this.els.detail.innerHTML = '<div class="empty">Select a line to see its fields, mapped values and the raw text.</div>'; this.applyLayout(); }
@@ -1350,6 +1372,8 @@ export class LogbuchViewer extends HTMLElement {
     onPress(this.els.toast, () => this.runUndo(), '[data-undo]');
     onPress(this.els.banner, (_ev, b) => {
       if (b.dataset.bn === 'studio') this.formatStudio(this.unparsedLines());
+      else if (b.dataset.bn === 'loadall') void this.loadAllLines();
+      else if (b.dataset.bn === 'closedrop') { this.dropBannerOff = true; this.renderBanner(); }
       else { this.unparsedBannerOff = true; this.renderBanner(); }
     }, '[data-bn]');
     onPress(chips, (_ev, b) => {
@@ -1617,6 +1641,13 @@ export class LogbuchViewer extends HTMLElement {
   private renderBanner() {
     const r = this.result!;
     let html = this.configError ? `<div class="err-banner">Configuration error: ${esc(this.configError)}</div>` : '';
+    const s = this.store;
+    if (s.loadDropped && !this.dropBannerOff && this.loading == null) {
+      const total = s.entries.length + s.loadDropped;
+      html += `<div class="info-banner warn-banner"><span>⚠ This log has <b>${fmtN(total)}</b> lines – only the last ${fmtN(s.entries.length)} are shown: <b>${fmtN(s.loadDropped)}</b> older lines were dropped (line limit ${fmtN(s.maxLines)}, <code>maxLines</code>).</span>`
+        + (this.lastLoad ? `<button class="btn on" data-bn="loadall" title="Load this log again with a limit large enough for all lines (needs more memory)">Load all ${fmtN(total)} lines</button>` : '')
+        + '<button class="ib" data-bn="closedrop" title="Hide this hint for this log">✕</button></div>';
+    }
     if (!this.unparsedBannerOff && r.total >= 3 && r.unparsed / r.total > 0.5 && this.loading == null) {
       html += `<div class="info-banner"><span>${plural(r.unparsed, 'line')} of ${fmtN(r.total)} not recognised – no format matches them.</span>`
         + '<button class="btn on" data-bn="studio" title="Build a format from these lines">Create a format…</button><button class="ib" data-bn="close" title="Hide this hint for this log">✕</button></div>';
@@ -3590,7 +3621,7 @@ export class LogbuchViewer extends HTMLElement {
       + (this.selection.size > 1 ? `<span>selected <b>${fmtN(this.selection.size)}</b></span>` : '')
       + (this.bookmarks.size ? `<span>bookmarks <b>${this.bookmarks.size}</b></span>` : '')
       + (this.anchors.length ? `<span>anchors <b>${this.anchors.length}</b></span>` : '')
-      + (s.dropped ? `<span>dropped <b>${fmtN(s.dropped)}</b></span>` : '')
+      + (s.dropped ? `<span class="dropped" title="The line limit (maxLines ${fmtN(s.maxLines)}) is reached: the oldest lines are removed as new ones arrive${s.loadDropped ? ` – ${fmtN(s.loadDropped)} of them while loading` : ''}">⚠ dropped <b>${fmtN(s.dropped)}</b> oldest · limit ${fmtN(s.maxLines)}</span>` : '')
       + (s.lastLoadMs ? `<span>last load <b>${s.lastLoadMs.toFixed(0)} ms</b></span>` : '')
       + (this.dockClosedByUser && this.detailMode === 'none' ? '<span style="margin-left:auto"><button class="dock-open" data-open-dock>▴ Line details</button></span>' : '');
   }

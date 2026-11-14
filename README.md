@@ -18,7 +18,7 @@ A configurable log viewer – as a TypeScript library, a framework-free web comp
 - **Files and archives:** `.gz`, `.zip`, `.tar`/`.tgz`, UTF-16 and rotated parts (`app.log`, `app.log.1`, `app.log.2.gz`) open directly, also by drag and drop. Your own storage formats plug in as decoders (`registerDecoder`, or `"decoders"` in the VS Code config) – see the `archives` example workspace.
 - **State machines:** several separate machines, each with one lane per instance (e.g. per host), read from log lines; transitions that are not allowed are marked and can be stepped through.
 - **Side by side:** `<logbuch-split>` shows several logs as tabs, columns or stacked; selecting a line in one log jumps to the same time in the others.
-- **Comfort:** saved views (config or UI), colour marks for values, resizable and reorderable columns, wrap mode, light/dark/automatic theme, remembered UI state (filters, columns, bookmarks), value decoders (`hex2dec`, `hexAscii`, `bytes`, …) and lookup tables from CSV/JSON (`valuesFrom`), time-sliced loading with progress for very large files.
+- **Comfort:** saved views (config or UI), colour marks for values, resizable and reorderable columns, wrap mode, light/dark/automatic theme, remembered UI state (filters, columns, bookmarks), value decoders (`hex2dec`, `hexAscii`, `bytes`, …) and lookup tables from CSV/JSON (`valuesFrom`), time-sliced loading with progress for very large files (beyond the line limit a banner offers **Load all n lines** instead of dropping silently).
 - **Time zones:** shows times as logged, in UTC, local time or any IANA zone; understands ISO 8601, syslog, CLF, logcat, klog, epoch and more.
 
 > Status: early (0.1). APIs may still change.
