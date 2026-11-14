@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "pnpm -r run typecheck",
+    "check:a11y": "node scripts/check-a11y.mjs",
     "package:vscode": "pnpm --filter logbuch-vscode run package"
   },
   "devDependencies": {

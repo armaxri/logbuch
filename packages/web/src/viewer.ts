@@ -2838,7 +2838,7 @@ export class LogbuchViewer extends HTMLElement {
         if (shown >= 300) { hidden++; continue; }
         shown++;
         const badge = v.badge ? `<span class="badge" style="background:${esc(v.color)}">${esc(v.badge)}</span>` : '';
-        html += `<li class="${v.count ? '' : 'zero'}" data-f="${esc(fr.field)}" data-v="${esc(v.value)}" title="Click: toggle · Alt/⌘-click: only this · Right-click: more"><input type="checkbox" ${v.excluded ? '' : 'checked'}>${badge}<span class="lbl">${esc(v.label)}</span><span class="c">${fmtN(v.count)}</span></li>`;
+        html += `<li class="${v.count ? '' : 'zero'}" data-f="${esc(fr.field)}" data-v="${esc(v.value)}" title="Click: toggle · Alt/⌘-click: only this · Right-click: more"><input type="checkbox" ${v.excluded ? '' : 'checked'} aria-label="${esc(`${fr.label}: ${v.label} (${fmtN(v.count)})`)}">${badge}<span class="lbl">${esc(v.label)}</span><span class="c">${fmtN(v.count)}</span></li>`;
       }
       if (hidden) html += `<li class="more">+${hidden} more – use the filter</li>`;
       html += '</ul></div>';

@@ -20,7 +20,7 @@ A configurable log viewer – as a TypeScript library, a framework-free web comp
 - **State machines:** several separate machines, each with one lane per instance (e.g. per host), read from log lines; transitions that are not allowed are marked and can be stepped through.
 - **Side by side:** `<logbuch-split>` shows several logs as tabs, columns or stacked; selecting a line in one log jumps to the same time in the others.
 - **Comfort:** saved views (config or UI), colour marks for values, resizable and reorderable columns, wrap mode, light/dark/automatic theme, remembered UI state (filters, columns, bookmarks), value decoders (`hex2dec`, `hexAscii`, `bytes`, …) and lookup tables from CSV/JSON (`valuesFrom`), time-sliced loading with progress for very large files (beyond the line limit a banner offers **Load all n lines** instead of dropping silently).
-- **Accessible:** the table is an ARIA grid (rows, cells, `aria-selected`), icon buttons are labelled from their tooltips, menus use menu roles, dialogs are modal with a focus trap.
+- **Accessible:** the table is an ARIA grid (rows, cells, `aria-selected`), icon buttons are labelled from their tooltips, menus use menu roles, dialogs are modal with a focus trap. `npm run check:a11y` checks this in headless Chrome (see [Development](#development)).
 - **Time zones:** shows times as logged, in UTC, local time or any IANA zone; understands ISO 8601, syslog, CLF, logcat, klog, epoch and more.
 
 > Status: early (0.1). APIs may still change.
@@ -146,9 +146,14 @@ npm run dev             # web: watch build + live reload + fake live sources
 npm run vscode          # VS Code: Extension Development Host with the example workspaces
 npm test                # vitest
 npm run typecheck
+npm run check:a11y      # accessibility check in headless Chrome (after a build)
 npm run build
 npm run package:vscode  # .vsix in packages/vscode
 ```
+
+### `npm run check:a11y`
+
+Vitest runs without a DOM, so accessibility is checked by `scripts/check-a11y.mjs` in a real browser – without Playwright or a DOM library: it serves the repository on a free port, starts Chrome/Chromium headless through the DevTools protocol (Node 22's built-in `WebSocket`) and checks the example pages inside every shadow root: names of buttons (icon-only buttons need an `aria-label`), labels of form fields, the ARIA grid of the table (one `aria-selected` row after a click), menu roles of the ⋯ menu and of nested submenus (`aria-haspopup`, `aria-expanded`, labelled submenus), modal dialogs with a title and the focus, unique ids and an empty console. Run `npm run build` first. The browser is found as `google-chrome`, `chromium` or `chromium-browser` on the `PATH`, or set `CHROME=/path/to/chrome` (or pass `--chrome`). Exit code 0: no problems, 1: problems (listed), 2: the check could not run.
 
 ### `npm run dev`
 
