@@ -941,8 +941,8 @@ export class LogbuchViewer extends HTMLElement {
       return `<li data-wi="${i}"${w.name === this.currentWatch ? ' class="cur"' : ''} title="${esc(w.field ? `${w.field}: ` : '')}/${esc(w.regex)}/${w.threshold ? ` · notify at ≥ ${w.threshold}/min` : ''}${w.absentFor ? ` · notify when missing for ${w.absentFor}` : ''}${cfg ? ' · from configuration' : ''}${snoozed}">
         <i class="wdot" style="background:${esc(w.color ?? '#f5a524')}"></i><span class="lbl">${esc(w.name)}</span>${absent}
         <span class="c">${fmtN(w.count)}</span><span class="rate ${rate ? 'up' : ''}">${rate ? `+${rate}/min` : ''}</span>
-        <span class="wb"><button data-wa="bell" title="${notify ? 'Notifications on' : 'Notifications off'}">${notify ? '🔔' : '🔕'}</button><button data-wa="prev" title="Previous hit">‹</button><button data-wa="next" title="Next hit">›</button><button data-wa="only" title="Show only these lines">⏷</button><button data-wa="edit" title="${cfg ? 'Edit (saves your own copy instead of the configured watch)' : 'Edit'}">✎</button><button data-wa="del" title="${cfg ? 'Hide (from configuration)' : 'Remove'}">✕</button></span></li>`;
-    }).join('')}${hidden.map((w) => `<li class="off" data-whid="${esc(w.name)}" title="Hidden watch from the configuration"><i class="wdot" style="background:${esc(w.color ?? '#f5a524')}"></i><span class="lbl">${esc(w.name)}</span><span class="wb"><button data-wa="show" title="Show again">👁</button></span></li>`).join('')}</ul></div>`);
+        <span class="wb"><button data-wa="bell" title="${notify ? 'Notifications on' : 'Notifications off'}">${notify ? '🔔' : '🔕'}</button><button data-wa="prev" title="Previous hit">‹</button><button data-wa="next" title="Next hit">›</button><button data-wa="only" title="Show only these lines">⏷</button><button data-wa="edit" title="${cfg ? 'Edit (saves your own copy instead of the configured watch)' : 'Edit'}">✎</button><button data-wa="del" title="${cfg ? 'Remove' : 'Remove'}">✕</button></span></li>`;
+    }).join('')}</ul></div>`);
   }
 
   private syncContextSelect() {
@@ -3288,11 +3288,11 @@ export class LogbuchViewer extends HTMLElement {
     if (!host) return;
     const own = new Set(this.runtimeMetrics.map((m) => m.name));
     const list = [...(this.store.config.metrics ?? []).map((m) => ({ m, cfg: !own.has(m.name), hidden: this.hiddenMetrics.has(m.name) && !own.has(m.name) })), ...this.runtimeMetrics.map((m) => ({ m, cfg: false, hidden: false }))]
-      .filter((x, i, a) => a.findIndex((y) => y.m.name === x.m.name && !y.hidden) === i || x.hidden);
+      .filter((x, i, a) => !x.hidden && a.findIndex((y) => y.m.name === x.m.name && !y.hidden) === i);
     const head = this.secHead('charts', `Charts <span class="n">(${list.filter((x) => !x.hidden).length})</span>`, '<button class="ib" data-madd title="Chart a number from the log over time">+ Add</button>');
     const body = list.length
       ? `<ul class="wl ml">${list.map(({ m, cfg, hidden }) => `<li class="${hidden ? 'off' : ''}" data-mname="${esc(m.name)}" title="${esc(`${m.field ? `${m.field}: ` : ''}/${m.regex}/${m.by ? ` · one line per ${m.by}` : ''}${cfg ? ' · from configuration' : ''}`)}"><span class="lbl">📈 ${esc(m.name)}${m.unit ? ` <span class="n">(${esc(m.unit)})</span>` : ''}</span>`
-        + `<span class="wb">${hidden ? '<button data-ma="show" title="Show again">👁</button>' : `<button data-ma="edit" title="Edit">✎</button><button data-ma="del" title="${cfg ? 'Hide (from configuration)' : 'Remove'}">✕</button>`}</span></li>`).join('')}</ul>`
+        + `<span class="wb">${hidden ? '<button data-ma="show" title="Show again">👁</button>' : `<button data-ma="edit" title="Edit">✎</button><button data-ma="del" title="${cfg ? 'Remove' : 'Remove'}">✕</button>`}</span></li>`).join('')}</ul>`
       : '<div class="sec-empty">Numbers from log lines over time, e.g. temperature or durations. Right-click a line → “Chart a number over time”.</div>';
     rewrite(host, `<div class="facet${this.collapsed.has('charts') ? ' closed' : ''}">${head}${body}</div>`);
   }
@@ -3302,11 +3302,11 @@ export class LogbuchViewer extends HTMLElement {
     const host = this.els.slist;
     if (!host) return;
     const own = new Set(this.runtimeMachines.map((m) => m.name));
-    const list = [...(this.store.config.stateMachines ?? []).filter((m) => !own.has(m.name)).map((m) => ({ m, cfg: true, hidden: this.hiddenMachines.has(m.name) })), ...this.runtimeMachines.map((m) => ({ m, cfg: false, hidden: false }))];
+    const list = [...(this.store.config.stateMachines ?? []).filter((m) => !own.has(m.name) && !this.hiddenMachines.has(m.name)).map((m) => ({ m, cfg: true, hidden: false })), ...this.runtimeMachines.map((m) => ({ m, cfg: false, hidden: false }))];
     const head = this.secHead('states', `State machines <span class="n">(${list.filter((x) => !x.hidden).length})</span>`, '<button class="ib" data-sadd title="Show states (e.g. ONLINE / OFFLINE) as lanes over time">+ Add</button>');
     const body = list.length
       ? `<ul class="wl ml">${list.map(({ m, cfg, hidden }) => `<li class="${hidden ? 'off' : ''}" data-sname="${esc(m.name)}" title="${esc(`${m.regex ? `/${m.regex}/` : `${m.events?.length ?? 0} rules`}${m.key ? ` · one lane per ${m.key}` : ''}${cfg ? ' · from configuration' : ''}`)}"><span class="lbl">🚦 ${esc(m.name)}</span>`
-        + `<span class="wb">${hidden ? '<button data-sa2="show" title="Show again">👁</button>' : `<button data-sa2="edit" title="Edit">✎</button><button data-sa2="del" title="${cfg ? 'Hide (from configuration)' : 'Remove'}">✕</button>`}</span></li>`).join('')}</ul>`
+        + `<span class="wb">${hidden ? '<button data-sa2="show" title="Show again">👁</button>' : `<button data-sa2="edit" title="Edit">✎</button><button data-sa2="del" title="${cfg ? 'Remove' : 'Remove'}">✕</button>`}</span></li>`).join('')}</ul>`
       : '<div class="sec-empty">States over time, e.g. ONLINE → OFFLINE per host, read from log lines. Right-click a line → “Track as a state”.</div>';
     rewrite(host, `<div class="facet${this.collapsed.has('states') ? ' closed' : ''}">${head}${body}</div>`);
   }
@@ -3963,13 +3963,13 @@ export class LogbuchViewer extends HTMLElement {
       if (!own && this.store.isConfigWatch(name)) this.store.setWatchHidden(name, true);
       else { this.store.removeWatch(name); delete this.watchNotify[name]; }
       this.stateChanged();
-      this.toast(`${what} “${esc(name)}” ${own ? 'removed' : 'hidden'}`, { undo: () => { if (own) { this.addWatch(own); if (notify !== undefined) this.watchNotify[name] = notify; } else this.store.setWatchHidden(name, false); this.stateChanged(); } });
+      this.toast(`${what} “${esc(name)}” removed`, { undo: () => { if (own) { this.addWatch(own); if (notify !== undefined) this.watchNotify[name] = notify; } else this.store.setWatchHidden(name, false); this.stateChanged(); } });
       return;
     }
     const list = kind === 'metrics' ? this.runtimeMetrics : this.runtimeMachines;
     const own = (list as { name: string }[]).find((x) => x.name === name);
     if (kind === 'metrics') this.removeMetric(name); else this.removeMachine(name);
-    this.toast(`${what} “${esc(name)}” ${own ? 'removed' : 'hidden'}`, {
+    this.toast(`${what} “${esc(name)}” removed`, {
       undo: () => {
         if (own) { if (kind === 'metrics') this.addMetric(own as MetricDefinition); else this.addMachine(own as StateMachineDefinition); }
         else this.showHidden(kind, [name]);
@@ -4001,7 +4001,7 @@ export class LogbuchViewer extends HTMLElement {
     if (id === 'watches') {
       const hidden = this.store.hiddenConfigWatches.length;
       items.push({ heading: 'Watches' }, { label: 'Add watch (count & notify)…', action: () => this.editWatch() },
-        { label: `Show hidden watches${hidden ? ` (${hidden})` : ''}`, disabled: !hidden, action: () => this.showHidden('watches') });
+        { label: `Restore removed watches from the configuration${hidden ? ` (${hidden})` : ''}`, disabled: !hidden, action: () => this.showHidden('watches') });
       const list = this.store.watchStatus();
       if (list.length) items.push({ label: 'Notifications off for all watches', disabled: !list.some((w) => this.notifyOf(w)), action: () => { for (const w of list) this.watchNotify[w.name] = false; this.renderWatches(); this.stateChanged(); } });
     } else if (id === 'charts') {
@@ -4085,7 +4085,7 @@ export class LogbuchViewer extends HTMLElement {
       { label: 'Show only these lines', action: () => this.watchAction(w, 'only') },
       { label: 'Notifications', checked: !!this.notifyOf(w), action: () => this.watchAction(w, 'bell') },
       { sep: true },
-    ], [{ label: 'Add watch…', action: () => this.editWatch() }, ...(this.store.hiddenConfigWatches.length ? [{ label: `Show hidden watches (${this.store.hiddenConfigWatches.length})`, action: () => this.showHidden('watches') }] : [])]);
+    ], [{ label: 'Add watch…', action: () => this.editWatch() }, ...(this.store.hiddenConfigWatches.length ? [{ label: `Restore removed watches from the configuration (${this.store.hiddenConfigWatches.length})`, action: () => this.showHidden('watches') }] : [])]);
   }
 
   /** Timeline: jump, zoom, focus the time slice under the pointer. */
@@ -4117,13 +4117,13 @@ export class LogbuchViewer extends HTMLElement {
     if (kind === 'metrics') {
       return [
         { label: 'Add chart…', action: () => this.editMetric(undefined, { by: this.defaultSplit() }) },
-        { label: `Show hidden charts${this.hiddenMetrics.size ? ` (${this.hiddenMetrics.size})` : ''}`, disabled: !this.hiddenMetrics.size, action: () => this.showHidden('metrics') },
+        { label: `Restore removed charts from the configuration${this.hiddenMetrics.size ? ` (${this.hiddenMetrics.size})` : ''}`, disabled: !this.hiddenMetrics.size, action: () => this.showHidden('metrics') },
         { label: 'Show charts', checked: this.showCharts && this.metrics().length > 0, disabled: !this.metrics().length, action: () => { this.showCharts = !this.showCharts; this.renderCharts(); this.stateChanged(); } },
       ];
     }
     return [
       { label: 'Add state machine…', action: () => this.editMachine(undefined, { key: this.defaultSplit() }) },
-      { label: `Show hidden state machines${this.hiddenMachines.size ? ` (${this.hiddenMachines.size})` : ''}`, disabled: !this.hiddenMachines.size, action: () => this.showHidden('stateMachines') },
+      { label: `Restore removed state machines from the configuration${this.hiddenMachines.size ? ` (${this.hiddenMachines.size})` : ''}`, disabled: !this.hiddenMachines.size, action: () => this.showHidden('stateMachines') },
       { label: 'Show state machines', checked: this.showStates && this.machines().length > 0, disabled: !this.machines().length, action: () => { this.showStates = !this.showStates; this.renderCharts(); this.stateChanged(); } },
     ];
   }

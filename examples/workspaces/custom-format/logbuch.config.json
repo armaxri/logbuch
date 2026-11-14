@@ -16,7 +16,8 @@
       "name": "Gateway",
       "variant": "emoji",
       "patterns": [
-        "^(?<verbosity>[DI]) (?<level>[EWISD]) (?<host>[\\w-]+) (?<module>0x[0-9a-f]{2}) (?<time>\\S+) <(?<thread>[^>]+)> (?<file>[^\\s:]+):(?<line>\\d+) \\| (?<msg>.*)$"
+        "^(?<verbosity>[DI]) (?<level>[EWISD]) (?<host>[\\w-]+) (?<module>0x[0-9a-f]{2}) (?<time>\\S+) <(?<thread>[^>]+)> (?<file>[^\\s:]+):(?<line>\\d+) \\| (?<msg>.*)$",
+        "^DUMP BEGIN (?<time>\\S+) (?<module>0x[0-9a-f]{2})\\n(?<msg>[\\s\\S]*?)\\nDUMP END$"
       ],
       "transform": {
         "level": {
@@ -30,7 +31,8 @@
         }
       },
       "compose": {
-        "app": "{module}"
+        "app": "{module}",
+        "level": "INFO"
       },
       "mappings": {
         "*": {
@@ -48,38 +50,19 @@
               {
                 "regex": "^\\[mqtt\\]\\s*",
                 "replace": "📡 "
-              }
-            ]
-          }
-        }
-      }
-    },
-    {
-      "id": "gateway-dump",
-      "name": "Gateway state dump (multi-line)",
-      "variant": "emoji",
-      "block": {
-        "start": "^DUMP BEGIN",
-        "end": "^DUMP END$"
-      },
-      "patterns": [
-        "^DUMP BEGIN (?<time>\\S+) (?<module>0x[0-9a-f]{2})\\n(?<msg>[\\s\\S]*?)\\nDUMP END$"
-      ],
-      "compose": {
-        "app": "{module}",
-        "level": "INFO"
-      },
-      "mappings": {
-        "emoji": {
-          "msg": {
-            "patterns": [
+              },
               {
-                "regex": "^\\s*",
+                "regex": "^\\s*(?=state=)",
                 "replace": "🗂️ "
               }
             ]
           }
         }
+      },
+      "description": "One format for the gateway log: normal lines and multi-line state dumps (DUMP BEGIN … DUMP END). Fields a line does not have (host, thread, file in dumps) stay empty.",
+      "block": {
+        "start": "^DUMP BEGIN",
+        "end": "^DUMP END$"
       }
     }
   ],

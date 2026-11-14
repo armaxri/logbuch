@@ -23,7 +23,8 @@ describe('example workspaces', () => {
     s.load(read('custom-format/gateway.log'));
     const unparsed = s.entries.filter((e) => e.unparsed).map((e) => e.raw);
     expect(unparsed).toEqual(['=== bootloader v2.4.1 ===', 'Mounting /data ............ ok']);
-    const dumps = s.entries.filter((e) => e.format?.id === 'gateway-dump');
+    expect(new Set(s.entries.filter((e) => !e.unparsed).map((e) => e.format?.id))).toEqual(new Set(['gateway']));
+    const dumps = s.entries.filter((e) => e.raw.startsWith('DUMP BEGIN'));
     expect(dumps.length).toBeGreaterThan(0);
     expect(dumps[0].fields.msg).toContain('\n');
     const e = s.entries.find((x) => x.fields.app === '0x21')!;

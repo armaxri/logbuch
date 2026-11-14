@@ -111,6 +111,15 @@
   // ---- generated data ----
   const samples = BUILTIN_FORMATS.flatMap((f) => f.samples ?? []);
   const simLine = () => samples[Math.floor(Math.random() * samples.length)];
+  // live simulation in the page: the same generator as the fake server, with the current time
+  const gen = served ? await import('../../scripts/samples.mjs').then((m) => m.createGenerator(Math.floor(Math.random() * 1e6), Date.now() - 60_000)).catch(() => null) : null;
+  const simLive = (n) => {
+    if (!gen) return Array.from({ length: n }, simLine);
+    gen.setNow(Date.now());
+    const out = [];
+    while (out.length < n) out.push(...($('kind').value === 'gateway' ? gen.next('gateway') : $('kind').value === 'mixed' ? gen.nextMixed(gen.formats) : gen.next($('kind').value)));
+    return out;
+  };
   const loadBig = (n) => { disconnect(); $('ws').value = ''; viewer.config = {}; rememberAs('generated'); viewer.load(Array.from({ length: n }, simLine)); };
   $('big').onclick = () => loadBig(100000);
   $('file').onchange = async (ev) => {
@@ -142,7 +151,7 @@
       case 'sse': return eventSourceSource(`//${fake}/sse?${q}`);
       case 'stream': return readableStreamSource(() => fetch(`//${fake}/stream?${q}`).then((r) => r.body));
       default: return customSource((sink) => {
-        const t = setInterval(() => sink.lines(Array.from({ length: Math.max(1, Math.round(+$('rate').value / 10)) }, simLine)), 100);
+        const t = setInterval(() => sink.lines(simLive(Math.max(1, Math.round(+$('rate').value / 10)))), 100);
         return () => clearInterval(t);
       });
     }
@@ -152,7 +161,7 @@
     disconnect();
     if (!keep) {
       $('ws').value = '';
-      if ($('kind').value === 'gateway' && $('source').value !== 'sim') await useConfig('custom-format'); else viewer.config = {};
+      if ($('kind').value === 'gateway') await useConfig('custom-format'); else viewer.config = {};
       rememberAs('live');
       viewer.clear();
     }
@@ -180,7 +189,8 @@
     else if (params.get('log')) await loadExample(params.get('log'));
     else if (served && !params.get('source')) await loadExample('custom-format/gateway.log');
     else if (!served) { rememberAs('generated'); viewer.load(Array.from({ length: 2000 }, simLine)); }
-    if (params.get('source')) await connect(!!params.get('log'));
+    // live data starts on its own: old example files would stretch the time axis over days
+    if (params.get('source')) await connect();
   } catch (e) { showError(e.message); }
 
   // live reload while `npm run dev` is running

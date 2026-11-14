@@ -167,7 +167,7 @@ export class StateLanes {
     const cfg = this.configured.has(b.r.name);
     b.head.innerHTML = `<span class="cn">${esc(b.r.name)} <span class="u">(${b.r.instances.length} ${b.r.instances.length === 1 ? 'instance' : 'instances'})</span></span>${info}<span class="sp"></span>${viol}`
       + `<button data-sa="edit" title="${cfg ? 'Edit (saves your own copy instead of the configured one)' : 'Edit how states are read'}">✎</button>`
-      + `<button data-sa="remove" title="${cfg ? 'Hide (from configuration)' : 'Remove'}">✕</button>`;
+      + `<button data-sa="remove" title="${cfg ? 'Remove' : 'Remove'}">✕</button>`;
   }
 
   private drawBase(b: Block) {

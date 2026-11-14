@@ -54,7 +54,8 @@ const TYPES = {
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.log': 'text/plain; charset=utf-8',
   '.csv': 'text/csv; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.map': 'application/json',
 };
-const START = '/examples/basic/?log=custom-format/gateway.log&source=ws-lines&kind=gateway&rate=20';
+// live only: example files have fixed (older) timestamps and would stretch the time axis over days
+const START = '/examples/basic/?source=ws-lines&kind=gateway&rate=20';
 
 const server = createServer();
 const fake = mountFakeSources(server, '/fake');
@@ -100,7 +101,7 @@ server.listen(port, () => {
   console.log(`
   ⚓ Logbuch dev server
 
-  ▶ App with example log + live fake data   ${base}/
+  ▶ App with live fake data (gateway)   ${base}/
 
   More ready-made links
     Only the example log                    ${base}/examples/basic/?log=custom-format/gateway.log

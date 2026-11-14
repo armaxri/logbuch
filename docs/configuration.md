@@ -383,3 +383,11 @@ Level (and other `badge`/`tag`) cells can be shown with or without a coloured ba
 | `filled` | coloured box |
 
 Set it for everything with the top-level `"badgeStyle"`, per column with `"badgeStyle"` in a column definition, or in the UI: right-click the column header → **Badge background** (saved per column in the state).
+
+## One format for a whole log
+
+A log usually has one format, even if some lines carry fewer fields or span several lines. Put all variants into the same format: `patterns` are tried in order, fields a line does not have stay empty, and a `block` (start/end markers) turns multi-line records such as state dumps into one entry that the same `patterns` parse. Lines no pattern matches are shown as unparsed. The `custom-format` example uses one format `gateway` for normal lines and `DUMP BEGIN … DUMP END` blocks.
+
+Removing a watch, chart or state machine (✕, context menu) removes it from the view; one that comes from the configuration file stays in the file and is not listed any more. **⋯ → Restore removed … from the configuration** brings such items back.
+
+Live example data (dev server, in-page simulation, VS Code live writer) always uses the current time, so the time axis is not stretched by older example files; the start link of `npm run dev` therefore shows live data only.
