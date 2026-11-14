@@ -151,3 +151,19 @@ export function plainError(message: string): string {
   }
   return message;
 }
+
+/** A selector that finds an equivalent element after re-rendering (its data attributes and those of its list item). */
+export function focusKey(el: HTMLElement, root: HTMLElement): string {
+  const part = (e: Element) => e.tagName.toLowerCase() + [...e.attributes].filter((a) => a.name.startsWith('data-')).map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join('');
+  const li = el.closest('li');
+  return (li && li !== el && root.contains(li) ? `${part(li)} ` : '') + part(el);
+}
+
+/** Replace the content of a re-rendered container, keeping the keyboard focus on the equivalent element. */
+export function rewrite(host: HTMLElement, html: string): void {
+  const root = host.getRootNode() as ShadowRoot | Document;
+  const a = root.activeElement as HTMLElement | null;
+  const key = a && host.contains(a) ? focusKey(a, host) : null;
+  host.innerHTML = html;
+  if (key) host.querySelector<HTMLElement>(key)?.focus({ preventScroll: true });
+}

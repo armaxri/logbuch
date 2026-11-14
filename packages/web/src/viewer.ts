@@ -12,7 +12,7 @@ import { Charts } from './charts';
 import { StateLanes } from './states';
 import { openFormatStudio } from './studio';
 import { htmlReport, markdownReport, type ReportData, type ReportLine } from './report';
-import { cleanMenu, copyText, download, esc, fmtN, hue, menuHtml, onActivate, onPress, plainError, plural, short, valueFilterLabel, type MenuItem } from './util';
+import { cleanMenu, copyText, download, esc, fmtN, hue, menuHtml, onActivate, onPress, plainError, rewrite, plural, short, valueFilterLabel, type MenuItem } from './util';
 
 const ROW_H = 22;
 const ROW_H_WRAP = 52;
@@ -739,8 +739,8 @@ export class LogbuchViewer extends HTMLElement {
     const hidden = this.store.hiddenConfigWatches;
     const host = this.els.watches;
     const head = this.secHead('watches', `Watches <span class="n">(${list.length})</span>`, '<button class="ib" data-wadd title="Count lines matching a pattern and get notified about new ones">+ Add</button>');
-    if (!list.length && !hidden.length) { host.innerHTML = `<div class="facet${this.collapsed.has('watches') ? ' closed' : ''}">${head}<div class="sec-empty">Count and highlight lines that match a pattern, optionally with a notification for new lines. Right-click a value → “Watch this value”.</div></div>`; return; }
-    host.innerHTML = `<div class="facet${this.collapsed.has('watches') ? ' closed' : ''}">${head}<ul class="wl">${list.map((w, i) => {
+    if (!list.length && !hidden.length) { rewrite(host, `<div class="facet${this.collapsed.has('watches') ? ' closed' : ''}">${head}<div class="sec-empty">Count and highlight lines that match a pattern, optionally with a notification for new lines. Right-click a value → “Watch this value”.</div></div>`); return; }
+    rewrite(host, `<div class="facet${this.collapsed.has('watches') ? ' closed' : ''}">${head}<ul class="wl">${list.map((w, i) => {
       const rate = this.watchRate(w.name), notify = this.notifyOf(w), cfg = this.store.isConfigWatch(w.name);
       const snooze = this.noticeSnooze.get(w.name) ?? 0;
       const snoozed = notify && snooze > Date.now() ? ` · cards snoozed until ${new Date(snooze).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (closed)` : '';
@@ -748,7 +748,7 @@ export class LogbuchViewer extends HTMLElement {
         <i class="wdot" style="background:${esc(w.color ?? '#f5a524')}"></i><span class="lbl">${esc(w.name)}</span>
         <span class="c">${fmtN(w.count)}</span><span class="rate ${rate ? 'up' : ''}">${rate ? `+${rate}/min` : ''}</span>
         <span class="wb"><button data-wa="bell" title="${notify ? 'Notifications on' : 'Notifications off'}">${notify ? '🔔' : '🔕'}</button><button data-wa="prev" title="Previous hit">‹</button><button data-wa="next" title="Next hit">›</button><button data-wa="only" title="Show only these lines">⏷</button><button data-wa="edit" title="${cfg ? 'Edit (saves your own copy instead of the configured watch)' : 'Edit'}">✎</button><button data-wa="del" title="${cfg ? 'Hide (from configuration)' : 'Remove'}">✕</button></span></li>`;
-    }).join('')}${hidden.map((w) => `<li class="off" data-whid="${esc(w.name)}" title="Hidden watch from the configuration"><i class="wdot" style="background:${esc(w.color ?? '#f5a524')}"></i><span class="lbl">${esc(w.name)}</span><span class="wb"><button data-wa="show" title="Show again">👁</button></span></li>`).join('')}</ul></div>`;
+    }).join('')}${hidden.map((w) => `<li class="off" data-whid="${esc(w.name)}" title="Hidden watch from the configuration"><i class="wdot" style="background:${esc(w.color ?? '#f5a524')}"></i><span class="lbl">${esc(w.name)}</span><span class="wb"><button data-wa="show" title="Show again">👁</button></span></li>`).join('')}</ul></div>`);
   }
 
   private syncContextSelect() {
@@ -2300,7 +2300,7 @@ export class LogbuchViewer extends HTMLElement {
     const sel = focused ? inputs.get(focused) : undefined;
     const caret = sel ? [sel.selectionStart, sel.selectionEnd, sel.selectionDirection] as const : null;
     for (const i of inputs.values()) i.remove();
-    host.innerHTML = html;
+    rewrite(host, html);
     host.querySelectorAll<HTMLInputElement>('input[data-fq]').forEach((fresh) => { const old = inputs.get(fresh.dataset.fq!); if (old) fresh.replaceWith(old); });
     host.querySelectorAll<HTMLElement>('ul[data-ul]').forEach((u) => { u.scrollTop = scroll[u.dataset.ul!] ?? 0; });
     const fi = focused ? inputs.get(focused) : undefined;
@@ -2718,7 +2718,7 @@ export class LogbuchViewer extends HTMLElement {
       ? `<ul class="wl ml">${list.map(({ m, cfg, hidden }) => `<li class="${hidden ? 'off' : ''}" data-mname="${esc(m.name)}" title="${esc(`${m.field ? `${m.field}: ` : ''}/${m.regex}/${m.by ? ` · one line per ${m.by}` : ''}${cfg ? ' · from configuration' : ''}`)}"><span class="lbl">📈 ${esc(m.name)}${m.unit ? ` <span class="n">(${esc(m.unit)})</span>` : ''}</span>`
         + `<span class="wb">${hidden ? '<button data-ma="show" title="Show again">👁</button>' : `<button data-ma="edit" title="Edit">✎</button><button data-ma="del" title="${cfg ? 'Hide (from configuration)' : 'Remove'}">✕</button>`}</span></li>`).join('')}</ul>`
       : '<div class="sec-empty">Numbers from log lines over time, e.g. temperature or durations. Right-click a line → “Chart a number over time”.</div>';
-    host.innerHTML = `<div class="facet${this.collapsed.has('charts') ? ' closed' : ''}">${head}${body}</div>`;
+    rewrite(host, `<div class="facet${this.collapsed.has('charts') ? ' closed' : ''}">${head}${body}</div>`);
   }
 
   /** Sidebar list of state machines: add, edit, hide or remove. */
@@ -2732,7 +2732,7 @@ export class LogbuchViewer extends HTMLElement {
       ? `<ul class="wl ml">${list.map(({ m, cfg, hidden }) => `<li class="${hidden ? 'off' : ''}" data-sname="${esc(m.name)}" title="${esc(`${m.regex ? `/${m.regex}/` : `${m.events?.length ?? 0} rules`}${m.key ? ` · one lane per ${m.key}` : ''}${cfg ? ' · from configuration' : ''}`)}"><span class="lbl">🚦 ${esc(m.name)}</span>`
         + `<span class="wb">${hidden ? '<button data-sa2="show" title="Show again">👁</button>' : `<button data-sa2="edit" title="Edit">✎</button><button data-sa2="del" title="${cfg ? 'Hide (from configuration)' : 'Remove'}">✕</button>`}</span></li>`).join('')}</ul>`
       : '<div class="sec-empty">States over time, e.g. ONLINE → OFFLINE per host, read from log lines. Right-click a line → “Track as a state”.</div>';
-    host.innerHTML = `<div class="facet${this.collapsed.has('states') ? ' closed' : ''}">${head}${body}</div>`;
+    rewrite(host, `<div class="facet${this.collapsed.has('states') ? ' closed' : ''}">${head}${body}</div>`);
   }
 
   /**
@@ -2768,10 +2768,10 @@ export class LogbuchViewer extends HTMLElement {
     const list = this.store.entries.filter((e) => this.bookmarks.has(e.id));
     if (!list.length) { host.innerHTML = ''; return; }
     const shown = list.slice(0, 300);
-    host.innerHTML = `<div class="facet${this.collapsed.has('bookmarks') ? ' closed' : ''}">${this.secHead('bookmarks', `Bookmarks <span class="n">(${list.length})</span>`, '<button class="ib" data-bexport title="Report with notes and bookmarks">Report…</button>')}<ul class="wl bl">${shown.map((e) => {
+    rewrite(host, `<div class="facet${this.collapsed.has('bookmarks') ? ' closed' : ''}">${this.secHead('bookmarks', `Bookmarks <span class="n">(${list.length})</span>`, '<button class="ib" data-bexport title="Report with notes and bookmarks">Report…</button>')}<ul class="wl bl">${shown.map((e) => {
       const note = this.notes.get(e.id), msg = e.unparsed ? e.raw : (e.fields.msg ?? e.raw);
       return `<li data-bid="${e.id}" tabindex="0" title="${esc(note ? `📝 ${note}\n\n` : '')}${esc(short(e.raw, 300))}"><i class="wdot" style="background:${colorHex(this.bookmarks.get(e.id)!)}"></i><span class="lbl">${note ? `📝 ${esc(short(note, 60))}` : esc(short(msg, 60))}</span><span class="c">#${fmtN(e.line + 1)}</span></li>`;
-    }).join('')}${list.length > shown.length ? `<li class="more">… ${fmtN(list.length - shown.length)} more</li>` : ''}</ul></div>`;
+    }).join('')}${list.length > shown.length ? `<li class="more">… ${fmtN(list.length - shown.length)} more</li>` : ''}</ul></div>`);
   }
 
   /** Select and show a line by its 0-based line number; clears filters if they hide it. */
