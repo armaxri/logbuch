@@ -548,6 +548,13 @@
             "type": "integer",
             "minimum": 1,
             "description": "Only notify when at least this many lines matched within the last minute."
+          },
+          "absentFor": {
+            "anyOf": [
+              { "type": "number", "exclusiveMinimum": 0 },
+              { "type": "string", "pattern": "^\\s*\\+?\\s*(\\d+(\\.\\d+)?|\\.\\d+)\\s*(ms|s|sec|m|min|h)?\\s*$" }
+            ],
+            "description": "Heartbeat: notify when no matching line arrived for this long during live input, e.g. \"30s\", \"2m\" or milliseconds; the gap is marked in the table."
           }
         }
       }

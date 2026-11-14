@@ -25,6 +25,7 @@
     { "name": "request duration", "field": "durationMs", "regex": "^(\\d+)$", "unit": "ms" }
   ],
   "watches": [
-    { "name": "upstream errors", "field": "err.type", "regex": ".", "color": "#ff6b6b" }
+    { "name": "upstream errors", "field": "err.type", "regex": ".", "color": "#ff6b6b" },
+    { "name": "heartbeat", "field": "msg", "regex": "^heartbeat ok$", "absentFor": "30s", "color": "#46c37b" }
   ]
 }

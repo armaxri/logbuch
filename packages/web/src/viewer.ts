@@ -231,6 +231,7 @@ export class LogbuchViewer extends HTMLElement {
   /** Time a split pane last synchronised this viewer to (reference for “Align … here”). */
   private syncKey: number | null = null;
   private lastSpanTab = '';
+  private absenceTimer?: ReturnType<typeof setInterval>;
   private collapseRepeats = false;
   /** First lines of repeated runs the user expanded. */
   private expandedRuns = new Set<number>();
@@ -629,7 +630,24 @@ export class LogbuchViewer extends HTMLElement {
     this.stateChanged();
   }
 
-  private notifyOf(w: WatchDefinition): boolean | 'system' { return this.watchNotify[w.name] ?? w.notify ?? false; }
+  private notifyOf(w: WatchDefinition): boolean | 'system' { return this.watchNotify[w.name] ?? w.notify ?? (w.absentFor ? true : false); }
+
+  /** Heartbeat watches (`absentFor`): notify once per silence and keep the “silent for …” in the list current. */
+  private checkAbsence() {
+    if (this.paused) return;
+    for (const a of this.store.checkAbsence()) {
+      const w = a.watch, notify = this.notifyOf(w);
+      const text = `No matching line for ${fmtMs(a.silentMs)}${a.last ? ` – last: ${short(a.last.fields.msg ?? a.last.raw, 100)}` : ''}`;
+      if (notify) {
+        if (this.getAttribute('notify') !== 'host' && (this.noticeSnooze.get(w.name) ?? 0) < Date.now()) this.showNotice(w, a.last, 0, text);
+        if (notify === 'system' && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          try { new Notification(`Logbuch: ${w.name} is missing`, { body: text, tag: `logbuch-${w.name}-absent` }); } catch { /* not allowed here */ }
+        }
+      }
+      this.dispatchEvent(new CustomEvent('logbuch:watch', { detail: { watch: w, absent: true, silentMs: a.silentMs, line: a.last?.raw ?? null, entry: a.last, notify: !!notify, ratePerMinute: 0 }, bubbles: true, composed: true }));
+    }
+    if (this.store.watchStatus().some((w) => w.silentMs !== undefined)) this.renderWatches();
+  }
 
   /** Hits of a watch within the last minute (live lines only). */
   private watchRate(name: string): number {
@@ -646,7 +664,7 @@ export class LogbuchViewer extends HTMLElement {
     hits.push(now);
     if (hits.length > 5000) hits.splice(0, hits.length - 5000);
     this.watchHits.set(w.name, hits);
-    const notify = this.notifyOf(w);
+    const notify = w.absentFor ? false : this.notifyOf(w); // heartbeats notify when they are missing, not for every hit
     let alert = false;
     if (notify) {
       const last = this.watchAlertAt.get(w.name) ?? 0;
@@ -667,7 +685,7 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   /** One card per watch: repeated hits update it (×n) instead of stacking new cards. */
-  private showNotice(w: WatchDefinition, e: LogEntry, rate: number) {
+  private showNotice(w: WatchDefinition, e: LogEntry | null, rate: number, text?: string) {
     const host = this.els.notices;
     let card = host.querySelector<HTMLElement>(`.notice[data-w="${CSS.escape(w.name)}"]`);
     if (!card) {
@@ -693,10 +711,10 @@ export class LogbuchViewer extends HTMLElement {
     card.dataset.n = String(n);
     card.style.borderLeftColor = w.color ?? '#f5a524';
     card.querySelector('b')!.textContent = `🔔 ${w.name}${n > 1 ? `  ×${n}` : ''}`;
-    card.querySelector('.nh span')!.textContent = w.threshold ? `${rate}/min ≥ ${w.threshold}` : `${rate}/min`;
+    card.querySelector('.nh span')!.textContent = text ? 'missing' : w.threshold ? `${rate}/min ≥ ${w.threshold}` : `${rate}/min`;
     const nb = card.querySelector<HTMLElement>('.nb')!;
-    nb.textContent = short(e.fields.msg ?? e.raw, 140);
-    nb.onclick = () => { card!.remove(); if (this.result?.view.includes(e)) { this.follow = false; this.syncFollow(); this.selectEntry(e); } else this.showInContext(e); };
+    nb.textContent = text ?? short(e!.fields.msg ?? e!.raw, 140);
+    nb.onclick = () => { card!.remove(); if (!e) return; if (this.result?.view.includes(e)) { this.follow = false; this.syncFollow(); this.selectEntry(e); } else this.showInContext(e); };
     clearTimeout(Number(card.dataset.t));
     card.dataset.t = String(setTimeout(() => card!.remove(), 10_000));
   }
@@ -741,6 +759,7 @@ export class LogbuchViewer extends HTMLElement {
         <div class="lbl">Colour</div><div class="swatches">${WATCH_COLORS.map((c) => `<button class="swb ${w.color === c ? 'on' : ''}" data-color="${c}" style="background:${c}" ></button>`).join('')}</div>
         <label>Notify on new lines<select data-f="notify"><option value="">no</option><option value="app" ${notify === true ? 'selected' : ''}>in the app</option><option value="system" ${notify === 'system' ? 'selected' : ''}>in the app and as system notification</option></select><span class="fhint">Only lines that arrive live (stream or followed file) notify, not lines already loaded.</span></label>
         <label>Only when at least … lines per minute<input type="text" inputmode="numeric" data-f="threshold" value="${w.threshold ?? ''}" placeholder="empty = every hit (at most one notification every 3 s)" ><span class="fhint">For things that are normal now and then but bad in bursts, e.g. 10 retries per minute.</span></label>
+        <label>Alert when missing for (heartbeat)<input type="text" data-f="absentFor" value="${esc(w.absentFor ?? '')}" placeholder="empty = off · e.g. 30s, 2m" spellcheck="false"><span class="fhint">For lines that must keep coming (heartbeats, “sync complete”): during live input you get a notification when no matching line arrived for this long, the watch shows “⚠ missing for …”, and the table marks the gap before the next matching line.</span></label>
         <div class="hint" data-f="test"></div>
       </div>`, '<button class="btn" data-dlg-close>Cancel</button><button class="btn on" data-save>Save</button>');
     let color = w.color ?? WATCH_COLORS[this.store.watchStatus().length % WATCH_COLORS.length];
@@ -765,7 +784,10 @@ export class LogbuchViewer extends HTMLElement {
       if (!regex) { get('test').textContent = 'Please enter a word or pattern to look for.'; return; }
       try { new RegExp(regex, 'i'); } catch (err) { get('test').textContent = plainError((err as Error).message); return; }
       const thr = parseInt(get('threshold').value, 10);
-      const def: WatchDefinition = { name: get('name').value.trim() || short(regex, 24), regex, field: get('field').value || undefined, color, notify: notifyVal || undefined, threshold: thr > 0 ? thr : undefined };
+      const absentFor = get('absentFor').value.trim();
+      const absentMs = absentFor ? parseDuration(absentFor) : null;
+      if (absentFor && (absentMs == null || absentMs <= 0)) { get('test').textContent = `“${absentFor}” is no duration – write e.g. 30s, 2m or 1h.`; return; }
+      const def: WatchDefinition = { name: get('name').value.trim() || short(regex, 24), regex, field: get('field').value || undefined, color, notify: notifyVal || undefined, threshold: thr > 0 ? thr : undefined, absentFor: absentFor || undefined };
       if (isConfig) { this.store.setWatchHidden(existing!.name, true); delete this.watchNotify[existing!.name]; this.addWatch(def); }
       else if (existing) { this.store.updateWatch(existing.name, def); delete this.watchNotify[existing.name]; }
       else this.addWatch(def);
@@ -785,8 +807,9 @@ export class LogbuchViewer extends HTMLElement {
       const rate = this.watchRate(w.name), notify = this.notifyOf(w), cfg = this.store.isConfigWatch(w.name);
       const snooze = this.noticeSnooze.get(w.name) ?? 0;
       const snoozed = notify && snooze > Date.now() ? ` · cards snoozed until ${new Date(snooze).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (closed)` : '';
-      return `<li data-wi="${i}" title="${esc(w.field ? `${w.field}: ` : '')}/${esc(w.regex)}/${w.threshold ? ` · notify at ≥ ${w.threshold}/min` : ''}${cfg ? ' · from configuration' : ''}${snoozed}">
-        <i class="wdot" style="background:${esc(w.color ?? '#f5a524')}"></i><span class="lbl">${esc(w.name)}</span>
+      const absent = w.absentFor ? `<span class="absent${w.silentMs !== undefined ? ' on' : ''}" title="${w.silentMs !== undefined ? `No matching live line for ${esc(fmtMs(w.silentMs))}` : `Heartbeat: notifies when no matching live line arrives for ${esc(String(w.absentFor))}`}">${w.silentMs !== undefined ? `⚠ ${esc(fmtMs(Math.round(w.silentMs / 1000) * 1000))}` : '⏱'}</span>` : '';
+      return `<li data-wi="${i}" title="${esc(w.field ? `${w.field}: ` : '')}/${esc(w.regex)}/${w.threshold ? ` · notify at ≥ ${w.threshold}/min` : ''}${w.absentFor ? ` · notify when missing for ${w.absentFor}` : ''}${cfg ? ' · from configuration' : ''}${snoozed}">
+        <i class="wdot" style="background:${esc(w.color ?? '#f5a524')}"></i><span class="lbl">${esc(w.name)}</span>${absent}
         <span class="c">${fmtN(w.count)}</span><span class="rate ${rate ? 'up' : ''}">${rate ? `+${rate}/min` : ''}</span>
         <span class="wb"><button data-wa="bell" title="${notify ? 'Notifications on' : 'Notifications off'}">${notify ? '🔔' : '🔕'}</button><button data-wa="prev" title="Previous hit">‹</button><button data-wa="next" title="Next hit">›</button><button data-wa="only" title="Show only these lines">⏷</button><button data-wa="edit" title="${cfg ? 'Edit (saves your own copy instead of the configured watch)' : 'Edit'}">✎</button><button data-wa="del" title="${cfg ? 'Hide (from configuration)' : 'Remove'}">✕</button></span></li>`;
     }).join('')}${hidden.map((w) => `<li class="off" data-whid="${esc(w.name)}" title="Hidden watch from the configuration"><i class="wdot" style="background:${esc(w.color ?? '#f5a524')}"></i><span class="lbl">${esc(w.name)}</span><span class="wb"><button data-wa="show" title="Show again">👁</button></span></li>`).join('')}</ul></div>`);
@@ -1048,6 +1071,8 @@ export class LogbuchViewer extends HTMLElement {
 
   connectedCallback() {
     this.applyTheme();
+    clearInterval(this.absenceTimer);
+    this.absenceTimer = setInterval(() => this.checkAbsence(), 1000);
     this.resizeObs.observe(this);
     this.resizeObs.observe(this.els.scroller); // charts, lanes or the dock change the table height
     document.addEventListener('mousedown', this.outsideClick, true);
@@ -1064,7 +1089,7 @@ export class LogbuchViewer extends HTMLElement {
     const ws = this.getAttribute('ws');
     if (ws) this.connect(ws);
   }
-  disconnectedCallback() { this.resizeObs.disconnect(); this.disconnect(); document.removeEventListener('mousedown', this.outsideClick, true); document.removeEventListener('keydown', this.docKey); }
+  disconnectedCallback() { clearInterval(this.absenceTimer); this.resizeObs.disconnect(); this.disconnect(); document.removeEventListener('mousedown', this.outsideClick, true); document.removeEventListener('keydown', this.docKey); }
   attributeChangedCallback(name: string, old: string | null, val: string | null) {
     if (name === 'detail') { this.detail = (val ?? 'panel') as 'panel' | 'none'; return; }
     if (name === 'formats') { this.setConfig(this.userConfig); return; }
@@ -2660,7 +2685,8 @@ export class LogbuchViewer extends HTMLElement {
       if (this.outOfRange(i)) cls.push('outrange');
       else if (this.inRange.first >= 0 && (i === this.inRange.first || i === this.inRange.last)) cls.push(i === this.inRange.first ? 'rstart' : 'rend');
       let gap: string | null = null;
-      if (gapMs > 0 && i > 0) {
+      if (e.absence) { cls.push('gap', 'absent'); gap = `⚠ no “${e.absence.watch}” for ${fmtMs(e.absence.ms)}`; }
+      else if (gapMs > 0 && i > 0) {
         const k = this.store.timeKey(e), pk = this.store.timeKey(view[i - 1]);
         if (k != null && pk != null && k - pk >= gapMs) { cls.push('gap'); gap = `⏸ ${((k - pk) / 1000).toFixed(k - pk >= 10000 ? 0 : 1)} s`; }
       }

@@ -12,6 +12,17 @@ import type {
 export interface LogStoreOptions {
   /** Built-in format catalogue (e.g. `BUILTIN_FORMATS` from `@logbuch/formats`). */
   builtins?: FormatDefinition[];
+  /** Clock for live-input bookkeeping such as `absentFor` (default `Date.now`); for tests. */
+  now?: () => number;
+}
+
+/** A watch with `absentFor` that has been silent for too long (see `checkAbsence`). */
+export interface WatchAbsence {
+  watch: WatchDefinition;
+  /** Milliseconds without a matching live line. */
+  silentMs: number;
+  /** The last matching line before the silence, if any. */
+  last: LogEntry | null;
 }
 
 export interface LogSourceText {
@@ -20,7 +31,11 @@ export interface LogSourceText {
   text: string | string[];
 }
 
-export interface WatchStatus extends WatchDefinition { count: number }
+export interface WatchStatus extends WatchDefinition {
+  count: number;
+  /** With `absentFor` during live input: ms since the last matching line once that is too long, else undefined. */
+  silentMs?: number;
+}
 
 /** Result of `spanStats` for one span definition. Durations in ms. */
 export interface SpanStats {
@@ -40,7 +55,13 @@ type Listener = () => void;
 type WatchListener = (watch: WatchDefinition, entry: LogEntry) => void;
 
 interface CompiledSpan { name: string; start: { field: string; re: RegExp }; end: { field: string; re: RegExp }; key?: string }
-interface CompiledWatch { def: WatchDefinition; field?: string; re: RegExp; count: number }
+interface CompiledWatch {
+  def: WatchDefinition; field?: string; re: RegExp; count: number;
+  /** `absentFor` in ms. */
+  absentMs?: number;
+  /** Wall-clock time of the last matching live line, the line itself, and whether the watch is silent too long. */
+  lastLive?: number; lastEntry?: LogEntry | null; absentSince?: number;
+}
 interface OriginState { last: LogEntry | null; block: { fc: CompiledFormat; lines: string[]; start: number } | null }
 
 const VIRTUAL_FIELDS: Record<string, (e: LogEntry) => string | undefined> = {
@@ -66,6 +87,9 @@ export class LogStore {
   origins = new Set<string>();
 
   private builtins: FormatDefinition[];
+  private now: () => number;
+  /** Wall-clock time of the first live line (absence is measured from here when nothing matched yet). */
+  private liveSince: number | null = null;
   private lines: string[] = [];
   private lineOrigins: (string | undefined)[] = [];
   private lineNo = 0;
@@ -87,6 +111,7 @@ export class LogStore {
 
   constructor(config: LogbuchConfig = {}, options: LogStoreOptions = {}) {
     this.builtins = options.builtins ?? [];
+    this.now = options.now ?? Date.now;
     this.setConfig(config, false);
   }
 
@@ -183,6 +208,7 @@ export class LogStore {
   /** Append complete lines (a live stream). With `origin`, entries are tagged and merged by time. */
   append(lines: string[], origin?: string): void {
     if (!lines.length) return;
+    this.liveSince ??= this.now();
     this.notifyWatches = true;
     this.ingestAll(lines, origin, true);
     this.notifyWatches = false;
@@ -254,7 +280,7 @@ export class LogStore {
 
   private reset() {
     this.lines = []; this.lineOrigins = []; this.entries = []; this.nextId = 0; this.lineNo = 0; this.dropped = 0; this.loadDropped = 0;
-    this.originState.clear(); this.openSpans.clear(); this.origins.clear(); this.epochKnown = null;
+    this.originState.clear(); this.openSpans.clear(); this.origins.clear(); this.epochKnown = null; this.liveSince = null;
     for (const w of this.watches) w.count = 0;
   }
 
@@ -400,9 +426,15 @@ export class LogStore {
 
   private compileWatches() {
     const defs = [...(this.compiled.config.watches ?? []).filter((w) => !this.hiddenWatches.has(w.name)), ...this.extraWatches];
+    const prev = new Map(this.watches.map((w) => [w.def.name, w]));
     this.watches = defs.map((d) => {
-      try { return { def: d, field: d.field, re: new RegExp(d.regex, d.flags ?? 'i'), count: 0 }; }
+      let re: RegExp;
+      try { re = new RegExp(d.regex, d.flags ?? 'i'); }
       catch (e) { throw new Error(`watch "${d.name}": ${(e as Error).message}`); }
+      const absentMs = d.absentFor == null || d.absentFor === '' ? undefined : parseDuration(d.absentFor);
+      if (absentMs === null || (absentMs !== undefined && absentMs <= 0)) throw new Error(`watch "${d.name}": absentFor "${d.absentFor}" is no duration (e.g. "30s", "2m")`);
+      const p = prev.get(d.name);
+      return { def: d, field: d.field, re, count: 0, absentMs, lastLive: p?.lastLive, lastEntry: p?.lastEntry, absentSince: p?.absentSince };
     });
   }
 
@@ -414,7 +446,15 @@ export class LogStore {
       if (v == null || !w.re.test(v)) continue;
       w.count++;
       if (e.watch === undefined) e.watch = i;
-      if (this.notifyWatches) for (const fn of this.watchListeners) fn(w.def, e);
+      if (this.notifyWatches) {
+        if (w.absentMs !== undefined) {
+          const t = this.now();
+          // the line that ends a silence carries how long it was (the table marks the gap before it)
+          if (w.absentSince !== undefined) e.absence = { watch: w.def.name, ms: t - (w.lastLive ?? this.liveSince ?? t) };
+          w.lastLive = t; w.lastEntry = e; w.absentSince = undefined;
+        }
+        for (const fn of this.watchListeners) fn(w.def, e);
+      }
     }
   }
 
@@ -462,7 +502,27 @@ export class LogStore {
     this.emit();
   }
 
-  watchStatus(): WatchStatus[] { return this.watches.map((w) => ({ ...w.def, count: w.count })); }
+  watchStatus(): WatchStatus[] {
+    const t = this.now();
+    return this.watches.map((w) => ({ ...w.def, count: w.count, ...(w.absentSince !== undefined ? { silentMs: t - (w.lastLive ?? this.liveSince ?? t) } : {}) }));
+  }
+
+  /**
+   * Heartbeats: call regularly during live input (e.g. every second). Returns the watches with `absentFor` that just
+   * became silent – no matching live line for at least that long; each silence is reported once.
+   */
+  checkAbsence(): WatchAbsence[] {
+    if (this.liveSince === null) return [];
+    const t = this.now(), out: WatchAbsence[] = [];
+    for (const w of this.watches) {
+      if (w.absentMs === undefined || w.absentSince !== undefined) continue;
+      const from = w.lastLive ?? this.liveSince;
+      if (t - from < w.absentMs) continue;
+      w.absentSince = t;
+      out.push({ watch: w.def, silentMs: t - from, last: w.lastEntry ?? null });
+    }
+    return out;
+  }
   watchOf(e: LogEntry): WatchDefinition | undefined { return e.watch !== undefined ? this.watches[e.watch]?.def : undefined; }
   get runtimeWatches(): WatchDefinition[] { return [...this.extraWatches]; }
 

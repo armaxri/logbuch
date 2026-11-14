@@ -161,6 +161,11 @@ export interface WatchDefinition {
   notify?: boolean | 'system';
   /** Only notify when at least this many lines matched within the last minute. */
   threshold?: number;
+  /**
+   * Heartbeat: notify when no matching line arrived for this long during live input (`"30s"`, `"2m"` or ms),
+   * and mark the gap before the next matching line.
+   */
+  absentFor?: string | number;
 }
 
 /**
@@ -320,6 +325,8 @@ export interface LogEntry {
   watch?: number;
   /** End line of a span: id of its start line. */
   spanStart?: number;
+  /** First matching line after a watch was absent (`absentFor`): watch name and how long it was missing (ms). */
+  absence?: { watch: string; ms: number };
   unparsed?: boolean;
 }
 
