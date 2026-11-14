@@ -330,8 +330,11 @@ export interface LogEntry {
   watch?: number;
   /** End line of a span: id of its start line. */
   spanStart?: number;
-  /** First matching line after a watch was absent (`absentFor`): watch name and how long it was missing (ms). */
-  absence?: { watch: string; ms: number };
+  /**
+   * First matching line after a watch was absent (`absentFor`): watch name and how long it was missing (ms).
+   * `live`: measured by the clock during live input; otherwise from the times of the lines.
+   */
+  absence?: { watch: string; ms: number; live?: boolean };
   unparsed?: boolean;
 }
 

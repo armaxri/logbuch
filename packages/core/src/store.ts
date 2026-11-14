@@ -221,12 +221,19 @@ export class LogStore {
   /** Re-parse the retained raw lines with the current configuration. */
   reparse(): void {
     const lines = this.lines, origins = this.lineOrigins;
-    const { dropped, loadDropped } = this;
+    const { dropped, loadDropped, liveSince } = this;
+    // silences measured during live input cannot be measured again: keep them by line (raw text and occurrence)
+    const liveGaps = new Map<string, NonNullable<LogEntry['absence']>>();
+    const seen = new Map<string, number>();
+    const keyOf = (e: LogEntry) => { const n = (seen.get(e.raw) ?? 0) + 1; seen.set(e.raw, n); return `${n}\u0000${e.raw}`; };
+    for (const e of this.entries) { const k = keyOf(e); if (e.absence?.live) liveGaps.set(k, e.absence); }
     const t0 = now();
     this.reset();
+    this.liveSince = liveSince;
     for (let i = 0; i < lines.length; i++) { this.lines.push(lines[i]); this.lineOrigins.push(origins[i]); this.ingest(lines[i], this.lineNo++, origins[i]); }
     this.closeBlocks();
     this.dropped += dropped; this.loadDropped += loadDropped;
+    if (liveGaps.size) { seen.clear(); for (const e of this.entries) { const g = liveGaps.get(keyOf(e)); if (g) e.absence = g; } }
     this.finishLoad(t0);
   }
 
@@ -274,6 +281,7 @@ export class LogStore {
   private finishLoad(t0: number) {
     if (this.origins.size > 1) this.sortByTime();
     this.trim();
+    this.markGaps();
     this.lastLoadMs = now() - t0;
     this.emit();
   }
@@ -453,7 +461,7 @@ export class LogStore {
         if (w.absentMs !== undefined) {
           const t = this.now();
           // the line that ends a silence carries how long it was (the table marks the gap before it)
-          if (w.absentSince !== undefined) e.absence = { watch: w.def.name, ms: t - (w.lastLive ?? this.liveSince ?? t) };
+          if (w.absentSince !== undefined) e.absence = { watch: w.def.name, ms: t - (w.lastLive ?? this.liveSince ?? t), live: true };
           w.lastLive = t; w.lastEntry = e; w.absentSince = undefined;
         }
         for (const fn of this.watchListeners) fn(w.def, e);
@@ -464,6 +472,30 @@ export class LogStore {
   private recountWatches() {
     for (const w of this.watches) w.count = 0;
     for (const e of this.entries) this.applyWatches(e);
+    this.markGaps();
+  }
+
+  /**
+   * Heartbeat watches (`absentFor`) in loaded lines: a matching line whose time is more than `absentFor` after the
+   * previous matching line gets `absence` (no notification). Silences measured during live input stay.
+   */
+  private markGaps() {
+    const names = new Set(this.watches.map((w) => w.def.name));
+    for (const e of this.entries) if (e.absence && (!e.absence.live || !names.has(e.absence.watch))) e.absence = undefined;
+    for (const w of this.watches) {
+      if (w.absentMs === undefined) continue;
+      let prev: number | null = null;
+      for (const e of this.entries) {
+        const v = w.field ? e.fields[w.field] : e.raw;
+        if (v == null) continue;
+        w.re.lastIndex = 0;
+        if (!w.re.test(v)) continue;
+        const k = this.timeKey(e);
+        if (k == null) continue;
+        if (prev !== null && k - prev > w.absentMs && !e.absence) e.absence = { watch: w.def.name, ms: k - prev };
+        prev = k;
+      }
+    }
   }
 
   /** Add a watch at runtime (not part of the config). */
@@ -564,6 +596,7 @@ export class LogStore {
       if (e.tod != null) e.tod += delta;
     }
     if (this.origins.size > 1) this.sortByTime();
+    this.markGaps();
     this.emit();
   }
 
