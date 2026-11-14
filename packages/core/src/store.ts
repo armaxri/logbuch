@@ -709,6 +709,32 @@ export class LogStore {
       for (let pos = 0; pos < entries.length; pos++) if (keep[pos]) view.push(entries[pos]);
     }
 
+    const repeats = new Map<number, { count: number; expanded: boolean }>();
+    if (state.collapseRepeats && view.length > 1) {
+      const out: LogEntry[] = [];
+      for (let i = 0; i < view.length;) {
+        const h = view[i];
+        const lv = h.fields.level, msg = h.fields.msg ?? h.raw;
+        let p: string | undefined;
+        let j = i + 1;
+        for (; j < view.length; j++) {
+          const x = view[j];
+          if (x.fields.level !== lv || x.unparsed !== h.unparsed) break;
+          if ((x.fields.msg ?? x.raw) === msg) continue;
+          if (patternOf(x) !== (p ??= patternOf(h))) break;
+        }
+        out.push(h);
+        if (j - i > 1) {
+          const expanded = !!state.expanded?.has(h.id);
+          repeats.set(h.id, { count: j - i, expanded });
+          if (expanded) for (let k = i + 1; k < j; k++) out.push(view[k]);
+        }
+        i = j;
+      }
+      view.length = 0;
+      for (const e of out) view.push(e);
+    }
+
     const matches: number[] = [];
     if (re) for (let i = 0; i < view.length; i++) if (test(view[i])) matches.push(i);
 
@@ -724,7 +750,7 @@ export class LogStore {
       return { field: fd.field, label: fd.label ?? fd.field, search: !!fd.search, values };
     });
 
-    return { view, matches, facets, formatCounts, searchRegex: re, searchError: error, total: entries.length, unparsed, contextIds };
+    return { view, matches, facets, formatCounts, searchRegex: re, searchError: error, total: entries.length, unparsed, contextIds, repeats };
   }
 
   /** Does an entry satisfy a query term (including OR groups and comparisons)? */

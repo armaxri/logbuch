@@ -352,6 +352,13 @@ export interface QueryState {
   search?: SearchOptions;
   /** Only keep entries matching the search. */
   onlyMatches?: boolean;
+  /**
+   * Collapse runs of consecutive lines with the same message pattern (and level) into their first line;
+   * see `QueryResult.repeats`.
+   */
+  collapseRepeats?: boolean;
+  /** Ids of first lines of runs that stay expanded while `collapseRepeats` is on. */
+  expanded?: Set<number>;
   /** Display zone for time-of-day comparisons (`time:>09:12`): `source`, `utc`, `local` or an IANA zone. */
   timeZone?: string;
   showUnparsed?: boolean;
@@ -410,6 +417,8 @@ export interface QueryResult {
   searchError?: string;
   /** Ids of entries that are only shown as context lines. */
   contextIds: Set<number>;
+  /** With `collapseRepeats`: first line id → length of its run of repeated lines, and whether it is expanded. */
+  repeats: Map<number, { count: number; expanded: boolean }>;
   total: number;
   unparsed: number;
 }

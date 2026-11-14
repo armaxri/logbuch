@@ -69,6 +69,8 @@ export interface ViewerState {
   colWidths?: Record<string, number>;
   colOrder?: string[];
   wrap?: boolean;
+  /** Consecutive lines with the same message pattern are collapsed into one row (× n). */
+  collapseRepeats?: boolean;
   timeline?: boolean;
   querySyntax?: boolean;
   /** Bookmarked line numbers, optionally with colour and a note. */
@@ -229,6 +231,9 @@ export class LogbuchViewer extends HTMLElement {
   /** Time a split pane last synchronised this viewer to (reference for “Align … here”). */
   private syncKey: number | null = null;
   private lastSpanTab = '';
+  private collapseRepeats = false;
+  /** First lines of repeated runs the user expanded. */
+  private expandedRuns = new Set<number>();
   /** Line selected before the context menu was opened on another line. */
   private alignFrom: LogEntry | null = null;
   /** The last loaded text, kept only while the ring buffer dropped lines of it (see `loadAllLines`). */
@@ -493,7 +498,7 @@ export class LogbuchViewer extends HTMLElement {
       excludeText: this.excludeText.length ? [...this.excludeText] : undefined, onlyMatches: this.onlyMatches || undefined,
       showUnparsed: this.showUnparsed ? undefined : false, context: this.context || undefined, timeZone: this.timeZone,
       hiddenColumns: [...this.hiddenColumns], colWidths: { ...this.colWidths }, colOrder: [...this.colOrder],
-      wrap: this.wrap || undefined, timeline: this.showTimeline ? undefined : false, querySyntax: this.querySyntax ? undefined : false,
+      wrap: this.wrap || undefined, collapseRepeats: this.collapseRepeats || undefined, timeline: this.showTimeline ? undefined : false, querySyntax: this.querySyntax ? undefined : false,
       bookmarks: this.store.entries.filter((e) => ids.has(e.id)).map((e) => {
         const color = ids.get(e.id)!, note = this.notes.get(e.id);
         return color === DEFAULT_BOOKMARK && !note ? e.line : { line: e.line, ...(color !== DEFAULT_BOOKMARK ? { color } : {}), ...(note ? { note } : {}) };
@@ -536,6 +541,7 @@ export class LogbuchViewer extends HTMLElement {
     this.colWidths = { ...(st.colWidths ?? {}) };
     this.colOrder = [...(st.colOrder ?? [])];
     this.setWrap(!!st.wrap);
+    this.collapseRepeats = !!st.collapseRepeats;
     this.showTimeline = st.timeline !== false;
     this.querySyntax = st.querySyntax !== false;
     this.search.query = st.query ?? '';
@@ -1412,6 +1418,7 @@ export class LogbuchViewer extends HTMLElement {
       const up = () => { this.pressInTable = false; window.removeEventListener('mouseup', up, true); };
       window.addEventListener('mouseup', up, true);
     });
+    onPress(spacer, (_ev, b) => this.toggleRun(+b.dataset.rep!), '[data-rep]');
     spacer.addEventListener('click', (ev) => {
       const target = ev.target as HTMLElement;
       const row = target.closest<HTMLElement>('.row');
@@ -1631,6 +1638,7 @@ export class LogbuchViewer extends HTMLElement {
       fromId: this.range.from?.id, toId: this.range.to?.id,
       ...(this.timeMode === 'hide' ? { fromTime: this.timeRange.from, toTime: this.timeRange.to } : {}),
       search, terms, context: this.context, onlyMatches: this.onlyMatches, showUnparsed: this.showUnparsed, timeZone: this.timeZone,
+      collapseRepeats: this.collapseRepeats, expanded: this.expandedRuns,
       displayModes: Object.fromEntries((this.store.config.facets ?? []).map((f) => [f.field, this.modeOf(f.field)]).filter(([, m]) => m)),
     });
     if (this.matchIndex >= this.result.matches.length) this.matchIndex = -1;
@@ -2587,10 +2595,12 @@ export class LogbuchViewer extends HTMLElement {
       default: {
         const txt = this.cellText(e, c);
         let extra = c.field === 'msg' && e.extra ? `<span class="more-l">⤵ ${e.extra.length}</span>` : '';
+        const rep = c.field === 'msg' ? this.result?.repeats.get(e.id) : undefined;
+        const repHtml = !rep ? '' : `<button class="rep${rep.expanded ? ' open' : ''}" data-rep="${e.id}" title="${rep.expanded ? 'Collapse these lines again' : `${rep.count - 1} more lines with the same message pattern follow – click to show them`}">${rep.expanded ? '▾' : '▸'} × ${fmtN(rep.count)}</button>`;
         if (c.field === 'msg' && e.fields.duration && this.hiddenColumns.has('duration')) extra += `<span class="dur">⏱ ${esc(this.store.display(e, 'duration'))}${e.fields.span ? ` · ${esc(e.fields.span)}` : ''}</span>`;
         const cls = c.render === 'location' && txt ? ' class="cl"' : c.field === 'msg' ? ' class="msgc"' : '';
         const tip = c.render === 'location' && txt ? `${txt} – double-click to open` : txt;
-        return `<div${cls} data-c="${ci}" style="${st}" title="${esc(tip)}">${this.hl(txt)}${extra}</div>`;
+        return `<div${cls} data-c="${ci}" style="${st}" title="${esc(tip)}">${repHtml}${this.hl(txt)}${extra}</div>`;
       }
     }
   }
@@ -3447,6 +3457,20 @@ export class LogbuchViewer extends HTMLElement {
     draw();
   }
 
+  /** Collapse runs of lines with the same message pattern into one row with “× n”. */
+  setCollapseRepeats(on: boolean): void {
+    this.collapseRepeats = on;
+    this.expandedRuns.clear();
+    this.refresh();
+  }
+
+  private toggleRun(id: number) {
+    if (this.expandedRuns.has(id)) this.expandedRuns.delete(id); else this.expandedRuns.add(id);
+    if (this.expandedRuns.size > 5000) this.expandedRuns.clear();
+    this.follow = false; this.syncFollow();
+    this.refresh();
+  }
+
   /** Jump to a line: select it, or – when filters hide it – show it in context (undoable). */
   private revealEntry(e: LogEntry) {
     this.dialogs.dismiss();
@@ -3571,6 +3595,7 @@ export class LogbuchViewer extends HTMLElement {
       { label: 'Add chart…', action: () => this.editMetric(undefined, { by: this.defaultSplit() }) },
       ...(this.hiddenMetrics.size ? [{ label: `Show hidden charts (${this.hiddenMetrics.size})`, action: () => { this.hiddenMetrics.clear(); this.showCharts = true; this.renderCharts(); this.stateChanged(); } }] : []),
       { label: 'Wrap long messages (3 lines)', checked: this.wrap, action: () => { this.setWrap(!this.wrap); this.stateChanged(); } },
+      { label: 'Collapse repeated lines (× n)', hint: 'same pattern', checked: this.collapseRepeats, action: () => this.setCollapseRepeats(!this.collapseRepeats) },
       { label: 'Query syntax in search box', checked: this.querySyntax, action: () => { this.querySyntax = !this.querySyntax; this.refresh(); } },
       { label: 'Show line details panel', checked: this.detailMode === 'panel', action: () => { this.dockClosedByUser = this.detailMode === 'panel'; this.detail = this.detailMode === 'panel' ? 'none' : 'panel'; if (this.lastDetail) this.renderDetail(this.lastDetail); this.stateChanged(); } },
       { label: 'Show filters sidebar', checked: !this.sideHidden, action: () => { this.sideHidden = !this.sideHidden; this.applyLayout(); this.stateChanged(); } },
@@ -3775,7 +3800,7 @@ export class LogbuchViewer extends HTMLElement {
       + (this.selection.size > 1 ? `<span>selected <b>${fmtN(this.selection.size)}</b></span>` : '')
       + (this.bookmarks.size ? `<span>bookmarks <b>${this.bookmarks.size}</b></span>` : '')
       + (this.anchors.length ? `<span>anchors <b>${this.anchors.length}</b></span>` : '')
-      + Object.entries(s.timeOffsets()).map(([o, ms]) => `<span class="toffs" data-toff="${esc(o)}" title="Clock of ${esc(o || 'this log')} shifted by ${esc(formatOffset(ms))} – click to change">⇄ ${esc(o || 'clock')} <b>${esc(formatOffset(ms))}</b></span>`).join('')
+      + Object.entries(s.timeOffsets()).filter(([o]) => (o ? s.origins.has(o) : !s.origins.size)).map(([o, ms]) => `<span class="toffs" data-toff="${esc(o)}" title="Clock of ${esc(o || 'this log')} shifted by ${esc(formatOffset(ms))} – click to change">⇄ ${esc(o || 'clock')} <b>${esc(formatOffset(ms))}</b></span>`).join('')
       + (s.dropped ? `<span class="dropped" title="The line limit (maxLines ${fmtN(s.maxLines)}) is reached: the oldest lines are removed as new ones arrive${s.loadDropped ? ` – ${fmtN(s.loadDropped)} of them while loading` : ''}">⚠ dropped <b>${fmtN(s.dropped)}</b> oldest · limit ${fmtN(s.maxLines)}</span>` : '')
       + (s.lastLoadMs ? `<span>last load <b>${s.lastLoadMs.toFixed(0)} ms</b></span>` : '')
       + (this.dockClosedByUser && this.detailMode === 'none' ? '<span style="margin-left:auto"><button class="dock-open" data-open-dock>▴ Line details</button></span>' : '');

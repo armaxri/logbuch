@@ -304,6 +304,10 @@ Repeating the current state is not a transition. Lanes follow the filters; hover
 - When filters leave no line, the table says why: what hides the lines, and for field filters without an exact match (e.g. `thread:io`) the values that contain the text, a one-click `thread:*io*`, **Clear search** and **Clear all filters**. Timeline, charts and state lanes keep their place (dimmed) so the layout does not jump.
 - Typing `field:` in the search box lists the values of that field with counts (↑ ↓ Enter or click); the list closes after a choice, on Enter and on Escape.
 
+## Collapse repeats
+
+**⋯ → Collapse repeated lines (× n)** folds consecutive visible lines with the same message pattern (the `pattern` field: numbers, ids, addresses and times masked) and the same level into their first line, which shows **▸ × n**. Click it to show the run (**▾ × n** folds it again). It works on the filtered view, so hiding other lines can join runs. The setting is saved in the state (`collapseRepeats`); in code `viewer.setCollapseRepeats(true)`, in the core `store.query({ collapseRepeats: true, expanded })` with `result.repeats`.
+
 ## Undo, dialogs and keyboard
 
 - **Undo instead of surprises:** removing lines (**Remove lines ▸ Remove … lines before …** and **Clear log**, both in their own submenu at the end of the row and ⋯ menus), **Clear bookmarks and notes** and **Show in context** (which clears filters) show a message with **Undo** for ten seconds (also Ctrl/⌘+Z). Removed lines come back with their bookmarks and notes; lines that arrived in the meantime stay after them.
