@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LogStore, parseQuery, parseQueryTime, type LogbuchConfig } from '../src';
+import { LogStore, parseQuery, parseQueryTime, queryEffect, type LogbuchConfig } from '../src';
 
 const config: LogbuchConfig = {
   formats: [{ id: 'j', name: 'J', kind: 'json', fields: { time: ['ts'], level: ['lvl'], msg: ['msg'], host: ['host'] } }],
@@ -90,5 +90,38 @@ describe('query OR and groups', () => {
     expect(err('()')).toMatch(/Empty group/);
     expect(err('msg:/(/')).toBeTruthy();
     expect(parseQuery('level:error,warn -"queue full" /x+/ "a b"', {}, opts).errors).toEqual([]);
+  });
+});
+
+describe('times without a date in logs over several days', () => {
+  const days = [
+    '2026-11-13T09:00:00.000Z', '2026-11-13T10:00:00.000Z',
+    '2026-11-14T09:00:00.000Z', '2026-11-14T10:00:00.000Z',
+  ].map((ts, i) => JSON.stringify({ ts, lvl: 'info', msg: `m${i}` })).join('\n');
+
+  it('compares the time of day without a reference day, and that day’s time with one', () => {
+    const s = new LogStore(config);
+    s.load(days);
+    const run = (day?: string) => {
+      const pq = parseQuery('time:>09:30', {}, { timeZone: 'UTC', day });
+      return { msgs: s.query({ terms: pq.terms, timeZone: 'utc' }).view.map((e) => e.fields.msg), resolved: pq.resolvedTimes };
+    };
+    expect(run().msgs).toEqual(['m1', 'm3']);
+    expect(run().resolved).toEqual([]);
+    const d = run('2026-11-14');
+    expect(d.msgs).toEqual(['m3']);
+    expect(d.resolved).toEqual([{ text: 'time:>09:30', time: Date.UTC(2026, 10, 14, 9, 30) }]);
+    expect(run('2026-11-13').msgs).toEqual(['m1', 'm2', 'm3']);
+    // a written date wins over the reference day
+    expect(parseQuery('time:<2026-11-13T09:30', {}, { timeZone: 'UTC', day: '2026-11-14' }).resolvedTimes).toEqual([]);
+    expect(s.dateRange()).toEqual({ min: Date.UTC(2026, 10, 13, 9), max: Date.UTC(2026, 10, 14, 10) });
+  });
+
+  it('describes whether a query filters or highlights', () => {
+    const fx = (q: string) => queryEffect(parseQuery(q));
+    expect(fx('timeout')).toEqual({ filters: false, highlight: 'timeout', textFilters: [] });
+    expect(fx('level:error timeout')).toEqual({ filters: true, highlight: 'timeout', textFilters: [] });
+    expect(fx('timeout OR refused')).toEqual({ filters: true, highlight: '', textFilters: ['timeout', 'refused'] });
+    expect(fx('(level:error OR /fail/) -"queue full"')).toEqual({ filters: true, highlight: '', textFilters: ['/fail/'] });
   });
 });

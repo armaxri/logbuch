@@ -11,6 +11,8 @@ export interface ParsedQuery {
   freeRegex: RegExp | null;
   /** Syntax errors. When there are any, callers should not filter with `terms` but show the first error. */
   errors: string[];
+  /** Times without a date (`time:>09:12`) that were resolved to `options.day`: the term text and the epoch ms. */
+  resolvedTimes: { text: string; time: number }[];
 }
 
 export interface ParseQueryOptions {
@@ -21,6 +23,11 @@ export interface ParseQueryOptions {
    * Default `UTC`.
    */
   timeZone?: string;
+  /**
+   * Day (`YYYY-MM-DD`, in `timeZone`) for times without a date: `time:>09:12` then means 09:12 on that day instead
+   * of every day's 09:12 – for logs over several days. Without it a clock time compares the time of day.
+   */
+  day?: string;
 }
 
 type Tok =
@@ -113,6 +120,7 @@ export function parseQuery(input: string, fields: Record<string, string> = {}, o
   const errors: string[] = [];
   const toks = lex(input, errors);
   const levels = options.levels?.map((l) => l.toUpperCase());
+  const resolvedTimes: { text: string; time: number }[] = [];
   let p = 0;
 
   const termOf = (tk: Extract<Tok, { t: 'term' }>): Item | null => {
@@ -136,8 +144,12 @@ export function parseQuery(input: string, fields: Record<string, string> = {}, o
           return { term: { field, op, level: id, negate: neg } };
         }
         if (field === 'time') {
-          const t = parseQueryTime(value, options.timeZone);
+          let t = parseQueryTime(value, options.timeZone);
           if (!t) { errors.push(`${tk.field}:${op}${value} – expected a time like 09:12:30 or 2026-11-13T09:13`); return null; }
+          if ('tod' in t && options.day && /^\d{4}-\d{2}-\d{2}$/.test(options.day)) {
+            const r = parseQueryTime(`${options.day}T${value}`, options.timeZone);
+            if (r && 'time' in r) { t = r; resolvedTimes.push({ text: `${tk.field}:${op}${value}`, time: r.time }); }
+          }
           return { term: { field, op, ...t, negate: neg } };
         }
         const num = Number(value);
@@ -200,7 +212,29 @@ export function parseQuery(input: string, fields: Record<string, string> = {}, o
   } else if (branches.length > 1) {
     terms.push({ any: branches.map((b) => b.map(asTerm)), negate: false });
   }
-  return { terms, free: free.join(' '), freeRegex, errors };
+  return { terms, free: free.join(' '), freeRegex, errors, resolvedTimes };
+}
+
+/** What a parsed query does: filter lines, highlight free text, or both – for hints next to the search box. */
+export interface QueryEffect {
+  /** Some term hides lines. */
+  filters: boolean;
+  /** Free text (or `/regex/`) outside groups that is only highlighted. */
+  highlight: string;
+  /** Free text inside `( … )` or next to `OR`: it filters (the line must contain it) and is not highlighted. */
+  textFilters: string[];
+}
+
+export function queryEffect(pq: ParsedQuery): QueryEffect {
+  const textFilters: string[] = [];
+  const walk = (ts: QueryTerm[], inGroup: boolean) => {
+    for (const t of ts) {
+      if (t.any) { for (const b of t.any) walk(b, true); continue; }
+      if (inGroup && !t.field && !t.negate) textFilters.push(t.regex ? `/${t.regex.source}/` : t.text ?? '');
+    }
+  };
+  walk(pq.terms, false);
+  return { filters: pq.terms.length > 0, highlight: pq.freeRegex ? `/${pq.freeRegex.source}/` : pq.free, textFilters };
 }
 
 const wildcardCache = new Map<string, RegExp>();

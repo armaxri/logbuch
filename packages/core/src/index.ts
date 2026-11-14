@@ -5,8 +5,8 @@ export type { CompiledConfig, FormatSlot } from './compile';
 export { tryFormat, displayValue, valueMeta, fillTemplate, parseLogfmt, flattenJson } from './match';
 export { LogStore, buildSearch } from './store';
 export type { LogStoreOptions, LogSourceText, WatchStatus, SpanStats, WatchAbsence } from './store';
-export { parseQuery, termMatches, compare, flattenTerms, parseQueryTime } from './query';
-export type { ParsedQuery, ParseQueryOptions } from './query';
+export { parseQuery, termMatches, compare, flattenTerms, parseQueryTime, queryEffect } from './query';
+export type { ParsedQuery, ParseQueryOptions, QueryEffect } from './query';
 export { normalizePattern, patternOf, countPatterns, comparePatterns } from './patterns';
 export type { PatternCount, PatternDiff } from './patterns';
 export { parseCsvTable, resolveExternalMappings } from './external';
@@ -21,7 +21,7 @@ export { compileMachine, collectStates, stateOf } from './states';
 export type { CompiledMachine, MachineResult, MachineInstance, StateSegment, StateTransition } from './states';
 export { compileMetric, collectMetrics, parseMetricValue, suggestMetrics } from './metrics';
 export type { CompiledMetric, MetricSeries } from './metrics';
-export { resolveTimestamp, formatTimestamp, timeOfDay, wallToEpoch, zoneOffset, isValidZone, parseDuration, formatOffset, formatTimeOfDay } from './time';
+export { resolveTimestamp, formatTimestamp, dayOf, timeOfDay, wallToEpoch, zoneOffset, isValidZone, parseDuration, formatOffset, formatTimeOfDay } from './time';
 export {
   LineSplitter, webSocketSource, eventSourceSource, readableStreamSource, customSource, connectSource,
 } from './stream';

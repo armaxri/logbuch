@@ -572,6 +572,16 @@ export class LogStore {
   /** Time key used for ordering, ranges and the timeline: epoch ms, or ms-of-day if no dates are known. */
   timeKey(e: LogEntry): number | null { return e.ts ?? (this.hasEpoch() ? null : e.tod); }
 
+  /** True when lines carry dates (epoch timestamps), not only clock times. */
+  get hasDates(): boolean { return this.hasEpoch(); }
+
+  /** Earliest and latest timestamp (epoch ms) of the loaded lines, or null without dates. */
+  dateRange(): { min: number; max: number } | null {
+    let min = Infinity, max = -Infinity;
+    for (const e of this.entries) if (e.ts != null) { if (e.ts < min) min = e.ts; if (e.ts > max) max = e.ts; }
+    return min <= max ? { min, max } : null;
+  }
+
   private epochKnown: boolean | null = null;
   private hasEpoch(): boolean {
     if (this.epochKnown === null || this.entries.length < 50) {

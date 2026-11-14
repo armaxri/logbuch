@@ -1,5 +1,5 @@
 import {
-  LogStore, BUILTIN_REDACTIONS, compileRedactions, type CompiledRedaction, redactJson, redactRulesFromText, redactRulesToText, type RedactRule, collectMetrics, collectStates, compileMachine, type CompiledMachine, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, flattenTerms, formatOffset, levelAlias, parseDuration, parseQueryTime, type ParsedQuery, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
+  LogStore, BUILTIN_REDACTIONS, compileRedactions, type CompiledRedaction, redactJson, redactRulesFromText, redactRulesToText, type RedactRule, collectMetrics, collectStates, compileMachine, type CompiledMachine, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, flattenTerms, formatOffset, formatTimestamp, dayOf, queryEffect, levelAlias, parseDuration, parseQueryTime, type ParsedQuery, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
   type CompiledMetric, type MetricDefinition, type StateMachineDefinition, stateOf,
   type ColumnDefinition, type FormatDefinition, type LogEntry, type LogSource, type LogSourceText, type LogbuchConfig,
   type DisplayMode, type PatternDiff, type QueryResult, type QueryState, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition,
@@ -838,9 +838,12 @@ export class LogbuchViewer extends HTMLElement {
       }
       target = best ?? entries[0];
     } else {
-      const z = this.timeZone;
-      const t = parseQueryTime(g.time, z === 'source' ? this.store.config.time?.sourceTimeZone ?? 'UTC' : z === 'utc' ? 'UTC' : z);
+      const z = this.timeZone, zone = this.queryZone();
+      let t = parseQueryTime(g.time, zone);
       if (!t) return `“${g.time}” is no time – e.g. 09:12:30 or 2026-11-13T09:13`;
+      // several days: a clock time means that time on the day of the selected line (or of the time range, or the first day)
+      const ref = 'tod' in t ? this.referenceDay(zone) : undefined;
+      if (ref) t = parseQueryTime(`${ref.day}T${g.time}`, zone) ?? t;
       if ('time' in t) {
         target = entries.find((e) => { const k = this.store.timeKey(e); return k != null && k >= t.time; });
         if (!target) return 'The log ends before that time';
@@ -948,14 +951,42 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   private pqCache: { key: string; pq: ParsedQuery } | null = null;
-  /** The search box parsed with the query language (cached per text, aliases, levels and display zone). */
-  private parsedQuery(text = this.search.query): ParsedQuery {
+  /** The day that times without a date in the query refer to, fixed when the query text changes. */
+  private queryDay: { query: string; zone: string; first?: LogEntry; day?: string; why?: string } | null = null;
+
+  /** Zone in which typed times are read: the display zone (as logged: the source zone). */
+  private queryZone(): string {
     const z = this.timeZone;
-    const timeZone = z === 'source' ? this.store.config.time?.sourceTimeZone ?? 'UTC' : z === 'utc' ? 'UTC' : z;
+    return z === 'source' ? this.store.config.time?.sourceTimeZone ?? 'UTC' : z === 'utc' ? 'UTC' : z;
+  }
+
+  /**
+   * For logs over several days: the day a clock time without date refers to – the day of the selected line, else
+   * the start of the time range, else the first day of the log. Undefined for logs of one day (or without dates).
+   */
+  private referenceDay(zone: string): { day: string; why: string } | undefined {
+    const r = this.store.hasDates ? this.store.dateRange() : null;
+    if (!r || dayOf(r.min, zone) === dayOf(r.max, zone)) return undefined;
+    const sel = this.selected !== null ? this.store.entries.find((e) => e.id === this.selected) : undefined;
+    if (sel?.ts != null) return { day: dayOf(sel.ts, zone), why: 'day of the selected line' };
+    if (this.timeRange.from != null && this.timeRange.from > 86400000) return { day: dayOf(this.timeRange.from, zone), why: 'start of the time range' };
+    return { day: dayOf(r.min, zone), why: 'first day of the log' };
+  }
+
+  /** The search box parsed with the query language (cached per text, aliases, levels, display zone and day). */
+  private parsedQuery(text = this.search.query): ParsedQuery {
+    const timeZone = this.queryZone();
     const aliases = this.store.fieldAliases();
     const levels = this.store.compiled.levelOrder;
-    const key = JSON.stringify([text, aliases, levels, timeZone]);
-    if (this.pqCache?.key !== key) this.pqCache = { key, pq: parseQuery(text, aliases, { levels, timeZone }) };
+    let day: string | undefined;
+    if (/\d:\d\d/.test(text)) {
+      // fixed while the text stays the same, so clicking another line does not change the filter under the user
+      const first = this.store.entries[0];
+      if (this.queryDay?.query !== text || this.queryDay.zone !== timeZone || this.queryDay.first !== first) this.queryDay = { query: text, zone: timeZone, first, ...this.referenceDay(timeZone) };
+      day = this.queryDay.day;
+    }
+    const key = JSON.stringify([text, aliases, levels, timeZone, day]);
+    if (this.pqCache?.key !== key) this.pqCache = { key, pq: parseQuery(text, aliases, { levels, timeZone, day }) };
     return this.pqCache.pq;
   }
 
@@ -1415,12 +1446,14 @@ export class LogbuchViewer extends HTMLElement {
       <div class="search" data-k="searchBox">
         <input data-k="q" placeholder="Search or filter: level:error -module:mqtt &quot;text&quot; /regex/ (Enter: next match)" spellcheck="false" autocomplete="off">
         <span class="cnt" data-k="qcnt"></span>
+        <span class="qmode" data-k="qmode"></span>
         <button class="tg" data-t="caseSensitive" title="Match case">Aa</button>
         <button class="tg" data-t="wholeWord" title="Whole word">\\b</button>
         <button class="tg" data-t="regex" title="Regular expression">.*</button>
         <button class="tg tg-only" data-t="onlyMatches" title="Only matches: hide lines without the free text (off: matches are only highlighted)">⏷<span class="tb-l"> Only matches</span></button>
         <div class="qsug" data-k="qsug"></div>
         <div class="qerr" data-k="qerr" role="alert"></div>
+        <div class="qinfo" data-k="qinfo" aria-live="polite"></div>
       </div>
       <select class="tb-opt1" data-k="ctxSel" title="Context lines around every visible line (like grep -C)">
         <option value="0">±0</option><option value="2">±2</option><option value="5">±5</option><option value="10">±10</option><option value="25">±25</option>
@@ -1939,6 +1972,7 @@ export class LogbuchViewer extends HTMLElement {
     this.els.searchBox.title = err ?? (this.noHits ? `No visible line contains “${search.query}”` : 'Free text is highlighted (“Only matches” hides the other lines). Filters: field:value, -field:value, field:a,b, field:pre*, status:>=500, level:>=warn, time:>09:12, a OR b, ( … ), -"text", /regex/');
     const qerr = err ? `${this.queryErrors.length && !this.result.searchError ? 'Query not applied – ' : ''}${err}` : '';
     if (this.els.qerr.textContent !== qerr) this.els.qerr.textContent = qerr;
+    this.renderQueryEffect(!!err);
     this.renderBanner();
     this.renderFormats(); this.renderWatches(); this.renderMetricList(); this.renderMachineList(); this.renderBookmarks(); this.renderFacets(); this.renderChips(); this.renderTimeline(); this.renderHeader(); this.renderRows(); this.renderStatus(); this.renderSearchCount();
     // a held mouse button or selected text in the table: do not scroll the rows away under the user
@@ -2731,6 +2765,36 @@ export class LogbuchViewer extends HTMLElement {
     if (!this.colOrder.length) return keys;
     const known = this.colOrder.filter((k) => keys.includes(k));
     return [...known, ...keys.filter((k) => !known.includes(k))];
+  }
+
+  /** Badge and hint in the search box: does the query filter, highlight or both; dates of times without a date. */
+  private renderQueryEffect(bad: boolean) {
+    const { qmode, qinfo } = this.els;
+    let mode = '', tip = '', info = '';
+    if (this.search.query.trim() && !bad) {
+      const lines: string[] = [];
+      if (this.querySyntax) {
+        const pq = this.parsedQuery();
+        const fx = queryEffect(pq);
+        mode = fx.filters && fx.highlight ? 'filter + highlight' : fx.filters ? 'filter' : 'highlight';
+        if (fx.filters) lines.push(`<b>Filters</b> the lines${this.onlyMatches && fx.highlight ? ' (and “Only matches” hides lines without the free text)' : ''}.`);
+        if (fx.highlight) lines.push(`<b>Highlights</b> <code>${esc(short(fx.highlight, 60))}</code>${this.onlyMatches ? ' and hides other lines (Only matches)' : ' – other lines stay (⏷ Only matches hides them)'}.`);
+        if (fx.textFilters.length) lines.push(`Free text inside <code>( … )</code> or next to <code>OR</code> is a condition, not a highlight: ${fx.textFilters.map((t) => `<code>${esc(short(t, 30))}</code>`).join(', ')} – lines are kept when they contain it as the group / <code>OR</code> says.`);
+        if (pq.resolvedTimes.length) {
+          const why = this.queryDay?.why ?? '';
+          for (const r of pq.resolvedTimes) lines.push(`<code>${esc(r.text)}</code> → ${esc(formatTimestamp(r.time, this.queryZone()).replace(/\.000(Z?)$/, '$1'))}${why ? ` (${esc(why)}; write a date to choose another day)` : ''}`);
+        }
+      } else {
+        mode = this.onlyMatches ? 'filter' : 'highlight';
+        lines.push(this.onlyMatches ? 'Only lines containing the text are shown (query syntax is off).' : 'The text is highlighted, lines are not filtered (query syntax is off).');
+      }
+      if (this.onlyMatches && mode === 'highlight') mode = 'filter';
+      info = lines.join('<br>');
+      tip = info.replace(/<[^>]+>/g, '');
+    }
+    if (qmode.textContent !== mode) { qmode.textContent = mode; qmode.className = `qmode${mode ? ` m-${mode.startsWith('filter') ? 'f' : 'h'}` : ''}`; }
+    qmode.title = tip;
+    if (qinfo.innerHTML !== info) qinfo.innerHTML = info;
   }
 
   private renderSearchCount() {

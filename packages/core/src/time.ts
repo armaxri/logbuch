@@ -134,6 +134,11 @@ export function formatTimestamp(epoch: number, zone: string): string {
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}.${pad(d.getUTCMilliseconds(), 3)}`;
 }
 
+/** The calendar day (`YYYY-MM-DD`) of an instant in `utc`, `local` or an IANA zone. */
+export function dayOf(epoch: number, zone: string): string {
+  return formatTimestamp(epoch, zone).slice(0, 10);
+}
+
 export function isValidZone(zone: string): boolean {
   if (['source', 'utc', 'local'].includes(zone.toLowerCase())) return true;
   try { new Intl.DateTimeFormat('en', { timeZone: zone }); return true; } catch { return false; }
