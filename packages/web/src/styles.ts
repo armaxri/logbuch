@@ -424,6 +424,8 @@ li:hover .wb{opacity:1}
 .dhelp code{font:11.5px var(--lb-mono)}
 .ex{border:1px solid var(--lb-line2);background:var(--lb-bg);color:var(--lb-fg);border-radius:12px;padding:1px 9px;margin:2px 2px 2px 0;font:11.5px var(--lb-ui);cursor:pointer}
 .ex:hover{border-color:var(--lb-accent)}
+.badge.outline{background:transparent;border:1px solid;height:15px}
+.badge.plain{background:transparent;font-size:14px;font-weight:600;padding:0}
 .row.synced{animation:lbSync .9s ease-out}
 @keyframes lbSync{from{background:color-mix(in srgb,var(--lb-accent) 45%,transparent)}to{background:transparent}}
 `;

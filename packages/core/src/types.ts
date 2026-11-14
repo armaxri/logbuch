@@ -101,6 +101,12 @@ export interface LevelDefinition {
 
 export type ColumnRender = 'text' | 'badge' | 'tag' | 'time' | 'location';
 
+/**
+ * Look of badge and tag cells: `filled` coloured box, `outline` coloured border, `plain` only the text or emoji
+ * (text in the colour), `auto` = plain for emoji, filled for text.
+ */
+export type BadgeStyle = 'auto' | 'filled' | 'outline' | 'plain';
+
 export interface ColumnDefinition {
   field?: string;
   label?: string;
@@ -115,6 +121,8 @@ export interface ColumnDefinition {
   mapped?: boolean;
   /** Hidden columns are parsed and shown in the detail panel only. Default true. */
   visible?: boolean;
+  /** Badge/tag look of this column (overrides the global `badgeStyle`). */
+  badgeStyle?: BadgeStyle;
 }
 
 export interface FacetDefinition {
@@ -275,6 +283,8 @@ export interface LogbuchConfig {
   views?: ViewDefinition[];
   /** Values to chart over time (see `MetricDefinition`). */
   metrics?: MetricDefinition[];
+  /** Default look of badge and tag cells (level etc.): auto (default), filled, outline or plain. */
+  badgeStyle?: BadgeStyle;
   /** State machines shown as lanes over time (see `StateMachineDefinition`). */
   stateMachines?: StateMachineDefinition[];
   /**

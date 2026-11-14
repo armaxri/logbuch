@@ -407,6 +407,15 @@
           },
           "visible": {
             "type": "boolean"
+          },
+          "badgeStyle": {
+            "enum": [
+              "auto",
+              "filled",
+              "outline",
+              "plain"
+            ],
+            "description": "Badge/tag look: auto (emoji without box, text in a box), filled box, outline, plain (only the emoji or text)."
           }
         }
       }
@@ -793,6 +802,15 @@
           ]
         }
       ]
+    },
+    "badgeStyle": {
+      "enum": [
+        "auto",
+        "filled",
+        "outline",
+        "plain"
+      ],
+      "description": "Badge/tag look: auto (emoji without box, text in a box), filled box, outline, plain (only the emoji or text)."
     }
   }
 }

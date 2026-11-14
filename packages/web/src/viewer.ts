@@ -2,7 +2,7 @@ import {
   LogStore, BUILTIN_REDACTIONS, compileRedactions, type CompiledRedaction, redactJson, redactRulesFromText, redactRulesToText, type RedactRule, collectMetrics, collectStates, compileMachine, type CompiledMachine, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, flattenTerms, formatOffset, formatTimestamp, dayOf, queryEffect, levelAlias, parseDuration, parseQueryTime, type ParsedQuery, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
   type CompiledMetric, type MetricDefinition, type StateMachineDefinition, stateOf,
   type ColumnDefinition, type FormatDefinition, type LogEntry, type LogSource, type LogSourceText, type LogbuchConfig,
-  type DisplayMode, type PatternDiff, type QueryResult, type QueryState, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition,
+  type BadgeStyle, type DisplayMode, type PatternDiff, type QueryResult, type QueryState, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition,
 } from '@logbuch/core';
 import { BUILTIN_FORMATS, withDefaults } from '@logbuch/formats';
 import { STYLES } from './styles';
@@ -90,6 +90,8 @@ export interface ViewerState {
   details?: { height?: number; collapsed?: boolean; hidden?: boolean };
   /** Display override per field and for all fields (alias/original). */
   displayModes?: Record<string, DisplayMode>;
+  /** Badge look per column key, chosen in the column menu. */
+  badgeStyles?: Record<string, BadgeStyle>;
   displayAll?: DisplayMode;
   /** Charts added in the UI (configured ones come from `config.metrics`). */
   metrics?: MetricDefinition[];
@@ -300,6 +302,7 @@ export class LogbuchViewer extends HTMLElement {
   private compiledMachines: { key: string; list: CompiledMachine[] } = { key: '', list: [] };
   private runtimeMachines: StateMachineDefinition[] = [];
   private hiddenMachines = new Set<string>();
+  private badgeStyles: Record<string, BadgeStyle> = {};
   /** Collapsed sidebar sections (ids like "watches", "charts", "facet:host"). */
   private collapsed = new Set<string>();
   private dialogs!: Dialogs;
@@ -559,6 +562,7 @@ export class LogbuchViewer extends HTMLElement {
       panelsHeight: this.panelsHeight,
       timeMode: this.timeMode === 'dim' ? undefined : 'hide',
       collapsed: this.collapsed.size ? [...this.collapsed] : undefined,
+      badgeStyles: Object.keys(this.badgeStyles).length ? { ...this.badgeStyles } : undefined,
       hiddenWatches: this.store.hiddenConfigWatches.length ? this.store.hiddenConfigWatches.map((w) => w.name) : undefined,
       stateMachines: this.runtimeMachines.length ? this.runtimeMachines.map((m) => structuredClone(m)) : undefined,
       hiddenStateMachines: this.hiddenMachines.size ? [...this.hiddenMachines] : undefined,
@@ -609,6 +613,7 @@ export class LogbuchViewer extends HTMLElement {
     this.panelsHeight = st.panelsHeight;
     this.timeMode = st.timeMode === 'hide' ? 'hide' : 'dim';
     this.collapsed = new Set(st.collapsed ?? []);
+    this.badgeStyles = { ...(st.badgeStyles ?? {}) };
     for (const n of st.hiddenWatches ?? []) this.store.setWatchHidden(n, true);
     this.runtimeMachines = (st.stateMachines ?? []).map((m) => structuredClone(m));
     this.hiddenMachines = new Set(st.hiddenStateMachines ?? []);
@@ -2837,7 +2842,13 @@ export class LogbuchViewer extends HTMLElement {
         if (q && !v.value.toLowerCase().includes(q) && !v.label.toLowerCase().includes(q)) continue;
         if (shown >= 300) { hidden++; continue; }
         shown++;
-        const badge = v.badge ? `<span class="badge" style="background:${esc(v.color)}">${esc(v.badge)}</span>` : '';
+        let badge = '';
+        if (v.badge) {
+          // same look as the table column of this field (badge setting applies everywhere)
+          const look = this.badgeLook(this.columnsAll().find((c) => c.field === fr.field) ?? { field: fr.field }, v.badge);
+          const css = look === 'filled' ? `background:${v.color}` : look === 'outline' ? `border-color:${v.color};color:${v.color}` : `color:${v.color}`;
+          badge = `<span class="badge ${look}" style="${esc(css)}">${esc(v.badge)}</span>`;
+        }
         html += `<li class="${v.count ? '' : 'zero'}" data-f="${esc(fr.field)}" data-v="${esc(v.value)}" title="Click: toggle · Alt/⌘-click: only this · Right-click: more"><input type="checkbox" ${v.excluded ? '' : 'checked'} aria-label="${esc(`${fr.label}: ${v.label} (${fmtN(v.count)})`)}">${badge}<span class="lbl">${esc(v.label)}</span><span class="c">${fmtN(v.count)}</span></li>`;
       }
       if (hidden) html += `<li class="more">+${hidden} more – use the filter</li>`;
@@ -3022,12 +3033,17 @@ export class LogbuchViewer extends HTMLElement {
       case 'badge': {
         if (v == null) return `<div role="gridcell" data-c="${ci}"></div>`;
         const m = this.store.meta(e, c.field!, v);
-        return `<div role="gridcell" data-c="${ci}"><span class="badge" style="background:${esc(m?.color ?? '#8592a6')}" title="${esc(this.store.display(e, c.field!, v))}">${esc(m?.badge ?? v)}</span></div>`;
+        const text = m?.badge ?? v, color = m?.color ?? '#8592a6';
+        const look = this.badgeLook(c, text);
+        const css = look === 'filled' ? `background:${color}` : look === 'outline' ? `border-color:${color};color:${color}` : `color:${color}`;
+        return `<div role="gridcell" data-c="${ci}"><span class="badge ${look}" style="${esc(css)}" title="${esc(this.store.display(e, c.field!, v))}">${esc(text)}</span></div>`;
       }
       case 'tag': {
         if (v == null) return `<div role="gridcell" data-c="${ci}"></div>`;
         const h = hue(v);
-        return `<div role="gridcell" data-c="${ci}"><span class="tag" style="color:hsl(${h} 70% var(--lb-tag-l));border-color:hsl(${h} 50% var(--lb-tag-b))" title="${esc(this.store.display(e, c.field!, v))}">${esc(v)}</span></div>`;
+        const look = this.badgeLook(c, v, 'outline');
+        const css = look === 'filled' ? `background:hsl(${h} 55% 45%);color:#fff;border-color:transparent` : look === 'plain' ? `color:hsl(${h} 70% var(--lb-tag-l));border-color:transparent;padding:0` : `color:hsl(${h} 70% var(--lb-tag-l));border-color:hsl(${h} 50% var(--lb-tag-b))`;
+        return `<div role="gridcell" data-c="${ci}"><span class="tag" style="${css}" title="${esc(this.store.display(e, c.field!, v))}">${esc(v)}</span></div>`;
       }
       case 'time': {
         const ai = this.anchorFor(e);
@@ -4516,10 +4532,26 @@ export class LogbuchViewer extends HTMLElement {
     this.toast(`Format “${esc(def.name)}” deleted`, { undo: () => { const l = [...(this.userConfig.formats ?? [])]; l.splice(Math.min(i, l.length), 0, def); apply(l); } });
   }
 
+  /** Resolved badge look: column menu choice > column config > global config > auto. */
+  private badgeLook(c: ColumnDefinition, text: string, auto: Exclude<BadgeStyle, 'auto'> = 'filled'): Exclude<BadgeStyle, 'auto'> {
+    const s = this.badgeStyles[this.colKey(c)] ?? c.badgeStyle ?? this.store.config.badgeStyle ?? 'auto';
+    if (s !== 'auto') return s;
+    return /\p{Extended_Pictographic}/u.test(text) ? 'plain' : auto;
+  }
+
+  private badgeMenu(col: ColumnDefinition): MenuItem {
+    const k = this.colKey(col);
+    const cur = this.badgeStyles[k];
+    const set = (s: BadgeStyle | undefined) => { if (s) this.badgeStyles[k] = s; else delete this.badgeStyles[k]; this.lastFacetHtml = ''; this.renderRows(); this.renderFacets(); this.stateChanged(); };
+    const opts: [BadgeStyle | undefined, string][] = [[undefined, `As configured (${col.badgeStyle ?? this.store.config.badgeStyle ?? 'auto'})`], ['auto', 'Automatic: emoji without box, text in a box'], ['plain', 'Only emoji / text, no background'], ['outline', 'Coloured outline'], ['filled', 'Coloured box']];
+    return { label: 'Badge background', submenu: opts.map(([s, label]) => ({ label, checked: cur === s, action: () => set(s) })) };
+  }
+
   private columnMenu(col?: ColumnDefinition): MenuItem[] {
     const items: MenuItem[] = [];
     if (col) {
       items.push({ label: `Hide "${col.label ?? col.field}"`, action: () => { this.hideColumn(this.colKey(col)); } });
+      if (col.render === 'badge' || col.render === 'tag') items.push(this.badgeMenu(col));
       if (col.field && !['time', 'level'].includes(col.render ?? '') && col.render !== 'badge' && col.render !== 'time') items.push(this.displayMenu(col.field));
       if ((col.field === 'duration' || col.field === 'span') && this.store.spanNames.length) items.push({ label: 'Span analysis…', action: () => this.showSpans() });
       items.push({ sep: true });

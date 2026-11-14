@@ -370,3 +370,16 @@ Hosts without file inputs cancel `logbuch:pick-files` (*Open log files…*) and 
 - **Jumping:** **E** / **⇧E** selects the next / previous visible error (ERROR and worse), **W** / **⇧W** the next / previous warning, **H** / **⇧H** the next / previous hit of the current watch (the one whose ‹ › or row you used last in the Watches list – underlined –, otherwise the watch of the selected line). **Ctrl/⌘ G** (**⋯ → Go to line or time…**) takes a line number (`1200`) or a time – `09:12:30` (first line at or after that clock time; in a log over several days on the day of the selected line) or `2026-11-13T09:13` – in the display time zone; a line hidden by filters is shown in context (undoable). All keys are listed under **?**. In code: `viewer.goTo(text)`, `viewer.jumpLevel('error' | 'warn', 1 | -1)`.
 - **Ctrl/⌘ F** focuses the search box also when nothing in the page has the focus yet (e.g. right after loading).
 - **Live data and the mouse:** while the mouse button is held in the table or text is selected there, new lines do not scroll the table, so clicks, double-clicks and copying text work while lines arrive. Clicking a line stops following (**Follow** or End resumes).
+
+## Badge look
+
+Level (and other `badge`/`tag`) cells can be shown with or without a coloured background:
+
+| `badgeStyle` | Look |
+| --- | --- |
+| `auto` (default) | an emoji alone, without box; a text badge such as `ERR` in its coloured box |
+| `plain` | only the emoji or text (text in the level colour), never a background |
+| `outline` | coloured border |
+| `filled` | coloured box |
+
+Set it for everything with the top-level `"badgeStyle"`, per column with `"badgeStyle"` in a column definition, or in the UI: right-click the column header → **Badge background** (saved per column in the state).
