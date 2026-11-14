@@ -420,8 +420,13 @@ export interface FacetResult {
 
 export interface QueryResult {
   view: LogEntry[];
-  /** Indices into `view` that match the search. */
+  /**
+   * Indices into `view` that match the search. With `collapseRepeats`, the first line of a folded run that hides
+   * matching lines is included as well (see `repeats[…].hits`).
+   */
   matches: number[];
+  /** Matching lines hidden inside folded runs (`collapseRepeats`). */
+  hiddenMatches: number;
   facets: FacetResult[];
   /** format id → number of entries */
   formatCounts: Map<string, number>;
@@ -429,8 +434,11 @@ export interface QueryResult {
   searchError?: string;
   /** Ids of entries that are only shown as context lines. */
   contextIds: Set<number>;
-  /** With `collapseRepeats`: first line id → length of its run of repeated lines, and whether it is expanded. */
-  repeats: Map<number, { count: number; expanded: boolean }>;
+  /**
+   * With `collapseRepeats`: first line id → length of its run of repeated lines, whether it is expanded and – when
+   * folded – how many of its hidden lines match the search (`hits`). With `onlyMatches` and a search nothing is folded.
+   */
+  repeats: Map<number, { count: number; expanded: boolean; hits?: number }>;
   total: number;
   unparsed: number;
 }

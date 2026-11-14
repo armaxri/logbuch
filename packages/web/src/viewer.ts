@@ -2728,7 +2728,8 @@ export class LogbuchViewer extends HTMLElement {
 
   private renderSearchCount() {
     const r = this.result!;
-    this.els.qcnt.textContent = this.search.query ? (r.searchError || this.queryErrors.length ? 'invalid' : this.noHits ? 'no match' : r.matches.length || !this.queryTermsActive() ? `${this.matchIndex >= 0 ? this.matchIndex + 1 : 0}/${fmtN(r.matches.length)}` : '') : '';
+    this.els.qcnt.textContent = this.search.query ? (r.searchError || this.queryErrors.length ? 'invalid' : this.noHits ? 'no match' : r.matches.length || !this.queryTermsActive() ? `${this.matchIndex >= 0 ? this.matchIndex + 1 : 0}/${fmtN(r.matches.length)}${r.hiddenMatches ? ` +${fmtN(r.hiddenMatches)} folded` : ''}` : '') : '';
+    this.els.qcnt.title = r.hiddenMatches ? `${plural(r.hiddenMatches, 'match is', 'matches are')} inside folded repeats (× n) – Enter unfolds them` : '';
   }
 
   private renderTimeSelect() {
@@ -2980,7 +2981,8 @@ export class LogbuchViewer extends HTMLElement {
         const txt = this.cellText(e, c);
         let extra = c.field === 'msg' && e.extra ? `<span class="more-l">⤵ ${e.extra.length}</span>` : '';
         const rep = c.field === 'msg' ? this.result?.repeats.get(e.id) : undefined;
-        const repHtml = !rep ? '' : `<button class="rep${rep.expanded ? ' open' : ''}" data-rep="${e.id}" title="${rep.expanded ? 'Collapse these lines again' : `${rep.count - 1} more lines with the same message pattern follow – click to show them`}">${rep.expanded ? '▾' : '▸'} × ${fmtN(rep.count)}</button>`;
+        const hits = rep?.hits ? ` – ${plural(rep.hits, 'of them matches', 'of them match')} the search (Enter steps into them)` : '';
+        const repHtml = !rep ? '' : `<button class="rep${rep.expanded ? ' open' : ''}${rep.hits ? ' hits' : ''}" data-rep="${e.id}" title="${rep.expanded ? 'Collapse these lines again' : `${rep.count - 1} more lines with the same message pattern follow${hits} – click to show them`}">${rep.expanded ? '▾' : '▸'} × ${fmtN(rep.count)}${rep.hits ? `<span class="rep-hits">${fmtN(rep.hits)} 🔍</span>` : ''}</button>`;
         if (c.field === 'msg' && e.fields.duration && this.hiddenColumns.has('duration')) extra += `<span class="dur">⏱ ${esc(this.store.display(e, 'duration'))}${e.fields.span ? ` · ${esc(e.fields.span)}` : ''}</span>`;
         const cls = c.render === 'location' && txt ? ' class="cl"' : c.field === 'msg' ? ' class="msgc"' : '';
         const tip = c.render === 'location' && txt ? `${txt} – double-click to open` : txt;
@@ -3321,10 +3323,24 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   private nextMatch(dir: 1 | -1) {
-    const m = this.result?.matches;
+    let m = this.result?.matches;
     if (!m?.length) return;
     this.matchIndex = dir < 0 ? (this.matchIndex <= 0 ? m.length - 1 : this.matchIndex - 1) : (this.matchIndex + 1) % m.length;
-    const i = m[this.matchIndex];
+    let i = m[this.matchIndex];
+    // a folded run that hides matches: unfold it and step to its first (backwards: last) match
+    const head = this.result!.view[i];
+    const rep = this.result!.repeats.get(head.id);
+    if (rep?.hits && !rep.expanded) {
+      this.expandedRuns.add(head.id);
+      this.refresh();
+      m = this.result!.matches;
+      const at = this.result!.view.indexOf(head);
+      let k = m.findIndex((x) => x >= at);
+      if (dir < 0) { const endAt = at + rep.count; for (let j = m.length - 1; j >= 0; j--) if (m[j] < endAt) { k = j; break; } }
+      if (k < 0) return;
+      this.matchIndex = k;
+      i = m[k];
+    }
     this.follow = false; this.syncFollow();
     this.clickSelect(i, {} as MouseEvent);
     this.scrollToIndex(i);

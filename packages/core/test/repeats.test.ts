@@ -32,4 +32,21 @@ describe('collapse repeats', () => {
     expect(f.view.map((e) => e.fields.msg)).toEqual(['cache miss key=1', 'slow']);
     expect(s.query({}).repeats.size).toBe(0);
   });
+
+  it('counts search hits hidden in folded runs and never folds with “only matches”', () => {
+    const s = new LogStore(config);
+    s.load(lines);
+    const r = s.query({ collapseRepeats: true, search: { query: 'key=3' } });
+    const head = s.entries[1];
+    expect(r.repeats.get(head.id)).toEqual({ count: 3, expanded: false, hits: 1 });
+    expect(r.hiddenMatches).toBe(1);
+    // the folded run is a match at its first line
+    expect(r.matches.map((i) => r.view[i].fields.msg)).toEqual(['cache miss key=1']);
+    const open = s.query({ collapseRepeats: true, search: { query: 'key=3' }, expanded: new Set([head.id]) });
+    expect(open.hiddenMatches).toBe(0);
+    expect(open.matches.map((i) => open.view[i].fields.msg)).toEqual(['cache miss key=3']);
+    const only = s.query({ collapseRepeats: true, onlyMatches: true, search: { query: 'cache' } });
+    expect(only.view).toHaveLength(4);
+    expect(only.repeats.size).toBe(0);
+  });
 });

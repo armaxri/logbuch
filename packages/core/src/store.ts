@@ -772,8 +772,10 @@ export class LogStore {
       for (let pos = 0; pos < entries.length; pos++) if (keep[pos]) view.push(entries[pos]);
     }
 
-    const repeats = new Map<number, { count: number; expanded: boolean }>();
-    if (state.collapseRepeats && view.length > 1) {
+    const repeats = new Map<number, { count: number; expanded: boolean; hits?: number }>();
+    let hiddenMatches = 0;
+    // with “only matches” every line is a hit: folding would hide hits, so runs stay unfolded
+    if (state.collapseRepeats && !searchFilter && view.length > 1) {
       const out: LogEntry[] = [];
       for (let i = 0; i < view.length;) {
         const h = view[i];
@@ -789,7 +791,10 @@ export class LogStore {
         out.push(h);
         if (j - i > 1) {
           const expanded = !!state.expanded?.has(h.id);
-          repeats.set(h.id, { count: j - i, expanded });
+          let hits = 0;
+          if (!expanded && re) for (let k = i + 1; k < j; k++) if (test(view[k])) hits++;
+          repeats.set(h.id, hits ? { count: j - i, expanded, hits } : { count: j - i, expanded });
+          hiddenMatches += hits;
           if (expanded) for (let k = i + 1; k < j; k++) out.push(view[k]);
         }
         i = j;
@@ -799,7 +804,8 @@ export class LogStore {
     }
 
     const matches: number[] = [];
-    if (re) for (let i = 0; i < view.length; i++) if (test(view[i])) matches.push(i);
+    // a folded run with hits counts as a match at its first line (stepping to it unfolds it)
+    if (re) for (let i = 0; i < view.length; i++) if (test(view[i]) || (hiddenMatches && repeats.get(view[i].id)?.hits)) matches.push(i);
 
     const facets: FacetResult[] = facetsDef.map((fd, i) => {
       const values = this.sortValues(fd.field, [...firsts[i].keys()]).map((v): FacetValue => {
@@ -813,7 +819,7 @@ export class LogStore {
       return { field: fd.field, label: fd.label ?? fd.field, search: !!fd.search, values };
     });
 
-    return { view, matches, facets, formatCounts, searchRegex: re, searchError: error, total: entries.length, unparsed, contextIds, repeats };
+    return { view, matches, hiddenMatches, facets, formatCounts, searchRegex: re, searchError: error, total: entries.length, unparsed, contextIds, repeats };
   }
 
   /** Does an entry satisfy a query term (including OR groups and comparisons)? */

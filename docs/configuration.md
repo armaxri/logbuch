@@ -327,7 +327,7 @@ Repeating the current state is not a transition. Lanes follow the filters; hover
 
 ## Collapse repeats
 
-**⋯ → Collapse repeated lines (× n)** folds consecutive visible lines with the same message pattern (the `pattern` field: numbers, ids, addresses and times masked) and the same level into their first line, which shows **▸ × n**. Click it to show the run (**▾ × n** folds it again). It works on the filtered view, so hiding other lines can join runs. The setting is saved in the state (`collapseRepeats`); in code `viewer.setCollapseRepeats(true)`, in the core `store.query({ collapseRepeats: true, expanded })` with `result.repeats`.
+**⋯ → Collapse repeated lines (× n)** folds consecutive visible lines with the same message pattern (the `pattern` field: numbers, ids, addresses and times masked) and the same level into their first line, which shows **▸ × n**. Click it to show the run (**▾ × n** folds it again). It works on the filtered view, so hiding other lines can join runs. A folded run that hides lines matching the search shows how many (**▸ × 6 `2 🔍`**), its first line is marked as a match and the search counter adds *+n folded*; Enter (or ↓ in the search box' next match) unfolds the run and selects its first hidden match (⇧ Enter: the last). With **Only matches** every visible line is a hit, so nothing is folded then. The setting is saved in the state (`collapseRepeats`); in code `viewer.setCollapseRepeats(true)`, in the core `store.query({ collapseRepeats: true, expanded })` with `result.repeats`.
 
 ## Context menus
 
