@@ -1,6 +1,6 @@
 import type { LogEntry, LogSource, LogbuchConfig } from '@logbuch/core';
 import { LogbuchViewer } from './viewer';
-import { esc } from './util';
+import { cleanMenu, esc, menuHtml, type MenuItem } from './util';
 
 export type SplitLayout = 'tabs' | 'columns' | 'rows';
 
@@ -47,6 +47,19 @@ logbuch-viewer{flex:1;min-height:0;height:auto}
 :host([theme=light]) .tab.on,:host([theme=light]) .seg button{background:var(--logbuch-panel2,#fff);border-color:var(--logbuch-line2,#cdd4de)}
 :host([theme=light]) .pane .ph b{color:var(--logbuch-fg,#1f2630)}
 :host([theme=light]) .seg button.on{background:var(--logbuch-accent-strong,#2f6fd6);color:#fff}
+:host{position:relative}
+.ctx{position:absolute;z-index:40;min-width:200px;max-width:340px;background:var(--logbuch-panel,#151a21);border:1px solid var(--logbuch-line2,#323c4b);border-radius:8px;padding:4px;box-shadow:0 10px 34px #000b;display:none}
+.ctx.on{display:block}
+.mi{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;color:inherit;text-align:left;padding:4px 8px;border-radius:5px;cursor:pointer;font:inherit;font-size:12.5px}
+.mi:hover:not([disabled]),.mi:focus{background:var(--logbuch-accent-strong,#2f6fd6);color:#fff;outline:none}
+.mi[disabled]{opacity:.45;cursor:default}
+.mc{width:12px;flex:none;color:var(--logbuch-accent,#5aa9ff)}
+.mi:hover .mc,.mi:focus .mc{color:#fff}
+.ml{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mh{color:var(--logbuch-muted,#8592a6);font-size:11px}
+.msep{height:1px;background:var(--logbuch-line2,#323c4b);margin:4px 6px}
+.mhead{color:var(--logbuch-muted,#8592a6);font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;padding:5px 8px 2px}
+:host([theme=light]) .ctx{background:var(--logbuch-panel,#fff);border-color:var(--logbuch-line2,#cdd4de);box-shadow:0 10px 30px #0003}
 `;
 
 /**
@@ -75,7 +88,8 @@ export class LogbuchSplit extends HTMLElement {
       <div class="bar"><div class="tabs" part="tabs"></div><span class="undo" hidden></span>
         <span class="seg" title="Layout"><button data-l="tabs">Tabs</button><button data-l="columns">Side by side</button><button data-l="rows">Stacked</button></span>
         <label class="sync" title="Selecting a line in one log shows the same time in the others"><input type="checkbox" checked> Sync time</label></div>
-      <div class="body" part="body"></div>`;
+      <div class="body" part="body"></div><div class="ctx" role="menu"></div>`;
+    this.bindMenu();
     this.shadow.querySelector('.seg')!.addEventListener('click', (e) => {
       const l = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-l]')?.dataset.l;
       if (l) this.layout = l as SplitLayout;
@@ -89,6 +103,108 @@ export class LogbuchSplit extends HTMLElement {
       this.active = +tab.dataset.i!;
       this.render();
     });
+    this.render();
+  }
+
+  private menuItems: MenuItem[] = [];
+  private menuBack: HTMLElement | null = null;
+
+  /**
+   * Own context menu for the tab bar and pane headers (close, move, layout, sync). Inside a pane the viewer shows
+   * its own menus; the browser's menu never opens anywhere in the split view.
+   */
+  private bindMenu() {
+    const menu = this.shadow.querySelector<HTMLElement>('.ctx')!;
+    const fromViewer = (ev: Event) => ev.composedPath().some((n) => n instanceof HTMLElement && n.localName === 'logbuch-viewer');
+    this.shadow.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      const e = ev as MouseEvent;
+      if (fromViewer(ev) || menu.contains(e.target as Node)) return;
+      this.openMenu(this.menuFor(e.target as HTMLElement), e.clientX, e.clientY, null);
+    });
+    this.shadow.addEventListener('keydown', (ev) => {
+      const e = ev as KeyboardEvent;
+      if (menu.classList.contains('on')) { this.menuKey(e); return; }
+      if (fromViewer(ev) || !(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;
+      const t = (this.shadow.activeElement as HTMLElement | null) ?? this.shadow.querySelector<HTMLElement>('.tab');
+      if (!t) return;
+      e.preventDefault();
+      const r = t.getBoundingClientRect();
+      this.openMenu(this.menuFor(t), r.left + 8, r.bottom, t);
+    });
+    menu.addEventListener('click', (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('.mi');
+      if (!b || b.disabled) return;
+      const item = this.menuItems[+b.dataset.mi!];
+      this.closeMenu();
+      item?.action?.();
+    });
+    this.shadow.addEventListener('mousedown', (ev) => { if ((ev as MouseEvent).button === 0 && !menu.contains(ev.target as Node)) this.closeMenu(); });
+    window.addEventListener('blur', () => this.closeMenu());
+  }
+
+  private menuFor(t: HTMLElement): MenuItem[] {
+    const tab = t.closest<HTMLElement>('.tab[data-i]');
+    const ph = t.closest<HTMLElement>('.pane');
+    const i = tab ? +tab.dataset.i! : ph ? this.panes.findIndex((p) => p.el === ph) : -1;
+    const items: MenuItem[] = [];
+    const pane = this.panes[i];
+    if (pane) {
+      items.push({ heading: pane.name },
+        ...(this.layout === 'tabs' ? [{ label: 'Show', disabled: i === this.active, action: () => { this.active = i; this.render(); } }] : []),
+        { label: this.layout === 'rows' ? 'Move up' : 'Move left', disabled: i === 0, action: () => this.movePane(i, -1) },
+        { label: this.layout === 'rows' ? 'Move down' : 'Move right', disabled: i === this.panes.length - 1, action: () => this.movePane(i, 1) },
+        { sep: true });
+    }
+    const layout = (l: SplitLayout, label: string): MenuItem => ({ label, checked: this.layout === l, action: () => { this.layout = l; } });
+    items.push({ heading: 'Layout' }, layout('tabs', 'Tabs'), layout('columns', 'Side by side'), layout('rows', 'Stacked'),
+      { label: 'Sync time', checked: !this.hasAttribute('nosync'), action: () => { this.toggleAttribute('nosync'); this.shadow.querySelector<HTMLInputElement>('.sync input')!.checked = !this.hasAttribute('nosync'); } });
+    if (this.closed) items.push({ sep: true }, { label: `Undo close “${this.closed.pane.name}”`, action: () => this.shadow.querySelector<HTMLButtonElement>('.undo button')?.click() });
+    if (pane) items.push({ sep: true }, { label: 'Close pane', hint: 'Undo next to the tabs', action: () => this.closePane(i) });
+    return cleanMenu(items);
+  }
+
+  private openMenu(items: MenuItem[], x: number, y: number, back: HTMLElement | null) {
+    const menu = this.shadow.querySelector<HTMLElement>('.ctx')!;
+    this.menuItems = items;
+    this.menuBack = back;
+    menu.innerHTML = menuHtml(items);
+    menu.classList.add('on');
+    const host = this.getBoundingClientRect();
+    const w = menu.offsetWidth, h = menu.offsetHeight;
+    menu.style.left = `${Math.max(4, Math.min(x - host.left, host.width - w - 4))}px`;
+    menu.style.top = `${Math.max(4, Math.min(y - host.top, host.height - h - 4))}px`;
+    menu.querySelector<HTMLElement>('.mi:not([disabled])')?.focus();
+  }
+
+  private closeMenu() {
+    const menu = this.shadow.querySelector<HTMLElement>('.ctx');
+    if (!menu?.classList.contains('on')) return;
+    const had = menu.contains(this.shadow.activeElement);
+    menu.classList.remove('on');
+    if (had) this.menuBack?.focus();
+    this.menuBack = null;
+  }
+
+  private menuKey(e: KeyboardEvent) {
+    const menu = this.shadow.querySelector<HTMLElement>('.ctx')!;
+    const items = [...menu.querySelectorAll<HTMLButtonElement>('.mi:not([disabled])')];
+    const cur = items.indexOf(this.shadow.activeElement as HTMLButtonElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') items[(cur + (e.key === 'ArrowDown' ? 1 : items.length - 1) + (cur < 0 && e.key === 'ArrowUp' ? 1 : 0)) % items.length]?.focus();
+    else if (e.key === 'Escape' || e.key === 'Tab') this.closeMenu();
+    else if (e.key === 'Enter' || e.key === ' ') { if (cur >= 0) items[cur].click(); }
+    else return;
+    e.preventDefault(); e.stopPropagation();
+  }
+
+  /** Move a pane one place left (-1) or right (+1). */
+  movePane(i: number, d: -1 | 1) {
+    const j = i + d;
+    if (i < 0 || j < 0 || j >= this.panes.length) return;
+    const activeName = this.panes[this.active]?.name;
+    [this.panes[i], this.panes[j]] = [this.panes[j], this.panes[i]];
+    // CSS order instead of moving the elements: moving would disconnect and reconnect the viewers
+    this.active = Math.max(0, this.panes.findIndex((p) => p.name === activeName));
     this.render();
   }
 
@@ -183,7 +299,7 @@ export class LogbuchSplit extends HTMLElement {
     this.shadow.querySelectorAll<HTMLButtonElement>('[data-l]').forEach((b) => b.classList.toggle('on', b.dataset.l === layout));
     const body = this.shadow.querySelector('.body')!;
     body.className = `body ${layout}`;
-    this.panes.forEach((p, i) => p.el.classList.toggle('on', i === this.active));
+    this.panes.forEach((p, i) => { p.el.classList.toggle('on', i === this.active); p.el.style.order = String(i); });
     this.shadow.querySelector('.tabs')!.innerHTML = this.panes.map((p, i) =>
       `<button class="tab ${layout === 'tabs' && i === this.active ? 'on' : ''}" data-i="${i}">${esc(p.name)}<span class="x" title="Close (Undo appears next to the tabs)">✕</span></button>`).join('');
   }
