@@ -224,6 +224,13 @@ mark{background:var(--lb-hl);color:#000;border-radius:2px;padding:0 1px}
 .diff td.p{font-family:var(--lb-mono);word-break:break-word}
 .diff tr{cursor:pointer}
 .diff tr:hover{background:var(--lb-panel2)}
+.diff tr.th{cursor:default;color:var(--lb-muted);font-size:11px}.diff tr.th:hover{background:none}
+.diff td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.diff td.nw{white-space:nowrap}
+.sp-stats{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+.sp-stat{display:flex;flex-direction:column;padding:4px 10px;border:1px solid var(--lb-line2);border-radius:6px;background:var(--lb-panel2);min-width:64px}
+.sp-stat span{font-size:11px;color:var(--lb-muted)}.sp-stat b{font-size:14px;font-variant-numeric:tabular-nums}
+.sp-stat.warn{border-color:#f5a524}.sp-stat.warn b{color:#f5a524}
 .st{display:inline-block;border-radius:4px;padding:0 6px;font-size:11px;font-weight:700;color:#0b0e12}
 .st.new{background:#ff6b6b}.st.gone{background:#5aa9ff}.st.more{background:#f5a524}.st.fewer{background:#7fc8c2}.st.same{background:#5b6678}
 .tabs{display:flex;gap:4px;flex-wrap:wrap}

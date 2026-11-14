@@ -8,6 +8,14 @@ export const fmtN = (n: number) => n.toLocaleString('en');
 /** `1 line`, `2 lines` (with thousands separators). */
 export const plural = (n: number, one: string, many = `${one}s`) => `${fmtN(n)} ${n === 1 ? one : many}`;
 
+/** `850 ms`, `1.25 s`, `2 min 5 s`, `1 h 2 min`. */
+export function fmtMs(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  if (ms < 60000) return `${+(ms / 1000).toFixed(2)} s`;
+  if (ms < 3600000) return `${Math.floor(ms / 60000)} min ${Math.round((ms % 60000) / 1000)} s`;
+  return `${Math.floor(ms / 3600000)} h ${Math.round((ms % 3600000) / 60000)} min`;
+}
+
 export const short = (s: string, n = 32) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** Copy text; falls back to a hidden textarea where the async API is unavailable. */

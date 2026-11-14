@@ -22,6 +22,20 @@ export interface LogSourceText {
 
 export interface WatchStatus extends WatchDefinition { count: number }
 
+/** Result of `spanStats` for one span definition. Durations in ms. */
+export interface SpanStats {
+  name: string;
+  count: number;
+  p50: number | null;
+  p95: number | null;
+  max: number | null;
+  mean: number | null;
+  /** End lines of the slowest instances, slowest first. */
+  slowest: LogEntry[];
+  /** Start lines without an end line (yet), oldest first. */
+  open: LogEntry[];
+}
+
 type Listener = () => void;
 type WatchListener = (watch: WatchDefinition, entry: LogEntry) => void;
 
@@ -331,13 +345,55 @@ export class LogStore {
         const start = this.openSpans.get(k);
         if (start) {
           const sk = start.ts ?? start.tod;
-          if (sk != null && key != null) { e.fields.span = s.name; e.fields.duration = String(Math.max(0, key - sk)); }
+          if (sk != null && key != null) { e.fields.span = s.name; e.fields.duration = String(Math.max(0, key - sk)); e.spanStart = start.id; }
           this.openSpans.delete(k);
         }
       }
       const startVal = e.unparsed && s.start.field === 'msg' ? e.raw : e.fields[s.start.field];
       if (startVal != null && s.start.re.test(startVal)) this.openSpans.set(k, e);
     }
+  }
+
+  /* ---------------- span analysis ---------------- */
+
+  /** Names of the configured spans. */
+  get spanNames(): string[] { return this.spans.map((s) => s.name); }
+
+  /**
+   * Statistics per span definition over all loaded lines: count, p50/p95/max duration, the slowest instances
+   * (their end lines, slowest first) and spans that started but have no end line yet (oldest first).
+   */
+  spanStats(options: { name?: string; slowest?: number } = {}): SpanStats[] {
+    const names = this.spans.map((s) => s.name).filter((n) => !options.name || n === options.name);
+    const durations = new Map<string, LogEntry[]>(names.map((n) => [n, []]));
+    for (const e of this.entries) {
+      const n = e.fields.span;
+      if (n === undefined || e.fields.duration === undefined) continue;
+      durations.get(n)?.push(e);
+    }
+    const present = new Set<number>();
+    for (const e of this.entries) present.add(e.id);
+    const open = new Map<string, LogEntry[]>(names.map((n) => [n, []]));
+    for (const [k, e] of this.openSpans) {
+      const n = k.slice(0, k.indexOf('\u0000'));
+      if (present.has(e.id)) open.get(n)?.push(e);
+    }
+    return names.map((name) => {
+      const ends = durations.get(name)!;
+      const sorted = ends.map((e) => +e.fields.duration).sort((a, b) => a - b);
+      const pct = (p: number) => (sorted.length ? sorted[Math.max(0, Math.ceil(p * sorted.length) - 1)] : null);
+      const slowest = [...ends].sort((a, b) => +b.fields.duration - +a.fields.duration).slice(0, options.slowest ?? 20);
+      const o = open.get(name)!.sort((a, b) => (this.timeKey(a) ?? 0) - (this.timeKey(b) ?? 0));
+      return {
+        name, count: sorted.length, p50: pct(0.5), p95: pct(0.95), max: sorted.length ? sorted[sorted.length - 1] : null,
+        mean: sorted.length ? sorted.reduce((a, b) => a + b, 0) / sorted.length : null, slowest, open: o,
+      };
+    });
+  }
+
+  /** The start line of a span whose end line is `end` (if still loaded). */
+  spanStartOf(end: LogEntry): LogEntry | undefined {
+    return end.spanStart === undefined ? undefined : this.entries.find((e) => e.id === end.spanStart);
   }
 
   /* ---------------- watches ---------------- */

@@ -12,7 +12,7 @@ import { Charts } from './charts';
 import { StateLanes } from './states';
 import { openFormatStudio } from './studio';
 import { htmlReport, markdownReport, type ReportData, type ReportLine } from './report';
-import { cleanMenu, copyText, download, esc, fmtN, hue, menuHtml, onActivate, onPress, plainError, rewrite, plural, short, valueFilterLabel, type MenuItem } from './util';
+import { cleanMenu, copyText, download, esc, fmtMs, fmtN, hue, menuHtml, onActivate, onPress, plainError, rewrite, plural, short, valueFilterLabel, type MenuItem } from './util';
 import { embeddedJson, isNested, jsonTreeHtml } from './jsontree';
 
 const ROW_H = 22;
@@ -228,6 +228,7 @@ export class LogbuchViewer extends HTMLElement {
   private dropBannerOff = false;
   /** Time a split pane last synchronised this viewer to (reference for “Align … here”). */
   private syncKey: number | null = null;
+  private lastSpanTab = '';
   /** Line selected before the context menu was opened on another line. */
   private alignFrom: LogEntry | null = null;
   /** The last loaded text, kept only while the ring buffer dropped lines of it (see `loadAllLines`). */
@@ -1465,6 +1466,7 @@ export class LogbuchViewer extends HTMLElement {
       }
       const b = t.closest<HTMLButtonElement>('button[data-a]');
       if (!b) return false;
+      if (b.dataset.a === 'spans') { this.showSpans(); return true; }
       const f = b.dataset.f!, all = this.facetValues(f), ex = this.excluded[f] ?? new Set<string>();
       this.excluded[f] = b.dataset.a === 'all' ? new Set() : b.dataset.a === 'none' ? new Set(all) : new Set(all.filter((v) => !ex.has(v)));
       this.refresh();
@@ -2371,7 +2373,7 @@ export class LogbuchViewer extends HTMLElement {
       if (!fr.values.length) continue;
       const q = (this.facetQ[fr.field] ?? '').toLowerCase();
       const sel = fr.values.filter((v) => !v.excluded).length;
-      const seg = `<span class="seg"><button data-a="all" data-f="${esc(fr.field)}" title="Select all values">All</button><button data-a="none" data-f="${esc(fr.field)}" title="Select no value">None</button><button data-a="inv" data-f="${esc(fr.field)}" title="Invert">⇄</button></span>`;
+      const seg = `<span class="seg"><button data-a="all" data-f="${esc(fr.field)}" title="Select all values">All</button><button data-a="none" data-f="${esc(fr.field)}" title="Select no value">None</button><button data-a="inv" data-f="${esc(fr.field)}" title="Invert">⇄</button>${fr.field === 'span' && this.store.spanNames.length ? '<button data-a="spans" title="Span analysis: p50/p95/max, slowest and open spans">⏱</button>' : ''}</span>`;
       // without a filter field the All/None/Invert buttons sit in the heading row
       html += `<div class="facet${this.collapsed.has(`facet:${fr.field}`) ? ' closed' : ''}">${this.secHead(`facet:${fr.field}`, `${esc(fr.label)} <span class="n">(${sel}/${fr.values.length})</span>`, fr.search ? '' : seg)}`;
       if (fr.search) html += `<div class="ctl"><input data-fq="${esc(fr.field)}" placeholder="filter – id or name" value="${esc(this.facetQ[fr.field] ?? '')}">${seg}</div>`;
@@ -3307,6 +3309,7 @@ export class LogbuchViewer extends HTMLElement {
       { label: 'Copy value', action: () => this.copy(value, 'value') },
       { label: 'Copy name', disabled: label === value, action: () => this.copy(label, 'name') },
       this.displayMenu(field),
+      ...(field === 'span' && this.store.spanNames.includes(value) ? [{ label: `Span analysis “${short(value, 20)}”…`, action: () => this.showSpans(value) }] : []),
       { sep: true },
       { label: `Show all ${this.fieldLabel(field)}`, action: () => { delete this.excluded[field]; delete this.included[field]; this.refresh(); } },
       { label: 'Clear all filters', disabled: !this.hasFilters(), action: () => this.clearFilters() },
@@ -3348,6 +3351,7 @@ export class LogbuchViewer extends HTMLElement {
     if (col) {
       items.push({ label: `Hide "${col.label ?? col.field}"`, action: () => { this.hideColumn(this.colKey(col)); } });
       if (col.field && !['time', 'level'].includes(col.render ?? '') && col.render !== 'badge' && col.render !== 'time') items.push(this.displayMenu(col.field));
+      if ((col.field === 'duration' || col.field === 'span') && this.store.spanNames.length) items.push({ label: 'Span analysis…', action: () => this.showSpans() });
       items.push({ sep: true });
     }
     items.push({ heading: this.compactColumns() ? 'Columns (compact for this narrow pane)' : 'Columns' });
@@ -3443,6 +3447,57 @@ export class LogbuchViewer extends HTMLElement {
     draw();
   }
 
+  /** Jump to a line: select it, or – when filters hide it – show it in context (undoable). */
+  private revealEntry(e: LogEntry) {
+    this.dialogs.dismiss();
+    this.follow = false; this.syncFollow();
+    if (this.result?.view.includes(e)) this.selectEntry(e);
+    else this.showInContext(e);
+  }
+
+  /** Span analysis: count, p50/p95/max, slowest instances and open spans per span definition. */
+  showSpans(name?: string) {
+    const names = this.store.spanNames;
+    if (!names.length) { this.toast('No spans are configured – add <code>spans</code> to the configuration (start and end line of a duration)'); return; }
+    let cur = name && names.includes(name) ? name : this.lastSpanTab && names.includes(this.lastSpanTab) ? this.lastSpanTab : names[0];
+    const body = this.dialogs.show('Span analysis', '');
+    body.closest('.dialog')?.classList.add('wide');
+    const draw = () => {
+      this.lastSpanTab = cur;
+      const st = this.store.spanStats({ name: cur, slowest: 25 })[0];
+      const lastKey = this.store.entries.length ? this.store.timeKey(this.store.entries[this.store.entries.length - 1]) : null;
+      const time = (e: LogEntry) => esc(this.store.timeText(e, this.timeZone));
+      const what = (e: LogEntry) => esc(short(e.fields.msg ?? e.raw, 90));
+      const keyOf = (e: LogEntry) => { const def = (this.store.config.spans ?? []).find((x) => x.name === cur); return def?.key ? e.fields[def.key] ?? '' : ''; };
+      const slow = st.slowest.map((e, i) => {
+        const start = this.store.spanStartOf(e);
+        return `<tr data-end="${i}"><td class="num">${esc(fmtMs(+e.fields.duration))}</td><td class="nw">${start ? time(start) : '–'}</td><td class="nw">${esc(keyOf(e))}</td><td class="p">${what(e)}</td><td class="nw">${start ? `<button class="lnk" data-start="${i}" title="Jump to the start line">start</button> · ` : ''}<button class="lnk" data-end="${i}" title="Jump to the end line">end</button></td></tr>`;
+      }).join('');
+      const open = st.open.slice(0, 200).map((e, i) => {
+        const k = this.store.timeKey(e);
+        const age = k != null && lastKey != null ? `${fmtMs(Math.max(0, lastKey - k))} before the last line` : '';
+        return `<tr data-open="${i}"><td class="nw">${time(e)}</td><td class="nw">${esc(keyOf(e))}</td><td class="p">${what(e)}</td><td class="nw muted">${esc(age)}</td></tr>`;
+      }).join('');
+      const stat = (label: string, v: number | null, tip: string) => `<div class="sp-stat" title="${esc(tip)}"><span>${label}</span><b>${v == null ? '–' : esc(fmtMs(v))}</b></div>`;
+      body.innerHTML = (names.length > 1 ? `<div class="tabs">${names.map((n) => `<button class="btn ${n === cur ? 'on' : ''}" data-span="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : '')
+        + `<div class="sp-stats"><div class="sp-stat"><span>count</span><b>${fmtN(st.count)}</b></div>${stat('p50', st.p50, 'Median: half of the spans were faster')}${stat('p95', st.p95, '95 % of the spans were at most this long')}${stat('max', st.max, 'Slowest span')}${stat('mean', st.mean == null ? null : Math.round(st.mean), 'Average')}<div class="sp-stat${st.open.length ? ' warn' : ''}" title="Started, but no end line (yet)"><span>open</span><b>${fmtN(st.open.length)}</b></div></div>`
+        + `<p class="hint">All loaded lines (filters do not apply). Click a row to jump to its end line – hidden lines are shown in context. <button class="lnk" data-only>Show only “${esc(cur)}” end lines</button></p>`
+        + `<h4>Slowest${st.count > st.slowest.length ? ` ${st.slowest.length} of ${fmtN(st.count)}` : ''}</h4>`
+        + (slow ? `<table class="diff spans"><tr class="th"><td>duration</td><td>started</td><td>key</td><td>end line</td><td></td></tr>${slow}</table>` : '<p class="muted">No complete span yet.</p>')
+        + `<h4>Open – no end line${st.open.length > 200 ? ' (first 200)' : ''}</h4>`
+        + (open ? `<table class="diff spans"><tr class="th"><td>started</td><td>key</td><td>start line</td><td></td></tr>${open}</table>` : '<p class="muted">Every span that started also ended.</p>');
+      body.querySelectorAll<HTMLButtonElement>('[data-span]').forEach((b) => b.addEventListener('click', () => { cur = b.dataset.span!; draw(); }));
+      body.querySelector('[data-only]')?.addEventListener('click', () => { this.dialogs.dismiss(); this.included.span = new Set([cur]); this.refresh(); });
+      body.querySelectorAll<HTMLElement>('tr[data-end], tr[data-open]').forEach((tr) => tr.addEventListener('click', (ev) => {
+        const t = (ev.target as HTMLElement).closest<HTMLElement>('[data-start],[data-end],[data-open]')!;
+        if (t.dataset.start !== undefined) { const s0 = this.store.spanStartOf(st.slowest[+t.dataset.start]); if (s0) this.revealEntry(s0); return; }
+        if (t.dataset.end !== undefined) { this.revealEntry(st.slowest[+t.dataset.end]); return; }
+        this.revealEntry(st.open[+t.dataset.open!]);
+      }));
+    };
+    draw();
+  }
+
   /** Toolbar controls hidden in narrow layouts (see the container queries in the styles) move into the ⋯ menu. */
   private toolbarOverflow(): MenuItem[] {
     const hidden = (el: HTMLElement) => !el.getClientRects().length;
@@ -3484,6 +3539,7 @@ export class LogbuchViewer extends HTMLElement {
       { label: 'Format studio…', hint: 'own formats', action: () => this.formatStudio(this.result && this.result.unparsed > 0 ? this.unparsedLines() : undefined) },
       { label: 'Compare with another log…', action: () => this.pickFileAndCompare() },
       ...(this.lastCompare ? [{ label: `Compare results (${short(this.lastCompare.name, 24)})…`, action: () => this.showCompare() }] : []),
+      { label: 'Span analysis…', hint: this.store.spanNames.length ? 'durations' : 'no spans configured', disabled: !this.store.spanNames.length, action: () => this.showSpans() },
       { label: 'Add watch (count & notify)…', action: () => this.editWatch() },
       ...this.store.runtimeWatches.map((w) => ({ label: `Remove watch “${w.name}”`, action: () => { this.store.removeWatch(w.name); this.stateChanged(); } })),
       { sep: true },

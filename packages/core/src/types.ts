@@ -318,6 +318,8 @@ export interface LogEntry {
   pattern?: string;
   /** Index of the first matching watch, if any. */
   watch?: number;
+  /** End line of a span: id of its start line. */
+  spanStart?: number;
   unparsed?: boolean;
 }
 
