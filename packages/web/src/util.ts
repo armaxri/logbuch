@@ -91,9 +91,10 @@ export interface MenuItem {
 /** Render items that were already passed through `cleanMenu` (indices must match). */
 export function menuHtml(items: MenuItem[]): string {
   return items.map((it, i) => {
-    if (it.sep) return '<div class="msep"></div>';
-    if (it.heading) return `<div class="mhead">${esc(it.heading)}</div>`;
-    return `<button class="mi${it.submenu ? ' has-sub' : ''}" data-mi="${i}" ${it.disabled ? 'disabled' : ''}><span class="mc">${it.checked ? '✓' : ''}</span>${it.swatch ? `<span class="sw" style="background:${esc(it.swatch)}"></span>` : ''}<span class="ml">${esc(it.label)}</span><span class="mh">${esc(it.submenu ? '▸' : it.hint ?? '')}</span></button>`;
+    if (it.sep) return '<div class="msep" role="separator"></div>';
+    if (it.heading) return `<div class="mhead" role="presentation">${esc(it.heading)}</div>`;
+    const role = it.checked !== undefined ? `role="menuitemcheckbox" aria-checked="${it.checked ? 'true' : 'false'}"` : 'role="menuitem"';
+    return `<button class="mi${it.submenu ? ' has-sub' : ''}" ${role}${it.submenu ? ' aria-haspopup="menu"' : ''} data-mi="${i}" ${it.disabled ? 'disabled aria-disabled="true"' : ''}><span class="mc">${it.checked ? '✓' : ''}</span>${it.swatch ? `<span class="sw" style="background:${esc(it.swatch)}"></span>` : ''}<span class="ml">${esc(it.label)}</span><span class="mh">${esc(it.submenu ? '▸' : it.hint ?? '')}</span></button>`;
   }).join('');
 }
 
@@ -199,4 +200,20 @@ export function rewrite(host: HTMLElement, html: string): void {
   const key = a && host.contains(a) ? focusKey(a, host) : null;
   host.innerHTML = html;
   if (key) host.querySelector<HTMLElement>(key)?.focus({ preventScroll: true });
+}
+
+/** Text that is only symbols (✕, ▸, 🔔 …) – buttons with such a text need an accessible name. */
+export const isIconText = (t: string) => !/[\p{L}\p{N}]/u.test(t);
+
+/**
+ * Give icon-only buttons an accessible name: `aria-label` from their `title` (the tooltip already says what they
+ * do). Buttons with words keep their text as the name.
+ */
+export function labelIconButtons(root: ParentNode): void {
+  for (const b of root.querySelectorAll<HTMLElement>('button[title], [role="button"][title]')) {
+    if (b.hasAttribute('aria-label') && !b.hasAttribute('data-auto-label')) continue; // labelled on purpose
+    if (!isIconText(b.textContent ?? '')) { if (b.hasAttribute('data-auto-label')) { b.removeAttribute('aria-label'); b.removeAttribute('data-auto-label'); } continue; }
+    const label = b.getAttribute('title')!.split(' – ')[0].split(' · ')[0].trim();
+    if (b.getAttribute('aria-label') !== label) { b.setAttribute('aria-label', label); b.setAttribute('data-auto-label', ''); }
+  }
 }

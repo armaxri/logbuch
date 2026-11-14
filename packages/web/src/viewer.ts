@@ -12,7 +12,7 @@ import { Charts } from './charts';
 import { StateLanes } from './states';
 import { openFormatStudio } from './studio';
 import { htmlReport, markdownReport, type ReportData, type ReportLine } from './report';
-import { cleanMenu, copyText, download, esc, fmtMs, fmtN, hue, menuHtml, nextIndex, onActivate, onPress, parseGoTo, plainError, rewrite, plural, short, valueFilterLabel, type MenuItem } from './util';
+import { cleanMenu, copyText, download, esc, fmtMs, fmtN, hue, labelIconButtons, menuHtml, nextIndex, onActivate, onPress, parseGoTo, plainError, rewrite, plural, short, valueFilterLabel, type MenuItem } from './util';
 import { embeddedJson, isNested, jsonTreeHtml } from './jsontree';
 
 const ROW_H = 22;
@@ -303,6 +303,12 @@ export class LogbuchViewer extends HTMLElement {
     this.store.onWatch((w, e) => this.onWatchHit(w, e));
     this.render();
     this.applyConfigDefaults();
+    // accessible names for icon-only buttons (✕, ✎, 🔔 …), also in parts that are re-rendered later
+    let labelFrame = 0;
+    new MutationObserver(() => {
+      if (labelFrame) return;
+      labelFrame = requestAnimationFrame(() => { labelFrame = 0; labelIconButtons(this.shadow); });
+    }).observe(this.shadow, { childList: true, subtree: true, attributes: true, attributeFilter: ['title'] });
     this.mql?.addEventListener('change', () => this.applyTheme());
     // theme is applied in connectedCallback: custom element constructors must not add attributes
   }
@@ -857,7 +863,7 @@ export class LogbuchViewer extends HTMLElement {
         <label>Name<input type="text" data-f="name" value="${esc(w.name)}" placeholder="e.g. timeouts" ><span class="fhint">Shown in the sidebar, the status bar and notifications.</span></label>
         <label>Pattern (regular expression, upper/lower case ignored)<input type="text" data-f="regex" value="${esc(w.regex)}" placeholder="e.g. timed out|timeout   or   nack" spellcheck="false" ><span class="fhint">Plain words work. <b>|</b> means “or”, <b>.*</b> “anything”, <b>^…$</b> the whole value; write <b>\\.</b> for a real dot.</span></label>
         <label>Look in<select data-f="field" ><option value="">the whole line</option>${fields.map((f) => `<option value="${esc(f)}" ${w.field === f ? 'selected' : ''}>${esc(this.fieldLabel(f))} (${esc(f)})</option>`).join('')}</select><span class="fhint">One field is more precise (e.g. only the message); “the whole line” also finds text in time, host, file …</span></label>
-        <div class="lbl">Colour</div><div class="swatches">${WATCH_COLORS.map((c) => `<button class="swb ${w.color === c ? 'on' : ''}" data-color="${c}" style="background:${c}" ></button>`).join('')}</div>
+        <div class="lbl">Colour</div><div class="swatches">${WATCH_COLORS.map((c) => `<button class="swb ${w.color === c ? 'on' : ''}" data-color="${c}" style="background:${c}" aria-label="Colour ${c}" aria-pressed="${w.color === c}"></button>`).join('')}</div>
         <label>Notify on new lines<select data-f="notify"><option value="">no</option><option value="app" ${notify === true ? 'selected' : ''}>in the app</option><option value="system" ${notify === 'system' ? 'selected' : ''}>in the app and as system notification</option></select><span class="fhint">Only lines that arrive live (stream or followed file) notify, not lines already loaded.</span></label>
         <label>Only when at least … lines per minute<input type="text" inputmode="numeric" data-f="threshold" value="${w.threshold ?? ''}" placeholder="empty = every hit (at most one notification every 3 s)" ><span class="fhint">For things that are normal now and then but bad in bursts, e.g. 10 retries per minute.</span></label>
         <label>Alert when missing for (heartbeat)<input type="text" data-f="absentFor" value="${esc(w.absentFor ?? '')}" placeholder="empty = off · e.g. 30s, 2m" spellcheck="false"><span class="fhint">For lines that must keep coming (heartbeats, “sync complete”): during live input you get a notification when no matching line arrived for this long, the watch shows “⚠ missing for …”, and the table marks the gap before the next matching line.</span></label>
@@ -875,7 +881,7 @@ export class LogbuchViewer extends HTMLElement {
     get('regex').addEventListener('input', test); get('field').addEventListener('change', test); test();
     this.bindHelp(body, (k, v) => { const el = get(k); if (el) el.value = v; }, test);
     body.querySelectorAll<HTMLButtonElement>('[data-color]').forEach((b) => b.addEventListener('click', () => {
-      color = b.dataset.color!; body.querySelectorAll('.swb').forEach((x) => x.classList.toggle('on', x === b)); this.dialogs.markDirty();
+      color = b.dataset.color!; body.querySelectorAll('.swb').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); this.dialogs.markDirty();
     }));
     this.bindItemFoot();
     this.dialogs.el.querySelector('[data-save]')!.addEventListener('click', async () => {
@@ -1418,7 +1424,7 @@ export class LogbuchViewer extends HTMLElement {
     <div data-k="tlHost"></div>
     <div class="panels" data-k="panels"><div class="zoombar" data-k="zoombar"></div><div data-k="smHost"></div><div data-k="chHost"></div><div class="pmore" data-k="pmore"></div></div>
     <div class="panels-rz" data-k="panelsRz" title="Drag to resize charts and state lanes · double-click: default (automatic) size"></div>
-    <div class="scroller" data-k="scroller" part="table" tabindex="0"><div class="progress" data-k="progress" style="width:0"></div><div class="grid hdr" data-k="hdr"></div><div class="rj top"><button data-k="rjUp" title="The time range is above – jump to its last line">▲ To the end of the time range</button></div><div class="spacer" data-k="spacer"></div><div class="emptyview" data-k="emptyView"></div><div class="rj bottom"><button data-k="rjDown" title="The time range is below – jump to its first line">▼ To the start of the time range</button></div></div>
+    <div class="scroller" data-k="scroller" part="table" tabindex="0" role="grid" aria-label="Log lines" aria-multiselectable="true"><div class="progress" data-k="progress" style="width:0" aria-hidden="true"></div><div class="grid hdr" data-k="hdr" role="row" aria-rowindex="1"></div><div class="rj top"><button data-k="rjUp" title="The time range is above – jump to its last line">▲ To the end of the time range</button></div><div class="spacer" data-k="spacer" role="rowgroup"></div><div class="emptyview" data-k="emptyView"></div><div class="rj bottom"><button data-k="rjDown" title="The time range is below – jump to its first line">▼ To the start of the time range</button></div></div>
     <div class="dock" data-k="dock" part="detail">
       <div class="dock-rz" data-k="dockRz" title="Drag to resize · double-click: default height"></div>
       <div class="dock-head"><span class="t" data-k="dockTitle">Line details</span>
@@ -2890,7 +2896,7 @@ export class LogbuchViewer extends HTMLElement {
     const cols = this.gridCols(), minW = `${this.minWidth()}px`;
     if (hdr.style.gridTemplateColumns !== cols) hdr.style.gridTemplateColumns = cols;
     if (hdr.style.minWidth !== minW) hdr.style.minWidth = minW;
-    const html = this.columns().map((c, i) => `<div data-h="${i}" draggable="true" title="Drag to reorder · drag the edge to resize (double-click the edge: default width) · right-click for options" style="text-align:${c.align ?? 'left'}">${esc(c.label ?? c.field)}<span class="rz" data-rz="${i}"></span></div>`).join('');
+    const html = this.columns().map((c, i) => `<div role="columnheader" data-h="${i}" draggable="true" title="Drag to reorder · drag the edge to resize (double-click the edge: default width) · right-click for options" style="text-align:${c.align ?? 'left'}">${esc(c.label ?? c.field)}<span class="rz" data-rz="${i}"></span></div>`).join('');
     if (html !== this.lastHdrHtml) { this.lastHdrHtml = html; hdr.innerHTML = html; }
     spacer.style.height = `${(this.result?.view.length ?? 0) * this.rowH}px`;
     if (spacer.style.minWidth !== minW) spacer.style.minWidth = minW;
@@ -2939,14 +2945,14 @@ export class LogbuchViewer extends HTMLElement {
     const v = c.field ? e.fields[c.field] : undefined;
     switch (c.render) {
       case 'badge': {
-        if (v == null) return `<div data-c="${ci}"></div>`;
+        if (v == null) return `<div role="gridcell" data-c="${ci}"></div>`;
         const m = this.store.meta(e, c.field!, v);
-        return `<div data-c="${ci}"><span class="badge" style="background:${esc(m?.color ?? '#8592a6')}" title="${esc(this.store.display(e, c.field!, v))}">${esc(m?.badge ?? v)}</span></div>`;
+        return `<div role="gridcell" data-c="${ci}"><span class="badge" style="background:${esc(m?.color ?? '#8592a6')}" title="${esc(this.store.display(e, c.field!, v))}">${esc(m?.badge ?? v)}</span></div>`;
       }
       case 'tag': {
-        if (v == null) return `<div data-c="${ci}"></div>`;
+        if (v == null) return `<div role="gridcell" data-c="${ci}"></div>`;
         const h = hue(v);
-        return `<div data-c="${ci}"><span class="tag" style="color:hsl(${h} 70% var(--lb-tag-l));border-color:hsl(${h} 50% var(--lb-tag-b))" title="${esc(this.store.display(e, c.field!, v))}">${esc(v)}</span></div>`;
+        return `<div role="gridcell" data-c="${ci}"><span class="tag" style="color:hsl(${h} 70% var(--lb-tag-l));border-color:hsl(${h} 50% var(--lb-tag-b))" title="${esc(this.store.display(e, c.field!, v))}">${esc(v)}</span></div>`;
       }
       case 'time': {
         const ai = this.anchorFor(e);
@@ -2955,7 +2961,7 @@ export class LogbuchViewer extends HTMLElement {
         const off = this.store.timeOffset(e.fields.origin);
         const mark = off ? `<span class="toff">⇄</span>` : '';
         const tip = off ? `Clock of ${e.fields.origin ?? 'this log'} shifted by ${formatOffset(off)} – logged: ${e.fields.time ?? ''}` : 'Double-click: set or remove a time anchor';
-        return `<div class="ct" data-c="${ci}" title="${esc(tip)}">${mark}${inner}</div>`;
+        return `<div role="gridcell" class="ct" data-c="${ci}" title="${esc(tip)}">${mark}${inner}</div>`;
       }
       default: {
         const txt = this.cellText(e, c);
@@ -2965,7 +2971,7 @@ export class LogbuchViewer extends HTMLElement {
         if (c.field === 'msg' && e.fields.duration && this.hiddenColumns.has('duration')) extra += `<span class="dur">⏱ ${esc(this.store.display(e, 'duration'))}${e.fields.span ? ` · ${esc(e.fields.span)}` : ''}</span>`;
         const cls = c.render === 'location' && txt ? ' class="cl"' : c.field === 'msg' ? ' class="msgc"' : '';
         const tip = c.render === 'location' && txt ? `${txt} – double-click to open` : txt;
-        return `<div${cls} data-c="${ci}" style="${st}" title="${esc(tip)}">${repHtml}${this.hl(txt)}${extra}</div>`;
+        return `<div role="gridcell"${cls} data-c="${ci}" style="${st}" title="${esc(tip)}">${repHtml}${this.hl(txt)}${extra}</div>`;
       }
     }
   }
@@ -3042,12 +3048,14 @@ export class LogbuchViewer extends HTMLElement {
       const shadow = stripes.length ? `box-shadow:${stripes.join(',')};` : '';
       const note = bm ? this.notes.get(e.id) : undefined;
       const style = `top:${i * this.rowH}px;height:${this.rowH}px;grid-template-columns:${cols};${bg ? `background:${bg};` : ''}${shadow}`;
-      const inner = e.unparsed ? `<div>${this.hl(e.raw) || '&nbsp;'}</div>` : columns.map((c, ci) => this.cell(e, c, ci)).join('');
+      const inner = e.unparsed ? `<div role="gridcell" aria-colspan="${columns.length}">${this.hl(e.raw) || '&nbsp;'}</div>` : columns.map((c, ci) => this.cell(e, c, ci)).join('');
       let el = this.rowEls.get(e.id);
-      if (!el) { el = document.createElement('div'); spacer.appendChild(el); }
+      if (!el) { el = document.createElement('div'); el.setAttribute('role', 'row'); spacer.appendChild(el); }
       const className = cls.join(' ');
       if (el.className !== className) el.className = className;
       attr(el, 'data-i', String(i));
+      attr(el, 'aria-rowindex', String(i + 2));
+      attr(el, 'aria-selected', this.selection.has(e.id) || this.selected === e.id ? 'true' : 'false');
       attr(el, 'data-gap', gap);
       attr(el, 'data-note', note ? short(note.replace(/\s+/g, ' '), 60) : null);
       attr(el, 'title', note ? `📝 ${note}` : null);
@@ -3059,6 +3067,7 @@ export class LogbuchViewer extends HTMLElement {
     // anything else in the spacer (e.g. rows of an element that was replaced) goes
     if (spacer.childElementCount !== next.size) { const keep = new Set(next.values()); for (const el of [...spacer.children]) if (!keep.has(el as HTMLElement)) el.remove(); }
     this.rowEls = next;
+    attr(scroller, 'aria-rowcount', String(view.length + 1));
     this.renderRangeJump(Math.floor(scroller.scrollTop / this.rowH), Math.floor((scroller.scrollTop + scroller.clientHeight - 26) / this.rowH));
   }
 

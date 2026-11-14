@@ -72,3 +72,22 @@ describe('jump helpers', () => {
     expect(parseGoTo('0')).toBeNull();
   });
 });
+
+describe('accessibility helpers', () => {
+  it('menu items carry menu roles', async () => {
+    const { menuHtml } = await import('../src/util');
+    const html = menuHtml([{ heading: 'Line' }, { label: 'Copy', action() {} }, { sep: true }, { label: 'Wrap', checked: true, action() {} }, { label: 'Off', checked: false, disabled: true }, { label: 'More', submenu: [] }]);
+    expect(html).toContain('role="presentation"');
+    expect(html).toContain('role="menuitem" data-mi="1"');
+    expect(html).toContain('role="separator"');
+    expect(html).toContain('role="menuitemcheckbox" aria-checked="true"');
+    expect(html).toContain('aria-checked="false"');
+    expect(html).toContain('aria-disabled="true"');
+    expect(html).toContain('aria-haspopup="menu"');
+  });
+  it('recognises icon-only texts', async () => {
+    const { isIconText } = await import('../src/util');
+    for (const t of ['✕', '✎', '🔔', '‹', '⏷', '▸', ' ']) expect(isIconText(t), t).toBe(true);
+    for (const t of ['+ Add', '× 3', 'Follow', '⏱ 5']) expect(isIconText(t), t).toBe(false);
+  });
+});

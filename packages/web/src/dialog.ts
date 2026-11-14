@@ -19,6 +19,7 @@ export class Dialogs {
     this.el.addEventListener('mousedown', (e) => { if (e.target === this.el) { e.preventDefault(); this.request('backdrop'); } }); // keeps the focus in the dialog
     this.el.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); this.request('escape'); return; }
+      if (e.key === 'Tab') { this.trapTab(e); return; }
       // Enter in a single-line field saves forms that have a Save button (unless the field handles Enter itself)
       const t = e.target as HTMLElement;
       if (e.key === 'Enter' && !e.defaultPrevented && !e.isComposing && t instanceof HTMLInputElement && (t.type === 'text' || t.type === '')) {
@@ -32,6 +33,25 @@ export class Dialogs {
   }
 
   get open() { return this.el.classList.contains('on'); }
+
+  /** Elements of the open dialog that Tab can reach. */
+  private focusables(): HTMLElement[] {
+    const dlg = this.el.querySelector('.dialog');
+    if (!dlg) return [];
+    return [...dlg.querySelectorAll<HTMLElement>('button, input, select, textarea, summary, a[href], [tabindex]:not([tabindex="-1"])')]
+      .filter((x) => !(x as HTMLButtonElement).disabled && x.getClientRects().length > 0);
+  }
+
+  /** Focus trap: Tab and Shift+Tab cycle inside the dialog (it is modal). */
+  private trapTab(e: KeyboardEvent) {
+    const list = this.focusables();
+    if (!list.length) { e.preventDefault(); return; }
+    const root = this.el.getRootNode() as Document | ShadowRoot;
+    const active = root.activeElement as HTMLElement | null;
+    const i = active ? list.indexOf(active) : -1;
+    if (e.shiftKey && (i <= 0)) { e.preventDefault(); list[list.length - 1].focus(); }
+    else if (!e.shiftKey && (i < 0 || i === list.length - 1)) { e.preventDefault(); list[0].focus(); }
+  }
 
   /** The user changed something in the open dialog (for changes that do not fire input events). */
   markDirty() { this.dirty = true; }
@@ -60,12 +80,28 @@ export class Dialogs {
   /** Show arbitrary content; returns the body element. */
   show(title: string, bodyHtml: string, footHtml = '<button class="btn" data-dlg-close>Close</button>'): HTMLElement {
     this.close?.();
-    this.el.innerHTML = `<div class="dialog" role="dialog" aria-label="${esc(title)}"><h3><span>${esc(title)}</span><button class="btn" data-dlg-close title="Close">✕</button></h3><div class="body">${bodyHtml}</div>${footHtml ? `<div class="foot">${footHtml}</div>` : ''}</div>`;
+    const root = this.el.getRootNode() as Document | ShadowRoot;
+    const before = (root.activeElement ?? null) as HTMLElement | null;
+    this.el.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="lb-dlg-title"><h3><span id="lb-dlg-title">${esc(title)}</span><button class="btn" data-dlg-close title="Close" aria-label="Close">✕</button></h3><div class="body">${bodyHtml}</div>${footHtml ? `<div class="foot">${footHtml}</div>` : ''}</div>`;
     this.el.classList.add('on');
     this.dirty = false; this.warned = false;
-    const done = () => { this.el.classList.remove('on'); this.el.innerHTML = ''; this.close = null; this.dirty = false; this.onClosed?.(); };
+    const done = () => {
+      this.el.classList.remove('on'); this.el.innerHTML = ''; this.close = null; this.dirty = false;
+      // back to where the focus was before (e.g. the button that opened it), else the viewer decides
+      if (before?.isConnected && !this.el.contains(before)) before.focus({ preventScroll: true });
+      this.onClosed?.();
+    };
     this.close = done;
     this.el.querySelectorAll('[data-dlg-close]').forEach((b) => b.addEventListener('click', () => this.dismiss()));
+    // the first field, else the main button, gets the focus (unless the caller focuses something itself)
+    setTimeout(() => {
+      const dlg = this.el.querySelector('.dialog');
+      const active = (this.el.getRootNode() as Document | ShadowRoot).activeElement;
+      if (!dlg || (active && dlg.contains(active))) return;
+      const first = dlg.querySelector<HTMLElement>('.body input:not([type=hidden]):not([disabled]), .body select, .body textarea')
+        ?? dlg.querySelector<HTMLElement>('[data-save], .foot .btn.on') ?? this.focusables()[0];
+      first?.focus({ preventScroll: true });
+    });
     return this.el.querySelector('.body')!;
   }
 

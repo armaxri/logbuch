@@ -20,6 +20,7 @@ A configurable log viewer – as a TypeScript library, a framework-free web comp
 - **State machines:** several separate machines, each with one lane per instance (e.g. per host), read from log lines; transitions that are not allowed are marked and can be stepped through.
 - **Side by side:** `<logbuch-split>` shows several logs as tabs, columns or stacked; selecting a line in one log jumps to the same time in the others.
 - **Comfort:** saved views (config or UI), colour marks for values, resizable and reorderable columns, wrap mode, light/dark/automatic theme, remembered UI state (filters, columns, bookmarks), value decoders (`hex2dec`, `hexAscii`, `bytes`, …) and lookup tables from CSV/JSON (`valuesFrom`), time-sliced loading with progress for very large files (beyond the line limit a banner offers **Load all n lines** instead of dropping silently).
+- **Accessible:** the table is an ARIA grid (rows, cells, `aria-selected`), icon buttons are labelled from their tooltips, menus use menu roles, dialogs are modal with a focus trap.
 - **Time zones:** shows times as logged, in UTC, local time or any IANA zone; understands ISO 8601, syslog, CLF, logcat, klog, epoch and more.
 
 > Status: early (0.1). APIs may still change.
