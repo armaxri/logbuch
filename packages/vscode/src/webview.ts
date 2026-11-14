@@ -74,6 +74,7 @@ function wire(viewer: LogbuchViewer, pane?: string) {
     send({ type: 'export', filename: d.filename, content: d.content, lines: d.lines });
   });
   viewer.addEventListener('logbuch:pick-compare', (ev) => { ev.preventDefault(); send({ type: 'pickCompare' }); });
+  viewer.addEventListener('logbuch:pick-files', (ev) => { ev.preventDefault(); send({ type: 'pickFiles' }); });
   viewer.addEventListener('logbuch:state', (ev) => send({ type: 'state', state: (ev as CustomEvent<ViewerState>).detail }));
   viewer.addEventListener('logbuch:save-view', (ev) => send({ type: 'saveView', view: (ev as CustomEvent).detail.view }));
   viewer.addEventListener('logbuch:save-format', (ev) => { const d = (ev as CustomEvent).detail; send({ type: 'saveFormat', format: d.format, deleted: d.deleted }); });
@@ -88,6 +89,9 @@ function wire(viewer: LogbuchViewer, pane?: string) {
 
 syncTheme();
 if (single) wire(single);
+// Logbuch shows its own context menus; VS Code's webview menu (Cut/Copy/Paste) must not open on top of them.
+// The viewer and the split view prevent the default themselves – this covers the rest of the page.
+document.addEventListener('contextmenu', (ev) => ev.preventDefault());
 
 window.addEventListener('message', (ev: MessageEvent<HostMessage>) => {
   const m = ev.data;

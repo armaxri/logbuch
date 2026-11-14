@@ -478,6 +478,7 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
         break;
       case 'saveConfig': if (m.kind && m.kind in CONFIG_LISTS && m.item) await persistItem(first, m.kind as ConfigList, m.item); break;
       case 'pickCompare': await pickCompare(m.pane); break;
+      case 'pickFiles': await vscode.commands.executeCommand('logbuch.openFile'); break;
       case 'watch': {
         const always = vscode.workspace.getConfiguration('logbuch', first).get<boolean>('notifyWatches', false);
         if (!m.notify && !always) break;
@@ -514,7 +515,7 @@ logbuch-viewer,logbuch-split{height:100vh;
   --logbuch-highlight:var(--vscode-editor-findMatchHighlightBackground, #f5d90a); --logbuch-row-line:transparent;
   --logbuch-font-mono:var(--vscode-editor-font-family); --logbuch-font-ui:var(--vscode-font-family);
 }
-</style></head><body data-bundle="${webview.asWebviewUri(bundle)}">${split ? '<logbuch-split layout="columns"></logbuch-split>' : '<logbuch-viewer></logbuch-viewer>'}<script nonce="${nonce}" src="${webview.asWebviewUri(script)}"></script></body></html>`;
+</style></head><body data-bundle="${webview.asWebviewUri(bundle)}" data-vscode-context='{"preventDefaultContextMenuItems":true}'>${split ? '<logbuch-split layout="columns"></logbuch-split>' : '<logbuch-viewer></logbuch-viewer>'}<script nonce="${nonce}" src="${webview.asWebviewUri(script)}"></script></body></html>`;
 }
 
 async function saveExport(source: vscode.Uri | undefined, filename: string, content: string, lines: number) {
