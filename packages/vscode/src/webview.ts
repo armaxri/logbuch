@@ -107,7 +107,7 @@ window.addEventListener('message', (ev: MessageEvent<HostMessage>) => {
         const v = split.addPane(src.name, { attributes: { detail: 'none' } });
         wire(v, src.name);
         if (lastConfig) applyConfig(v, lastConfig);
-        void v.load(src.text);
+        void v.load(src.text, src.name); // origin = pane name, so time.offsets can address it
       }
       break;
     case 'append':

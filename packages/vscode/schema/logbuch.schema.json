@@ -468,6 +468,16 @@
           "minimum": 0,
           "default": 2000,
           "description": "Mark pauses longer than this between lines (0 disables)."
+        },
+        "offsets": {
+          "type": "object",
+          "description": "Clock correction per source (origin, e.g. the file name): added to its timestamps so merged or side-by-side logs with unsynchronised clocks line up. A duration like \"-1.8s\", \"+250ms\", \"2m\" or a number of milliseconds.",
+          "additionalProperties": {
+            "anyOf": [
+              { "type": "number" },
+              { "type": "string", "pattern": "^\\s*[+-]?\\s*(\\d+(\\.\\d+)?|\\.\\d+)\\s*(ms|s|sec|m|min|h)?\\s*$" }
+            ]
+          }
         }
       }
     },

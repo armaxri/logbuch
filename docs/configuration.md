@@ -49,7 +49,7 @@ Any other group becomes an extra field (shown in the detail panel, usable in fac
 | `spans` | `{ name, start: {field?, regex}, end: {field?, regex}, key? }[]` | Duration between a start and an end line; the end line gets `span` and `duration` fields. |
 | `watches` | `{ name, regex, field?, flags?, color?, notify?, threshold? }[]` | Mark, count and report matching lines. `notify`: `true` (in the app / VS Code) or `"system"` (also an OS notification); `threshold`: only notify at ≥ n matches per minute. Shown in the sidebar with count, rate per minute, bell, previous/next hit, show-only and edit. Notification cards repeat as ×n; ✕ on a card closes it and snoozes new cards of that watch for 5 minutes (shown in the watch's tooltip), 🔕 turns its notifications off. |
 | `views` | `{ name, query?, exclude?, include?, excludeText?, hiddenColumns?, timeZone?, context? }[]` | Saved views shown in the *Views* menu. |
-| `time` | `{ display?, sourceTimeZone?, year?, gapMs? }` | `display`: `source`, `utc`, `local` or an IANA zone. `sourceTimeZone`: zone for timestamps without offset (default `UTC`). |
+| `time` | `{ display?, sourceTimeZone?, year?, gapMs?, offsets? }` | `display`: `source`, `utc`, `local` or an IANA zone. `sourceTimeZone`: zone for timestamps without offset (default `UTC`). `offsets`: clock correction per source, see [Clock offsets](#clock-offsets). |
 
 ## Format
 
@@ -139,6 +139,18 @@ The line details show the original structure as a collapsible tree (▸/▾; hov
 | `origin` | source name when several logs are merged |
 | `pattern` | the message with numbers, ids, addresses and times masked – groups similar lines |
 | `span`, `duration` | set on the end line of a span |
+
+## Clock offsets
+
+Logs from machines with unsynchronised clocks do not line up when merged. `time.offsets` adds a correction per source (`origin` – the file name for merged files, the pane name in `<logbuch-split>`):
+
+```json
+"time": { "offsets": { "worker.log": "-1.8s", "gw-02.log": 250 } }
+```
+
+A duration (`-1.8s`, `+250ms`, `2m`, `1h`) or a number of milliseconds. The offset moves the lines of that source in the merged order, the timeline, charts, state lanes, spans and time filters (`time:>…`), and the time column shows the corrected time with a **⇄** marker (the tooltip and the details show the time as logged).
+
+**In the UI:** select a line of one source, then right-click the line of another source that happened at the same moment → **Clock of this source ▸ Align ‹origin› here (−1.8 s)**. In a split view the line selected in another pane is the reference. **Set time offset of ‹origin›…** takes a value, **Reset offset** goes back to the configuration; the status bar lists every offset (click to change it). Offsets set in the UI can be undone and are saved in the state (`timeOffsets`). In code: `viewer.store.setTimeOffset(origin, ms | null)`.
 
 ## Several logs side by side
 

@@ -1,5 +1,5 @@
 import {
-  LogStore, collectMetrics, collectStates, compileMachine, type CompiledMachine, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, flattenTerms, type ParsedQuery, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
+  LogStore, collectMetrics, collectStates, compileMachine, type CompiledMachine, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, flattenTerms, formatOffset, parseDuration, type ParsedQuery, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
   type CompiledMetric, type MetricDefinition, type StateMachineDefinition, stateOf,
   type ColumnDefinition, type FormatDefinition, type LogEntry, type LogSource, type LogSourceText, type LogbuchConfig,
   type DisplayMode, type PatternDiff, type QueryResult, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition,
@@ -104,6 +104,8 @@ export interface ViewerState {
   stateMachines?: StateMachineDefinition[];
   /** Configured state machines the user hid. */
   hiddenStateMachines?: string[];
+  /** Clock offsets per origin set in the UI (ms; `""` = lines without origin). */
+  timeOffsets?: Record<string, number>;
 }
 
 /**
@@ -224,6 +226,10 @@ export class LogbuchViewer extends HTMLElement {
   /** The “lines not recognised” banner was closed for this log. */
   private unparsedBannerOff = false;
   private dropBannerOff = false;
+  /** Time a split pane last synchronised this viewer to (reference for “Align … here”). */
+  private syncKey: number | null = null;
+  /** Line selected before the context menu was opened on another line. */
+  private alignFrom: LogEntry | null = null;
   /** The last loaded text, kept only while the ring buffer dropped lines of it (see `loadAllLines`). */
   private lastLoad: { text?: string | string[]; origin?: string; sources?: LogSourceText[] } | null = null;
   private lastBannerHtml = '';
@@ -509,6 +515,7 @@ export class LogbuchViewer extends HTMLElement {
       hiddenWatches: this.store.hiddenConfigWatches.length ? this.store.hiddenConfigWatches.map((w) => w.name) : undefined,
       stateMachines: this.runtimeMachines.length ? this.runtimeMachines.map((m) => structuredClone(m)) : undefined,
       hiddenStateMachines: this.hiddenMachines.size ? [...this.hiddenMachines] : undefined,
+      timeOffsets: Object.keys(this.store.runtimeTimeOffsets).length ? this.store.runtimeTimeOffsets : undefined,
       details: { height: this.dockHeight, collapsed: this.dockCollapsed || undefined, hidden: this.dockClosedByUser || undefined },
     };
   }
@@ -552,6 +559,8 @@ export class LogbuchViewer extends HTMLElement {
     for (const n of st.hiddenWatches ?? []) this.store.setWatchHidden(n, true);
     this.runtimeMachines = (st.stateMachines ?? []).map((m) => structuredClone(m));
     this.hiddenMachines = new Set(st.hiddenStateMachines ?? []);
+    for (const o of Object.keys(this.store.runtimeTimeOffsets)) if (!(o in (st.timeOffsets ?? {}))) this.store.setTimeOffset(o, null);
+    for (const [o, ms] of Object.entries(st.timeOffsets ?? {})) this.store.setTimeOffset(o, ms);
     this.applyPanelsHeight();
     if (st.details?.height) this.dockHeight = st.details.height;
     this.dockCollapsed = !!st.details?.collapsed;
@@ -825,6 +834,7 @@ export class LogbuchViewer extends HTMLElement {
    * `logbuch:select` – used by `<logbuch-split>` to synchronise several logs.
    */
   revealTime(key: number): LogEntry | null {
+    this.syncKey = key;
     const view = this.result?.view ?? [];
     let best = -1, bestD = Infinity;
     for (let i = 0; i < view.length; i++) {
@@ -1438,6 +1448,7 @@ export class LogbuchViewer extends HTMLElement {
       const def = this.store.watchStatus().find((x) => x.name === w.dataset.wname);
       if (def) this.showOnlyWatch(def);
     }, '[data-wname]');
+    onPress(this.els.status, (_ev, el) => { void this.askTimeOffset(el.dataset.toff!); }, '[data-toff]');
     this.addEventListener('keydown', (ev) => this.onKey(ev));
 
     // sidebar
@@ -2566,7 +2577,10 @@ export class LogbuchViewer extends HTMLElement {
         const ai = this.anchorFor(e);
         const txt = this.cellText(e, c);
         const inner = ai >= 0 && this.anchors[ai] === e ? `<span class="anc">${ai + 1}</span>${this.hl(txt)}` : txt.startsWith('+') && ai >= 0 ? `<span class="rel">${esc(txt)}</span>` : this.hl(txt);
-        return `<div class="ct" data-c="${ci}" title="Double-click: set or remove a time anchor">${inner}</div>`;
+        const off = this.store.timeOffset(e.fields.origin);
+        const mark = off ? `<span class="toff">⇄</span>` : '';
+        const tip = off ? `Clock of ${e.fields.origin ?? 'this log'} shifted by ${formatOffset(off)} – logged: ${e.fields.time ?? ''}` : 'Double-click: set or remove a time anchor';
+        return `<div class="ct" data-c="${ci}" title="${esc(tip)}">${mark}${inner}</div>`;
       }
       default: {
         const txt = this.cellText(e, c);
@@ -3129,6 +3143,9 @@ export class LogbuchViewer extends HTMLElement {
     else if (row && this.result) {
       const i = +row.dataset.i!;
       const e = this.result.view[i];
+      // the line selected before the right-click is the reference for “Align … here”
+      const prev = this.selected;
+      this.alignFrom = prev != null && prev !== e.id ? this.store.entries.find((x) => x.id === prev) ?? null : null;
       if (!this.selection.has(e.id)) this.clickSelect(i, {} as MouseEvent);
       const ci = t.closest<HTMLElement>('[data-c]')?.dataset.c;
       items = this.rowMenu(e, ci !== undefined ? this.columns()[+ci] : undefined);
@@ -3211,6 +3228,7 @@ export class LogbuchViewer extends HTMLElement {
       { label: this.notes.has(e.id) ? 'Edit note…' : 'Add note…', hint: 'N', action: () => this.editNote(e) },
       this.chartMenu(e),
       this.stateMenu(e),
+      ...this.clockMenu(e),
       ...(this.notes.has(e.id) ? [{ label: 'Remove note', action: () => this.setNote(e, null) }] : []),
       { label: this.anchors.includes(e) ? 'Remove time anchor' : 'Set time anchor', hint: 'Dbl-click time', disabled: e.unparsed, action: () => this.toggleAnchor(e) },
     );
@@ -3225,6 +3243,57 @@ export class LogbuchViewer extends HTMLElement {
       this.removeMenu(e),
     );
     return items;
+  }
+
+  /** Time key of the line to align a source with: the selected line of another source, or the time a split pane synced to. */
+  private alignReference(e: LogEntry): { key: number; what: string } | null {
+    const o = e.fields.origin ?? '';
+    const sel = this.alignFrom;
+    if (sel && sel !== e && (sel.fields.origin ?? '') !== o) {
+      const k = this.store.timeKey(sel);
+      if (k != null) return { key: k, what: `the selected line of ${sel.fields.origin ?? 'the log'}` };
+    }
+    if (this.syncKey != null) return { key: this.syncKey, what: 'the line selected in the other pane' };
+    return null;
+  }
+
+  /** Right-click on a line: align its source's clock with another source, or set the offset by hand. */
+  private clockMenu(e: LogEntry): MenuItem[] {
+    if (e.unparsed || this.store.timeKey(e) == null) return [];
+    const o = e.fields.origin ?? '';
+    const cur = this.store.timeOffset(o);
+    if (this.store.origins.size < 2 && this.syncKey == null && !cur) return [];
+    const name = o || 'this log';
+    const ref = this.alignReference(e);
+    const items: MenuItem[] = [];
+    if (ref) {
+      const next = cur + (ref.key - this.store.timeKey(e)!);
+      items.push({ label: `Align ${short(name, 24)} here (${formatOffset(next)})`, action: () => this.applyTimeOffset(o, next, `with ${ref.what}`) });
+    } else items.push({ label: `Align ${short(name, 24)} here…`, disabled: true, hint: 'select a line of another source first' });
+    items.push({ label: `Set time offset of ${short(name, 24)}…`, hint: cur ? formatOffset(cur) : undefined, action: () => { void this.askTimeOffset(o); } });
+    if (o in this.store.runtimeTimeOffsets) items.push({ label: 'Reset offset', hint: (this.store.config.time?.offsets ?? {})[o] != null ? 'to the configuration' : undefined, action: () => this.applyTimeOffset(o, null) });
+    return [{ label: 'Clock of this source', hint: cur ? formatOffset(cur) : undefined, submenu: items }];
+  }
+
+  private async askTimeOffset(origin: string) {
+    const cur = this.store.timeOffset(origin);
+    const v = await this.dialogs.ask(`Time offset of ${origin || 'this log'}`, 'Added to every timestamp of this source, e.g. -1.8s, +250ms, 2m or a number of milliseconds (0: none). Merged and side-by-side logs line up with it; shifted times are marked ⇄.', cur ? formatOffset(cur).replace('−', '-').replace(/ /g, '') : '');
+    if (v == null) return;
+    const ms = v.trim() === '' ? 0 : parseDuration(v.replace('−', '-'));
+    if (ms == null) { this.toast(`“${esc(v)}” is no duration – e.g. -1.8s, +250ms or 2m`); return; }
+    this.applyTimeOffset(origin, ms);
+  }
+
+  private applyTimeOffset(origin: string, ms: number | null, why = '') {
+    const before = this.store.runtimeTimeOffsets[origin];
+    const sel = this.selected != null ? this.store.entries.find((x) => x.id === this.selected) : undefined;
+    this.store.setTimeOffset(origin, ms);
+    this.refresh();
+    if (sel) this.selectEntry(sel);
+    const now = this.store.timeOffset(origin);
+    this.toast(`Clock of ${esc(origin || 'this log')}: ${now ? esc(formatOffset(now)) : 'no offset'}${why ? ` (aligned ${esc(why)})` : ''}`, {
+      undo: () => { this.store.setTimeOffset(origin, before ?? null); this.refresh(); },
+    });
   }
 
   private facetMenu(field: string, value: string): MenuItem[] {
@@ -3628,7 +3697,9 @@ export class LogbuchViewer extends HTMLElement {
       const dv = this.store.display(e, k, v);
       return `<tr><td>${esc(k)}</td><td>${esc(v)}${dv !== v ? ` <span style="color:var(--lb-accent)">→ ${esc(dv)}</span>` : ''}</td></tr>`;
     }).join('');
-    const ts = e.ts != null ? `<tr><td>resolved</td><td>${esc(this.store.timeText(e, 'utc'))}</td></tr>` : '';
+    const off = this.store.timeOffset(e.fields.origin);
+    const ts = (e.ts != null ? `<tr><td>resolved</td><td>${esc(this.store.timeText(e, 'utc'))}</td></tr>` : '')
+      + (off ? `<tr><td>clock</td><td>⇄ shifted by ${esc(formatOffset(off))} (time offset of ${esc(e.fields.origin ?? 'this log')})</td></tr>` : '');
     title.innerHTML = `Line <b>${fmtN(e.line + 1)}</b> · format <b>${esc(e.format!.name)}</b> · ${esc(e.format!.variant)}${e.extra ? ` · ${e.extra.length} continuation lines` : ''}`;
     d.innerHTML = `${this.noteHtml(e)}<table>${rows}${ts}</table>${this.structuresHtml(e)}<div class="raw">${esc(e.raw)}</div>`;
   }
@@ -3648,6 +3719,7 @@ export class LogbuchViewer extends HTMLElement {
       + (this.selection.size > 1 ? `<span>selected <b>${fmtN(this.selection.size)}</b></span>` : '')
       + (this.bookmarks.size ? `<span>bookmarks <b>${this.bookmarks.size}</b></span>` : '')
       + (this.anchors.length ? `<span>anchors <b>${this.anchors.length}</b></span>` : '')
+      + Object.entries(s.timeOffsets()).map(([o, ms]) => `<span class="toffs" data-toff="${esc(o)}" title="Clock of ${esc(o || 'this log')} shifted by ${esc(formatOffset(ms))} – click to change">⇄ ${esc(o || 'clock')} <b>${esc(formatOffset(ms))}</b></span>`).join('')
       + (s.dropped ? `<span class="dropped" title="The line limit (maxLines ${fmtN(s.maxLines)}) is reached: the oldest lines are removed as new ones arrive${s.loadDropped ? ` – ${fmtN(s.loadDropped)} of them while loading` : ''}">⚠ dropped <b>${fmtN(s.dropped)}</b> oldest · limit ${fmtN(s.maxLines)}</span>` : '')
       + (s.lastLoadMs ? `<span>last load <b>${s.lastLoadMs.toFixed(0)} ms</b></span>` : '')
       + (this.dockClosedByUser && this.detailMode === 'none' ? '<span style="margin-left:auto"><button class="dock-open" data-open-dock>▴ Line details</button></span>' : '');

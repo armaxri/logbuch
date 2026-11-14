@@ -138,3 +138,33 @@ export function isValidZone(zone: string): boolean {
   if (['source', 'utc', 'local'].includes(zone.toLowerCase())) return true;
   try { new Intl.DateTimeFormat('en', { timeZone: zone }); return true; } catch { return false; }
 }
+
+/**
+ * A duration such as `30s`, `+1.8s`, `-250ms`, `2m`, `1h`, `1.5 s` or a plain number of milliseconds (`-250`).
+ * Returns milliseconds or null.
+ */
+export function parseDuration(value: string | number | undefined | null): number | null {
+  if (value == null) return null;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  const m = /^\s*([+-]?)\s*(\d+(?:\.\d+)?|\.\d+)\s*(ms|s|sec|m|min|h)?\s*$/i.exec(value);
+  if (!m) return null;
+  const unit = (m[3] ?? 'ms').toLowerCase();
+  const f = unit === 'ms' ? 1 : unit === 's' || unit === 'sec' ? 1000 : unit === 'h' ? 3600000 : 60000;
+  return Math.round((m[1] === '-' ? -1 : 1) * +m[2] * f);
+}
+
+/** `+1.8 s`, `-250 ms`, `+2 min 5 s` – a signed offset for display. */
+export function formatOffset(ms: number): string {
+  const sign = ms < 0 ? '−' : '+';
+  const a = Math.abs(ms);
+  if (a < 1000) return `${sign}${a} ms`;
+  if (a < 60000) return `${sign}${+(a / 1000).toFixed(3)} s`;
+  return `${sign}${Math.floor(a / 60000)} min ${+((a % 60000) / 1000).toFixed(3)} s`;
+}
+
+/** `HH:MM:SS.mmm` for milliseconds of the day (wraps around midnight). */
+export function formatTimeOfDay(ms: number): string {
+  const d = ((Math.round(ms) % 86400000) + 86400000) % 86400000;
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  return `${p2(Math.floor(d / 3600000))}:${p2(Math.floor(d / 60000) % 60)}:${p2(Math.floor(d / 1000) % 60)}.${String(d % 1000).padStart(3, '0')}`;
+}

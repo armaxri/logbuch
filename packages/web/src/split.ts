@@ -116,7 +116,7 @@ export class LogbuchSplit extends HTMLElement {
     this.shadow.querySelector('.body')!.appendChild(el);
     this.panes.push({ name, el, viewer });
     if (opts.config) viewer.config = opts.config;
-    if (opts.text) void viewer.load(opts.text);
+    if (opts.text) void viewer.load(opts.text, name); // origin = pane name: time.offsets can address it
     if (opts.source) viewer.connect(opts.source);
     viewer.addEventListener('logbuch:select', (ev) => this.onSelect(viewer, (ev as CustomEvent<{ entry: LogEntry }>).detail.entry));
     this.render();

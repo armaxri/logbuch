@@ -3,7 +3,7 @@ import { levelAlias } from './levels';
 import { displayValue, tryFormat, valueMeta } from './match';
 import { patternOf } from './patterns';
 import { compare, termMatches } from './query';
-import { formatTimestamp, resolveTimestamp, timeOfDay, zoneOffset } from './time';
+import { formatTimeOfDay, formatTimestamp, parseDuration, resolveTimestamp, timeOfDay, zoneOffset } from './time';
 import type {
   CompiledFormat, FacetResult, FacetValue, FormatDefinition, LogbuchConfig, LogEntry,
   DisplayMode, QueryResult, QueryState, QueryTerm, Variant, WatchDefinition,
@@ -65,6 +65,9 @@ export class LogStore {
   /** Names of configured watches the user hid. */
   private hiddenWatches = new Set<string>();
   private notifyWatches = false;
+  /** Clock corrections per origin (ms): from `time.offsets`, overridden at runtime with `setTimeOffset`. */
+  private configOffsets = new Map<string, number>();
+  private runtimeOffsets = new Map<string, number>();
   private listeners = new Set<Listener>();
   private watchListeners = new Set<WatchListener>();
 
@@ -85,6 +88,13 @@ export class LogStore {
       try { return { field: r.field ?? 'msg', re: new RegExp(r.regex, r.flags ?? '') }; } catch (e) { throw new Error(`${what}: ${(e as Error).message}`); }
     };
     const spans = (config.spans ?? []).map((s) => ({ name: s.name, key: s.key, start: rule(s.start, `span "${s.name}" start`), end: rule(s.end, `span "${s.name}" end`) }));
+    const offsets = new Map<string, number>();
+    for (const [origin, v] of Object.entries(config.time?.offsets ?? {})) {
+      const ms = parseDuration(v);
+      if (ms == null) throw new Error(`time.offsets["${origin}"]: "${v}" is no duration (e.g. "+1.8s", "-250ms" or -250)`);
+      offsets.set(origin, ms);
+    }
+    this.configOffsets = offsets;
     this.compiled = compiled;
     this.spans = spans;
     this.compileWatches();
@@ -299,6 +309,8 @@ export class LogStore {
         ts: resolveTimestamp(r.f, { zone: r.fc.timeZone, year: this.compiled.year }),
         tod: timeOfDay(r.f.time),
       };
+      const off = this.timeOffset(origin);
+      if (off) { if (e.ts != null) e.ts += off; if (e.tod != null) e.tod += off; }
       st.last = e;
     } else {
       e = { id: this.nextId++, line, raw, fields: origin ? { origin } : {}, ts: null, tod: null, unparsed: true };
@@ -398,6 +410,44 @@ export class LogStore {
   watchOf(e: LogEntry): WatchDefinition | undefined { return e.watch !== undefined ? this.watches[e.watch]?.def : undefined; }
   get runtimeWatches(): WatchDefinition[] { return [...this.extraWatches]; }
 
+  /* ---------------- clock offsets ---------------- */
+
+  /** Clock correction of an origin in ms (0 when none); added to its time keys and shown times. */
+  timeOffset(origin: string | undefined): number {
+    if (origin === undefined) origin = '';
+    return this.runtimeOffsets.get(origin) ?? this.configOffsets.get(origin) ?? 0;
+  }
+
+  /** All origins with a clock correction (configured or set at runtime), in ms. */
+  timeOffsets(): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const [o, v] of this.configOffsets) out[o] = v;
+    for (const [o, v] of this.runtimeOffsets) out[o] = v;
+    for (const o of Object.keys(out)) if (!out[o]) delete out[o];
+    return out;
+  }
+
+  /** Offsets set with `setTimeOffset` (they win over `time.offsets` of the config), e.g. to save them. */
+  get runtimeTimeOffsets(): Record<string, number> { return Object.fromEntries(this.runtimeOffsets); }
+
+  /**
+   * Shift the clock of one origin (`''` for lines without origin) by `ms`; `null` goes back to the configured offset.
+   * Entries are shifted in place and merged logs re-sorted, without parsing again.
+   */
+  setTimeOffset(origin: string, ms: number | null): void {
+    const before = this.timeOffset(origin);
+    if (ms == null) this.runtimeOffsets.delete(origin); else this.runtimeOffsets.set(origin, ms);
+    const delta = this.timeOffset(origin) - before;
+    if (!delta) { this.emit(); return; }
+    for (const e of this.entries) {
+      if ((e.fields.origin ?? '') !== origin || e.unparsed) continue;
+      if (e.ts != null) e.ts += delta;
+      if (e.tod != null) e.tod += delta;
+    }
+    if (this.origins.size > 1) this.sortByTime();
+    this.emit();
+  }
+
   /* ---------------- ordering & trimming ---------------- */
 
   /** Time key used for ordering, ranges and the timeline: epoch ms, or ms-of-day if no dates are known. */
@@ -475,6 +525,15 @@ export class LogStore {
 
   /** Timestamp text according to `time.display` (or an override). */
   timeText(entry: LogEntry, zone = this.config.time?.display ?? 'source'): string {
+    if (zone === 'source' && entry.fields.time != null && this.timeOffset(entry.fields.origin)) {
+      // shifted clock: the written time is no longer right – show the corrected one in the source zone
+      if (entry.ts != null) {
+        const z = entry.format?.timeZone ?? this.config.time?.sourceTimeZone ?? 'UTC';
+        const t = formatTimestamp(entry.ts, z === 'local' ? 'local' : z);
+        return entry.fields.time[10] === 'T' ? t.replace(' ', 'T') : t;
+      }
+      if (entry.tod != null) return formatTimeOfDay(entry.tod);
+    }
     if (zone === 'source' || entry.ts == null) return entry.fields.time ?? '';
     return formatTimestamp(entry.ts, zone);
   }

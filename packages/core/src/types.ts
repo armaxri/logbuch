@@ -228,6 +228,11 @@ export interface TimeOptions {
   year?: number;
   /** Mark pauses longer than this between consecutive lines (ms). Default 2000, 0 disables. */
   gapMs?: number;
+  /**
+   * Clock correction per source (`origin`): added to its timestamps, e.g. `{ "worker.log": "-1.8s", "gw-02.log": 250 }`
+   * (a number is milliseconds). Merged and side-by-side logs with unsynchronised clocks line up.
+   */
+  offsets?: Record<string, string | number>;
 }
 
 export interface LogbuchConfig {

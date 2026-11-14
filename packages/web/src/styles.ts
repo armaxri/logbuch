@@ -90,6 +90,8 @@ main>*{flex:none}
 .info-banner{display:flex;align-items:center;gap:8px;padding:5px 10px;background:color-mix(in srgb,var(--lb-accent) 14%,var(--lb-bg));color:var(--lb-fg);font-size:12px;border-bottom:1px solid var(--lb-line2)}
 .info-banner span{flex:1;min-width:0}
 .warn-banner{background:color-mix(in srgb,#f5a524 18%,var(--lb-bg))}
+.ct .toff{color:var(--lb-accent);margin-right:3px;font-weight:700}
+.status .toffs{cursor:pointer;color:var(--lb-accent)}.status .toffs:hover{text-decoration:underline}
 .status .dropped{color:#f5a524;font-weight:600}.status .dropped b{color:inherit}
 .st-err{display:block;color:#ff6b6b;font-size:11.5px;min-height:0}
 .st-err:empty{display:none}

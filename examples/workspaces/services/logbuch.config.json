@@ -1,5 +1,6 @@
 {
   "name": "Services (nested JSON from an api and a worker)",
+  "time": { "offsets": { "worker.log": "-1.8s" } },
   "facets": [
     { "field": "level", "label": "Level" },
     { "field": "app", "label": "Source" },
