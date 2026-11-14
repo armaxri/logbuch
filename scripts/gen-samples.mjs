@@ -1,5 +1,5 @@
 // Regenerates the example workspaces' log files: node scripts/gen-samples.mjs
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -114,5 +114,7 @@ bin('archives', 'service-logs.tar.gz', gzipSync(tar([{ name: 'api/jvm.log', data
 
 // live-tail/live.log is created and appended by `npm run vscode` (not committed).
 
+// `config`: the workspace has a logbuch.config.json (the basic example loads it without probing for it)
+for (const m of manifest) if (existsSync(join(root, m.workspace, 'logbuch.config.json'))) m.config = true;
 writeFileSync(join(root, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 console.log(`wrote ${manifest.length} sample files`);

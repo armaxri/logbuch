@@ -62,22 +62,26 @@
   {
     "workspace": "custom-format",
     "file": "gateway.log",
-    "label": "Custom: gateway.log"
+    "label": "Custom: gateway.log",
+    "config": true
   },
   {
     "workspace": "custom-format",
     "file": "gateway-previous.log",
-    "label": "Custom: gateway-previous.log (compare)"
+    "label": "Custom: gateway-previous.log (compare)",
+    "config": true
   },
   {
     "workspace": "custom-format",
     "file": "merge/gw-01.log",
-    "label": "Custom: merge/gw-01.log"
+    "label": "Custom: merge/gw-01.log",
+    "config": true
   },
   {
     "workspace": "custom-format",
     "file": "merge/gw-02.log",
-    "label": "Custom: merge/gw-02.log"
+    "label": "Custom: merge/gw-02.log",
+    "config": true
   },
   {
     "workspace": "custom-format",
@@ -85,7 +89,8 @@
       "merge/gw-01.log",
       "merge/gw-02.log"
     ],
-    "label": "Custom: gw-01 + gw-02 merged by time"
+    "label": "Custom: gw-01 + gw-02 merged by time",
+    "config": true
   },
   {
     "workspace": "archives",
@@ -94,32 +99,38 @@
       "app.log.1",
       "app.log"
     ],
-    "label": "Archives: app.log with rotated parts .1 and .2.gz"
+    "label": "Archives: app.log with rotated parts .1 and .2.gz",
+    "config": true
   },
   {
     "workspace": "archives",
     "file": "logs-bundle.zip",
-    "label": "Archives: logs-bundle.zip (two logs inside, one of them gzipped)"
+    "label": "Archives: logs-bundle.zip (two logs inside, one of them gzipped)",
+    "config": true
   },
   {
     "workspace": "archives",
     "file": "service-logs.tar.gz",
-    "label": "Archives: service-logs.tar.gz (tar inside gzip)"
+    "label": "Archives: service-logs.tar.gz (tar inside gzip)",
+    "config": true
   },
   {
     "workspace": "archives",
     "file": "sensor-node.lrec",
-    "label": "Archives: sensor-node.lrec (own binary format, example decoder)"
+    "label": "Archives: sensor-node.lrec (own binary format, example decoder)",
+    "config": true
   },
   {
     "workspace": "services",
     "file": "api.log",
-    "label": "Services: api.log (nested JSON, spans, repeats)"
+    "label": "Services: api.log (nested JSON, spans, repeats)",
+    "config": true
   },
   {
     "workspace": "services",
     "file": "worker.log",
-    "label": "Services: worker.log (clock 1.8 s ahead)"
+    "label": "Services: worker.log (clock 1.8 s ahead)",
+    "config": true
   },
   {
     "workspace": "services",
@@ -127,6 +138,7 @@
       "api.log",
       "worker.log"
     ],
-    "label": "Services: api + worker merged (time offset)"
+    "label": "Services: api + worker merged (time offset)",
+    "config": true
   }
 ]

@@ -60,6 +60,8 @@ const server = createServer();
 const fake = mountFakeSources(server, '/fake');
 const rootDir = root.endsWith(sep) ? root : root + sep;
 server.on('request', (req, res) => {
+  // pages ask for this header before using dev-only endpoints (/__reload, /fake …), so plain servers see no 404s
+  res.setHeader('X-Logbuch-Dev', '1');
   if (fake(req, res)) return;
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/') { res.writeHead(302, { Location: START }); res.end(); return; }

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Logbuch – basic example</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ctext y=%2214%22 font-size=%2214%22%3E⚓%3C/text%3E%3C/svg%3E">
 <style>
   html, body { margin: 0; height: 100%; background: #0b0e12; color: #d6dde8; font: 13px system-ui, sans-serif; }
   body { display: flex; flex-direction: column; }
@@ -38,7 +39,7 @@
   </select>
   <button id="live">▶ Connect</button>
 </div>
-<logbuch-viewer id="viewer" persist-key="basic-example"></logbuch-viewer>
+<logbuch-viewer id="viewer"></logbuch-viewer>
 
 <div id="err" style="display:none;position:fixed;left:12px;right:12px;bottom:12px;z-index:99;background:#4a1d22;color:#ffd6da;border:1px solid #a33;border-radius:8px;padding:10px 14px;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;max-height:40vh;overflow:auto"></div>
 <script>
@@ -52,7 +53,8 @@
 <script>
 (async () => {
   if (!window.Logbuch) {
-    const buildError = location.port ? await fetch('/__build-error').then((r) => r.text()).catch(() => '') : '';
+    const dev = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' }).then((r) => r.headers.has('x-logbuch-dev')).catch(() => false);
+    const buildError = dev ? await fetch('/__build-error').then((r) => r.text()).catch(() => '') : '';
     showError(buildError ? `Build failed:\n${buildError}` : 'Logbuch is not built yet – run: pnpm install && npm run dev');
     return;
   }
@@ -61,13 +63,21 @@
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const served = location.protocol.startsWith('http');
+  // the dev server (npm run dev) marks its responses; only it has the fake sources and live reload
+  const dev = served && await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' }).then((r) => r.headers.has('x-logbuch-dev')).catch(() => false);
   const fake = `${location.host}/fake`;
+
+  // prepared example logs; `config: true` marks workspaces with a logbuch.config.json (no probing, no 404s)
+  const manifest = served ? fetch('../workspaces/manifest.json').then((r) => (r.ok ? r.json() : [])).catch(() => []) : Promise.resolve([]);
+  const withConfig = manifest.then((list) => new Set(list.filter((m) => m.config).map((m) => m.workspace).concat('custom-format')));
+
+  /** UI state (filters, search, bookmarks …) is remembered per log, so a search of one log does not stay active in the next. */
+  const rememberAs = (what) => viewer.setAttribute('persist-key', `basic-example:${what}`);
 
   async function useConfig(workspace) {
     if (!served) return;
     const url = `../workspaces/${workspace}/logbuch.config.json`;
-    const exists = await fetch(url, { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
-    if (exists) { const err = await viewer.loadConfig(url); if (err) showError(`Config ${workspace}: ${err}`); }
+    if ((await withConfig).has(workspace)) { const err = await viewer.loadConfig(url); if (err) showError(`Config ${workspace}: ${err}`); }
     else viewer.config = {};
     // decoders for own storage formats, listed in the config like for VS Code
     for (const path of viewer.config.decoders ?? []) {
@@ -77,7 +87,8 @@
   }
 
   // ---- prepared example logs ----
-  fetch('../workspaces/manifest.json').then((r) => r.json()).then((list) => {
+  manifest.then((list) => {
+    if (!list.length) throw new Error('no manifest');
     for (const item of list) $('ws').add(new Option(item.label, item.files ? `${item.workspace}/${item.files.join(',')}` : `${item.workspace}/${item.file}`));
     if (params.get('log')) $('ws').value = params.get('log');
   }).catch(() => { $('ws').disabled = true; $('ws').title = 'Run npm run dev to load the example logs'; });
@@ -86,6 +97,7 @@
     const ws = value.split('/')[0];
     await useConfig(ws);
     const files = value.slice(ws.length + 1).split(/[|,]/);
+    rememberAs(value);
     const get = async (f) => {
       const r = await fetch(`../workspaces/${ws}/${f}`);
       if (!r.ok) throw new Error(`${ws}/${f}: HTTP ${r.status}`);
@@ -99,23 +111,24 @@
   // ---- generated data ----
   const samples = BUILTIN_FORMATS.flatMap((f) => f.samples ?? []);
   const simLine = () => samples[Math.floor(Math.random() * samples.length)];
-  const loadBig = (n) => { disconnect(); $('ws').value = ''; viewer.config = {}; viewer.load(Array.from({ length: n }, simLine)); };
+  const loadBig = (n) => { disconnect(); $('ws').value = ''; viewer.config = {}; rememberAs('generated'); viewer.load(Array.from({ length: n }, simLine)); };
   $('big').onclick = () => loadBig(100000);
   $('file').onchange = async (ev) => {
     const files = [...ev.target.files];
     if (!files.length) return;
     disconnect();
+    rememberAs(`files:${files.map((f) => f.name).join(',')}`);
     await viewer.loadFiles(files); // .gz, .zip, .tar, rotated parts (app.log.1 …); several logs are merged by time
   };
 
   // ---- live sources (fake sources are served by npm run dev under /fake) ----
-  if (served) {
+  if (dev) {
     fetch(`//${fake}/kinds`).then((r) => r.json()).then((kinds) => {
       for (const k of kinds) if (![...$('kind').options].some((o) => o.value === k)) $('kind').add(new Option(`only ${k}`, k));
       if (params.get('kind')) $('kind').value = params.get('kind');
     }).catch(() => {});
   } else {
-    for (const o of $('source').options) if (o.value !== 'sim') o.disabled = true;
+    for (const o of $('source').options) if (o.value !== 'sim') { o.disabled = true; o.title = 'Needs the dev server: npm run dev'; }
   }
 
   let stop = null;
@@ -140,6 +153,7 @@
     if (!keep) {
       $('ws').value = '';
       if ($('kind').value === 'gateway' && $('source').value !== 'sim') await useConfig('custom-format'); else viewer.config = {};
+      rememberAs('live');
       viewer.clear();
     }
     stop = viewer.connect(source());
@@ -155,7 +169,7 @@
   //   ?log=custom-format/gateway.log   ?log=custom-format/merge/gw-01.log,merge/gw-02.log
   //   ?source=ws-lines|ws-chunks|sse|stream|sim&kind=gateway&rate=100   ?big=100000
   try {
-    if (params.get('source')) $('source').value = params.get('source');
+    if (params.get('source') && dev) $('source').value = params.get('source');
     if (params.get('rate')) {
       const r = params.get('rate');
       if (![...$('rate').options].some((o) => o.value === r)) $('rate').add(new Option(`${(+r).toLocaleString('en')} lines/s`, r));
@@ -165,12 +179,12 @@
     if (params.get('big')) loadBig(+params.get('big'));
     else if (params.get('log')) await loadExample(params.get('log'));
     else if (served && !params.get('source')) await loadExample('custom-format/gateway.log');
-    else if (!served) viewer.load(Array.from({ length: 2000 }, simLine));
+    else if (!served) { rememberAs('generated'); viewer.load(Array.from({ length: 2000 }, simLine)); }
     if (params.get('source')) await connect(!!params.get('log'));
   } catch (e) { showError(e.message); }
 
   // live reload while `npm run dev` is running
-  if (served) new EventSource('/__reload').addEventListener('change', () => location.reload());
+  if (dev) new EventSource('/__reload').addEventListener('change', () => location.reload());
 })();
 </script>
 </body>
