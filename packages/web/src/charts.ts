@@ -187,7 +187,7 @@ export class Charts {
     c.legend.innerHTML = `<span class="cn">${esc(c.name)}${count ? ' <span class="u">per interval</span>' : unit ? ` <span class="u">(${esc(unit.trim())})</span>` : ''}</span>${items}${when}<span class="sp"></span>`
       + `<span class="range">${count ? '' : `${esc(fmt(c.lo))} – ${esc(fmt(c.hi))}`}</span>`
       + `<button data-ca="edit" title="${own ? 'Edit' : 'Edit (saves your own copy instead of the configured chart)'}">✎</button>`
-      + `<button data-ca="remove" title="${own ? 'Remove chart' : 'Remove chart'}">✕</button>`;
+      + `<button data-ca="remove" title="${own ? 'Remove chart' : 'Hide chart (from configuration)'}">✕</button>`;
   }
 
   /** Draw the series into an offscreen canvas; hover only blits it and adds the cursor. */
