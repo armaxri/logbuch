@@ -43,6 +43,13 @@ export interface LiveOptions {
   maxDelayMs?: number;
   /** Working directory of commands. */
   cwd?: string;
+  /**
+   * Start a shell command again when it ended (default false), with the same growing delay; the delay starts over
+   * once a run lasted at least `stableMs`.
+   */
+  restartCommand?: boolean;
+  /** A command run at least this long (ms) counts as healthy: the next restart waits `delayMs` again (default 10 s). */
+  stableMs?: number;
 }
 
 /** Start a live source; returns a function that disconnects it for good. */
@@ -52,24 +59,35 @@ export function startLive(target: LiveTarget, h: LiveHandlers, options: LiveOpti
   let timer: NodeJS.Timeout | undefined;
   let delay = options.delayMs ?? 1000;
   const maxDelay = options.maxDelayMs ?? 30_000;
-  const reconnect = options.reconnect !== false && target.kind !== 'command';
+  const command = target.kind === 'command';
+  const reconnect = command ? !!options.restartCommand : options.reconnect !== false;
+  const stableMs = options.stableMs ?? 10_000;
 
   const run = () => {
     if (stopped) return;
     h.status('connecting', describeTarget(target));
     let ended = false;
+    let openedAt: number | null = null;
     const end = (status: 'closed' | 'error', detail?: string) => {
       if (ended || stopped) return;
       ended = true;
       stopCurrent = null;
       h.status(status, detail);
       if (reconnect) {
-        h.status('connecting', `reconnecting in ${Math.round(delay / 1000)} s`);
+        // a command that keeps exiting right away must not be restarted every second
+        if (command && openedAt !== null && Date.now() - openedAt >= stableMs) delay = options.delayMs ?? 1000;
+        const secs = delay < 1000 ? `${delay} ms` : `${Math.round(delay / 1000)} s`;
+        h.status('connecting', command ? `restarting in ${secs}` : `reconnecting in ${secs}`);
         timer = setTimeout(run, delay);
         delay = Math.min(delay * 2, maxDelay);
       }
     };
-    const opened = () => { delay = options.delayMs ?? 1000; h.status('open', describeTarget(target)); };
+    const opened = () => {
+      openedAt = Date.now();
+      // network sources: a connection that opened resets the delay; commands only after a stable run (see `end`)
+      if (!command) delay = options.delayMs ?? 1000;
+      h.status('open', describeTarget(target));
+    };
     try {
       stopCurrent = OPENERS[target.kind](target.target, { lines: h.lines, opened, end }, options);
     } catch (e) {

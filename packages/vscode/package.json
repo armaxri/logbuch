@@ -297,6 +297,11 @@
           "default": [],
           "markdownDescription": "Streams used with **Logbuch: Connect to a stream…**, newest first (kept automatically, at most 10). `ws://`/`wss://` (WebSocket), `http(s)://` (Server-Sent Events), `host:port` (TCP) or `$ command`."
         },
+        "logbuch.commandRestart": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Start a `$ command` stream again when the command ended (e.g. `tail -n 0 -F` behind a flaky connection), with a growing delay up to 30 s; the delay starts over after a run of at least 10 s."
+        },
         "logbuch.streamReconnect": {
           "type": "boolean",
           "default": true,

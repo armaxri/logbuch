@@ -9,7 +9,7 @@ import {
 import type { EntryDetail } from '@logbuch/web';
 import { DetailsViewProvider } from './details';
 import { mergeSources, type FileLogs } from './sources';
-import { TailDecoder, encodingOf } from './tail';
+import { TailDecoder, encodingOf, headOf, pollAppended, type PollState } from './tail';
 import { describeTarget, parseLiveTarget, rememberTarget, startLive, type LiveTarget } from './live';
 
 const VIEW_TYPE = 'logbuch.viewer';
@@ -332,7 +332,7 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
 
   const disposables: vscode.Disposable[] = [];
   const watchers: FSWatcher[] = [];
-  const tails = new Map<string, { offset: number; decoder: TailDecoder }>();
+  const tails = new Map<string, PollState & { decoder: TailDecoder }>();
   /** Origin name of every followed file (merged and side-by-side modes). */
   let originOf = new Map<string, string>();
   const lastNotice = new Map<string, number>();
@@ -352,7 +352,10 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
     const bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
     if (needsDecoder(name, bytes.subarray(0, 512))) return { file: keyOf(uri), logs: await decodeFile(name, bytes) };
     // in rotated mode only the current file grows
-    if (followIt && (mode !== 'rotated' || uri === first)) tails.set(keyOf(uri), { offset: buf.length, decoder: new TailDecoder(encodingOf(bytes)) });
+    if (followIt && (mode !== 'rotated' || uri === first)) {
+      const mtime = uri.scheme === 'file' ? undefined : await Promise.resolve(vscode.workspace.fs.stat(uri)).then((st) => st.mtime, () => undefined);
+      tails.set(keyOf(uri), { offset: buf.length, mtime, head: headOf(bytes), decoder: new TailDecoder(encodingOf(bytes)) });
+    }
     return { file: keyOf(uri), logs: [{ name, text: bytesToText(bytes) }], plain: true };
   };
   const postLines = (text: string) => {
@@ -382,7 +385,11 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
     }
   };
 
-  /** Lines appended to a followed file since the last read; local files are read from the offset, other file systems whole. */
+  /**
+   * Lines appended to a followed file since the last read. Local files are read from the offset; on other file systems
+   * (remote, virtual) `stat` decides whether anything changed – VS Code's FileSystem API has no ranged reads, so a
+   * grown file is read once and only the new bytes are decoded.
+   */
   const tail = async (uri: vscode.Uri) => {
     const t = tails.get(keyOf(uri));
     if (!t) return;
@@ -400,12 +407,10 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
         t.offset = stat.size;
         chunk = buf;
       } else {
-        const stat = await vscode.workspace.fs.stat(uri);
-        if (stat.size < t.offset) { await loadAll(); return; }
-        if (stat.size === t.offset) return;
-        const all = await vscode.workspace.fs.readFile(uri);
-        chunk = all.subarray(t.offset);
-        t.offset = all.length;
+        const r = await pollAppended(vscode.workspace.fs, uri, t);
+        if (r.kind === 'reset') { await loadAll(); return; }
+        if (r.kind === 'none') return;
+        chunk = r.bytes;
       }
       const lines = t.decoder.push(chunk);
       const origin = merged || split || originOf.size > 1 ? originOf.get(keyOf(uri)) ?? path.basename(uri.fsPath) : undefined;
@@ -430,7 +435,11 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
     const stop = startLive(live, {
       lines: (l) => { batch.push(...l); timer ??= setTimeout(flush, 100); },
       status: (status, detail) => { clearTimeout(timer); flush(); post({ type: 'live', status, detail, target: describeTarget(live) }); },
-    }, { reconnect: vscode.workspace.getConfiguration('logbuch').get<boolean>('streamReconnect', true), cwd: configFolder()?.uri.fsPath });
+    }, {
+      reconnect: vscode.workspace.getConfiguration('logbuch').get<boolean>('streamReconnect', true),
+      restartCommand: vscode.workspace.getConfiguration('logbuch').get<boolean>('commandRestart', false),
+      cwd: configFolder()?.uri.fsPath,
+    });
     stopLive = () => { stop(); clearTimeout(timer); };
   };
   disposables.push({ dispose: () => { stopLive?.(); stopLive = undefined; } });
