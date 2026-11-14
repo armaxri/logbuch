@@ -1377,7 +1377,7 @@ export class LogbuchViewer extends HTMLElement {
     const ws = this.getAttribute('ws');
     if (ws) this.connect(ws);
   }
-  disconnectedCallback() { clearInterval(this.absenceTimer); this.resizeObs.disconnect(); this.disconnect(); document.removeEventListener('mousedown', this.outsideClick, true); document.removeEventListener('keydown', this.docKey); }
+  disconnectedCallback() { clearInterval(this.absenceTimer); cancelAnimationFrame(this.resizeFrame); this.resizeFrame = 0; this.resizeObs.disconnect(); this.disconnect(); document.removeEventListener('mousedown', this.outsideClick, true); document.removeEventListener('keydown', this.docKey); }
   attributeChangedCallback(name: string, old: string | null, val: string | null) {
     if (name === 'detail') { this.detail = (val ?? 'panel') as 'panel' | 'none'; return; }
     if (name === 'formats') { this.setConfig(this.userConfig); return; }
@@ -1390,13 +1390,24 @@ export class LogbuchViewer extends HTMLElement {
     if (name === 'config-src') this.loadConfig(val);
   }
 
+  /**
+   * Layout work after a size change runs in the next animation frame (once per frame): changing the layout inside
+   * the observer callback can trigger the browser's “ResizeObserver loop” error, e.g. when the details panel opens
+   * while lines are clicked quickly.
+   */
+  private resizeFrame = 0;
   private resizeObs = new ResizeObserver(() => {
-    this.els.root.classList.toggle('narrow', this.clientWidth < 760);
-    if (this.result) this.renderHeader();
-    if (this.follow && this.result) this.toEnd(); // keep the end in view when the table gets smaller
-    this.renderRows();
-    this.renderTimeline();
-    this.updatePanelsMore();
+    if (this.resizeFrame) return;
+    this.resizeFrame = requestAnimationFrame(() => {
+      this.resizeFrame = 0;
+      if (!this.isConnected || !this.els) return;
+      this.els.root.classList.toggle('narrow', this.clientWidth < 760);
+      if (this.result) this.renderHeader();
+      if (this.follow && this.result) this.toEnd(); // keep the end in view when the table gets smaller
+      this.renderRows();
+      this.renderTimeline();
+      this.updatePanelsMore();
+    });
   });
 
   private async fetchSrc(url: string) {
