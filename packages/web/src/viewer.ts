@@ -1636,35 +1636,14 @@ export class LogbuchViewer extends HTMLElement {
     colBtn.addEventListener('click', (ev) => this.openMenu(this.columnMenu(), ev.currentTarget as HTMLElement));
     actBtn.addEventListener('click', (ev) => this.openMenu(this.actionsMenu(), ev.currentTarget as HTMLElement));
 
-    // context menu
-    const ctx2 = this.els.ctx2;
-    ctx.addEventListener('click', (ev) => {
-      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('.mi');
-      if (!b || b.disabled) return;
-      const item = this.menuItems[+b.dataset.mi!];
-      if (item?.submenu) { this.openSub(b, item.submenu); return; }
-      this.closeMenu();
-      item?.action?.();
-    });
-    ctx.addEventListener('mouseover', (ev) => {
-      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('.mi');
-      if (!b) return;
-      const item = this.menuItems[+b.dataset.mi!];
-      if (item?.submenu && !b.disabled) this.openSub(b, item.submenu);
-      else if (!b.classList.contains('open')) this.closeSub();
-    });
-    ctx2.addEventListener('click', (ev) => {
-      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('.mi');
-      if (!b || b.disabled) return;
-      const item = this.subItems[+b.dataset.mi!];
-      this.closeMenu();
-      item?.action?.();
-    });
+    // context menu (submenus get the same handlers in `wireMenu`)
+    this.wireMenu(ctx);
+    this.wireMenu(this.els.ctx2);
     this.shadow.addEventListener('mousedown', (ev) => {
       const e = ev as MouseEvent;
       // Safari (macOS) may dispatch contextmenu before the right-button mousedown: never close on that one
       if (e.button !== 0 || e.ctrlKey || performance.now() - this.menuOpenedAt < 300) return;
-      if (!ctx.contains(ev.target as Node) && !ctx2.contains(ev.target as Node)) this.closeMenu();
+      if (!this.inMenu(ev.target as Node)) this.closeMenu();
     });
     // long press opens the context menu on touch devices (iPad, phones)
     this.shadow.addEventListener('pointerdown', (ev) => {
@@ -3571,25 +3550,90 @@ export class LogbuchViewer extends HTMLElement {
   private closeMenu() {
     if (!this.els) return;
     const a = this.shadow.activeElement;
-    const had = !!a && (this.els.ctx.contains(a) || this.els.ctx2.contains(a));
+    const had = !!a && this.inMenu(a);
     this.els.ctx.classList.remove('on'); this.closeSub();
     const back = this.menuReturn;
     this.menuReturn = null;
     if (had) (back?.isConnected && back.getClientRects().length ? back : this.els.scroller).focus({ preventScroll: true }); // keyboard back where it was, or on the table
   }
 
-  private closeSub() {
-    this.els?.ctx2.classList.remove('on');
-    this.els?.ctx.querySelectorAll('.mi.open').forEach((x) => x.classList.remove('open'));
+  /** Open submenus, level 1 first (level 0 is the menu itself); each remembers the item it belongs to. */
+  private subMenus: { el: HTMLElement; items: MenuItem[]; anchor: HTMLElement }[] = [];
+
+  /** Is the node inside the menu or one of its submenus? */
+  private inMenu(n: Node | null): boolean {
+    if (!n || !this.els) return false;
+    return this.els.ctx.contains(n) || this.els.ctx2.contains(n) || this.subMenus.some((m) => m.el.contains(n));
   }
 
+  /** Level of a menu element: 0 for the menu, 1… for submenus, -1 for none. */
+  private menuLevel(el: HTMLElement | null): number {
+    if (!el) return -1;
+    if (this.els.ctx.contains(el)) return 0;
+    const i = this.subMenus.findIndex((m) => m.el.contains(el));
+    return i < 0 ? -1 : i + 1;
+  }
+
+  private itemsAt(level: number): MenuItem[] { return level === 0 ? this.menuItems : this.subMenus[level - 1]?.items ?? []; }
+
+  /** Click and hover handling of a menu element (the menu, or a submenu of any level). */
+  private wireMenu(menu: HTMLElement) {
+    menu.addEventListener('click', (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('.mi');
+      if (!b || b.disabled) return;
+      const item = this.itemsAt(this.menuLevel(menu))[+b.dataset.mi!];
+      if (item?.submenu) { this.openSub(b, item.submenu); return; }
+      this.closeMenu();
+      item?.action?.();
+    });
+    menu.addEventListener('mouseover', (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('.mi');
+      if (!b) return;
+      const level = this.menuLevel(menu);
+      const item = this.itemsAt(level)[+b.dataset.mi!];
+      if (item?.submenu && !b.disabled) this.openSub(b, item.submenu);
+      else if (!b.classList.contains('open')) this.closeSub(level);
+    });
+  }
+
+  /** Close the submenus deeper than `level` (0: all of them). */
+  private closeSub(level = 0) {
+    if (!this.els) return;
+    while (this.subMenus.length > level) {
+      const m = this.subMenus.pop()!;
+      m.el.classList.remove('on');
+      m.anchor.classList.remove('open');
+      m.anchor.setAttribute('aria-expanded', 'false');
+      if (m.el !== this.els.ctx2) m.el.remove();
+    }
+    if (!level) this.els.ctx.querySelectorAll('.mi.open').forEach((x) => x.classList.remove('open'));
+  }
+
+  /** Open `items` as a submenu next to `anchor` – an item of the menu or of a submenu (any depth). */
   private openSub(anchor: HTMLElement, items: MenuItem[]) {
-    if (anchor.classList.contains('open') && this.els.ctx2.classList.contains('on')) return;
-    this.closeSub();
+    const level = this.menuLevel(anchor);
+    if (level < 0) return;
+    const existing = this.subMenus[level];
+    if (existing?.anchor === anchor && existing.el.classList.contains('on')) return;
+    this.closeSub(level);
+    anchor.parentElement?.querySelectorAll('.mi.open').forEach((x) => x.classList.remove('open'));
     anchor.classList.add('open');
-    this.subItems = cleanMenu(items);
-    const sub = this.els.ctx2;
-    sub.innerHTML = menuHtml(this.subItems);
+    anchor.setAttribute('aria-expanded', 'true');
+    let sub = this.els.ctx2;
+    if (level > 0) {
+      sub = document.createElement('div');
+      sub.className = 'ctx sub';
+      sub.setAttribute('role', 'menu');
+      sub.style.zIndex = String(28 + level);
+      this.els.ctx2.after(sub);
+      this.wireMenu(sub);
+    }
+    const clean = cleanMenu(items);
+    this.subMenus.push({ el: sub, items: clean, anchor });
+    if (level === 0) this.subItems = clean;
+    const label = anchor.querySelector('.ml')?.textContent;
+    if (label) sub.setAttribute('aria-label', label);
+    sub.innerHTML = menuHtml(clean);
     sub.classList.add('on');
     const host = this.els.root.getBoundingClientRect();
     const r = anchor.getBoundingClientRect();
@@ -3645,7 +3689,7 @@ export class LogbuchViewer extends HTMLElement {
     ev.preventDefault();
     if (ev.button !== 2 && performance.now() - this.keyMenuAt < 500) return; // already opened by Shift+F10 / the menu key
     const t = ev.target as HTMLElement;
-    if (!t || this.els.ctx.contains(t) || this.els.ctx2.contains(t)) return;
+    if (!t || this.inMenu(t)) return;
     const m = this.menuFor(t, ev);
     if (m?.items.length) this.openMenu(m.items, { x: ev.clientX, y: ev.clientY }, m.returnTo ?? null);
   }
@@ -3853,7 +3897,7 @@ export class LogbuchViewer extends HTMLElement {
         { label: 'Select all visible lines', hint: 'Ctrl+A', action: () => { this.selection = new Set((this.result?.view ?? []).map((e) => e.id)); this.renderRows(); this.renderStatus(); } },
       ]),
       { sep: true },
-      ...this.actionsMenu(),
+      { label: 'More actions (⋯)', submenu: this.actionsMenu() },
     ];
   }
 
@@ -4730,7 +4774,7 @@ export class LogbuchViewer extends HTMLElement {
     const inInput = path.some((n) => n instanceof HTMLInputElement || n instanceof HTMLTextAreaElement || n instanceof HTMLSelectElement);
     const mod = ev.ctrlKey || ev.metaKey;
     const menuOpen = this.els.ctx.classList.contains('on');
-    const inMenu = menuOpen && path.some((n) => n === this.els.ctx || n === this.els.ctx2);
+    const inMenu = menuOpen && path.some((n) => n === this.els.ctx || n === this.els.ctx2 || this.subMenus.some((m) => m.el === n));
     if (menuOpen && (!this.dialogs.open || inMenu) && this.menuKey(ev)) { ev.preventDefault(); ev.stopPropagation(); return; }
     // Shift+F10 / menu key: the context menu of the focused element (also in text fields and dialogs)
     if (ev.key === 'ContextMenu' || (ev.shiftKey && ev.key === 'F10')) { ev.preventDefault(); ev.stopPropagation(); this.keyboardMenu(); return; }
@@ -4781,40 +4825,41 @@ export class LogbuchViewer extends HTMLElement {
 
   /** Keys while a menu is open: arrows move inside the menu (→ / ← open and close submenus), Enter/Space activate. */
   private menuKey(ev: KeyboardEvent): boolean {
-    const { ctx, ctx2 } = this.els;
     const active = this.shadow.activeElement as HTMLElement | null;
-    const inSub = ctx2.classList.contains('on') && !!active && ctx2.contains(active);
-    const menu = inSub ? ctx2 : ctx;
+    // the deepest open menu that has the focus (or the menu itself)
+    let level = this.menuLevel(active);
+    if (level < 0) level = 0;
+    const menu = level === 0 ? this.els.ctx : this.subMenus[level - 1].el;
     const items = [...menu.querySelectorAll<HTMLButtonElement>('.mi:not([disabled])')];
     const cur = items.indexOf(active as HTMLButtonElement);
     const focus = (b?: HTMLElement | null) => b?.focus({ preventScroll: false });
     const openSubOf = (b: HTMLElement) => {
-      const item = this.menuItems[+b.dataset.mi!];
+      const item = this.itemsAt(level)[+b.dataset.mi!];
       if (!item?.submenu) return false;
       this.openSub(b, item.submenu);
-      focus(ctx2.querySelector<HTMLElement>('.mi:not([disabled])'));
+      focus(this.subMenus[level]?.el.querySelector<HTMLElement>('.mi:not([disabled])'));
       return true;
     };
-    const back = () => { const a = ctx.querySelector<HTMLElement>('.mi.open'); this.closeSub(); focus(a); };
+    const back = () => { const a = this.subMenus[level - 1]?.anchor; this.closeSub(level - 1); focus(a); };
     switch (ev.key) {
       case 'ArrowDown': case 'ArrowUp': {
         if (!items.length) return true;
         const d = ev.key === 'ArrowDown' ? 1 : -1;
         focus(items[cur < 0 ? (d > 0 ? 0 : items.length - 1) : (cur + d + items.length) % items.length]);
-        if (!inSub) this.closeSub();
+        this.closeSub(level);
         return true;
       }
       case 'Home': focus(items[0]); return true;
       case 'End': focus(items[items.length - 1]); return true;
-      case 'ArrowRight': if (!inSub && cur >= 0) openSubOf(items[cur]); return true;
-      case 'ArrowLeft': if (inSub) back(); return true;
+      case 'ArrowRight': if (cur >= 0) openSubOf(items[cur]); return true;
+      case 'ArrowLeft': if (level > 0) back(); return true;
       case 'Enter': case ' ':
         if (cur < 0) return true;
-        if (!inSub && openSubOf(items[cur])) return true;
+        if (openSubOf(items[cur])) return true;
         items[cur].click();
         return true;
       case 'Escape':
-        if (inSub) back(); else this.closeMenu();
+        if (level > 0) back(); else this.closeMenu();
         return true;
       case 'Tab': return true;
     }
