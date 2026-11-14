@@ -146,7 +146,8 @@ export function valueFilterLabel(label: string, all: string[], excluded: Set<str
   const kept = all.filter((v) => !excluded.has(v));
   const list = (vs: string[], n: number) => short(vs.map(name).join(', '), n);
   if (all.length > 1 && kept.length === 0 && [...excluded].every((v) => all.includes(v))) return { text: `${label}: none`, title: `${label}: every value is hidden` };
-  if (all.length > 1 && kept.length > 0 && kept.length < excluded.size && [...excluded].every((v) => all.includes(v))) {
+  // positive when that is shorter – and always when a single value is left (“only this value”), even if only one is hidden
+  if (all.length > 1 && kept.length > 0 && (kept.length < excluded.size || kept.length === 1) && [...excluded].every((v) => all.includes(v))) {
     return { text: `${label} = ${list(kept, 28)}`, title: `${label} = ${kept.map(name).join(', ')} (other values hidden)` };
   }
   const ex = [...excluded];

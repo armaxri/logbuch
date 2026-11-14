@@ -7,6 +7,10 @@ describe('valueFilterLabel', () => {
     expect(valueFilterLabel('Level', all, new Set(['WARN', 'INFO', 'DEBUG'])).text).toBe('Level = ERROR');
     expect(valueFilterLabel('Level', all, new Set(['WARN', 'INFO', 'DEBUG']), (v) => v[0] + v.slice(1).toLowerCase()).text).toBe('Level = Error');
   });
+  it('reads positively for “only this value” also with two values', () => {
+    expect(valueFilterLabel('Origin', ['a.log', 'b.log'], new Set(['b.log'])).text).toBe('Origin = a.log');
+    expect(valueFilterLabel('Level', ['ERROR', 'WARN', 'INFO'], new Set(['WARN', 'INFO'])).text).toBe('Level = ERROR');
+  });
   it('keeps the exclusion when that is shorter', () => {
     expect(valueFilterLabel('Level', all, new Set(['DEBUG'])).text).toBe('Level ≠ DEBUG');
     expect(valueFilterLabel('Level', all, new Set(['DEBUG', 'INFO'])).text).toBe('Level ≠ 2 values');
