@@ -241,6 +241,8 @@ mark{background:var(--lb-hl);color:#000;border-radius:2px;padding:0 1px}
 .st{display:inline-block;border-radius:4px;padding:0 6px;font-size:11px;font-weight:700;color:#0b0e12}
 .st.new{background:#ff6b6b}.st.gone{background:#5aa9ff}.st.more{background:#f5a524}.st.fewer{background:#7fc8c2}.st.same{background:#5b6678}
 .tabs{display:flex;gap:4px;flex-wrap:wrap}
+.sp-scope{display:inline-flex;gap:0;margin:4px 0}.sp-scope .btn{border-radius:0}.sp-scope .btn:first-child{border-radius:4px 0 0 4px}.sp-scope .btn:last-child{border-radius:0 4px 4px 0}
+.sp-scope .btn.on,.tabs button.on{background:var(--lb-accent2);color:#fff;border-color:var(--lb-accent2)}
 .tabs button.on{background:var(--lb-accent2);color:#fff;border-color:var(--lb-accent2)}
 .progress{height:2px;background:var(--lb-accent);transition:width .1s;position:absolute;left:0;top:0;z-index:3}
 .fmtbox{margin:6px 0 14px;border-top:1px solid var(--lb-line);padding-top:8px}

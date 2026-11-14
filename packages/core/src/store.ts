@@ -388,17 +388,20 @@ export class LogStore {
   /**
    * Statistics per span definition over all loaded lines: count, p50/p95/max duration, the slowest instances
    * (their end lines, slowest first) and spans that started but have no end line yet (oldest first).
+   * With `within` (e.g. the visible lines of a query), only end lines – and for open spans start lines – in that
+   * list count.
    */
-  spanStats(options: { name?: string; slowest?: number } = {}): SpanStats[] {
+  spanStats(options: { name?: string; slowest?: number; within?: Iterable<LogEntry> } = {}): SpanStats[] {
     const names = this.spans.map((s) => s.name).filter((n) => !options.name || n === options.name);
     const durations = new Map<string, LogEntry[]>(names.map((n) => [n, []]));
-    for (const e of this.entries) {
+    const scope = options.within ? new Set<LogEntry>(options.within) : null;
+    for (const e of scope ?? this.entries) {
       const n = e.fields.span;
       if (n === undefined || e.fields.duration === undefined) continue;
       durations.get(n)?.push(e);
     }
     const present = new Set<number>();
-    for (const e of this.entries) present.add(e.id);
+    for (const e of scope ?? this.entries) present.add(e.id);
     const open = new Map<string, LogEntry[]>(names.map((n) => [n, []]));
     for (const [k, e] of this.openSpans) {
       const n = k.slice(0, k.indexOf('\u0000'));

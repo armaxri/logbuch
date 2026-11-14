@@ -34,4 +34,14 @@ describe('span analysis', () => {
     s.removeBefore(s.entries[1]);
     expect(s.spanStats()[0].open).toHaveLength(0);
   });
+
+  it('can be limited to the visible lines', () => {
+    const s = new LogStore(config);
+    s.load([`${t(0)} a start`, `${t(100)} a done`, `${t(1000)} b start`, `${t(1500)} b done`, `${t(2000)} c start`]);
+    const view = s.query({ terms: [{ text: 'b', negate: true }] }).view;
+    const [req] = s.spanStats({ within: view });
+    expect(req).toMatchObject({ count: 1, max: 100 });
+    expect(req.open.map((e) => e.fields.req)).toEqual(['c']);
+    expect(s.spanStats({ within: [] })[0]).toMatchObject({ count: 0, open: [] });
+  });
 });

@@ -2,7 +2,7 @@ import {
   LogStore, BUILTIN_REDACTIONS, compileRedactions, type CompiledRedaction, redactJson, redactRulesFromText, redactRulesToText, type RedactRule, collectMetrics, collectStates, compileMachine, type CompiledMachine, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, flattenTerms, formatOffset, levelAlias, parseDuration, parseQueryTime, type ParsedQuery, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
   type CompiledMetric, type MetricDefinition, type StateMachineDefinition, stateOf,
   type ColumnDefinition, type FormatDefinition, type LogEntry, type LogSource, type LogSourceText, type LogbuchConfig,
-  type DisplayMode, type PatternDiff, type QueryResult, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition,
+  type DisplayMode, type PatternDiff, type QueryResult, type QueryState, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition,
 } from '@logbuch/core';
 import { BUILTIN_FORMATS, withDefaults } from '@logbuch/formats';
 import { STYLES } from './styles';
@@ -244,6 +244,8 @@ export class LogbuchViewer extends HTMLElement {
   /** Time a split pane last synchronised this viewer to (reference for “Align … here”). */
   private syncKey: number | null = null;
   private lastSpanTab = '';
+  /** Span analysis over all loaded lines instead of the visible (filtered) ones. */
+  private spansAll = false;
   /** Watch that H / ⇧H step through. */
   private currentWatch: string | null = null;
   private absenceTimer?: ReturnType<typeof setInterval>;
@@ -1882,9 +1884,8 @@ export class LogbuchViewer extends HTMLElement {
     this.pending = setTimeout(() => { this.pending = undefined; this.refresh(); }, 120);
   }
 
-  /** Re-run the query and re-render everything. */
-  refresh() {
-    clearTimeout(this.pending); this.pending = undefined;
+  /** The query state of the current filters and search (`search` with the free text of the query language). */
+  private queryState(): QueryState {
     let search = this.search;
     let terms;
     this.queryErrors = [];
@@ -1897,15 +1898,29 @@ export class LogbuchViewer extends HTMLElement {
         ? { ...this.search, query: pq.freeRegex.source, regex: true, caseSensitive: !pq.freeRegex.flags.includes('i') }
         : { ...this.search, query: pq.free };
     }
-    if (this.store.origins.size > 1 && !this.userHiddenOrigin) this.hiddenColumns.delete('origin');
-    this.result = this.store.query({
+    return {
       excluded: this.excluded, included: this.included, excludeText: this.excludeText,
       fromId: this.range.from?.id, toId: this.range.to?.id,
       ...(this.timeMode === 'hide' ? { fromTime: this.timeRange.from, toTime: this.timeRange.to } : {}),
       search, terms, context: this.context, onlyMatches: this.onlyMatches, showUnparsed: this.showUnparsed, timeZone: this.timeZone,
       collapseRepeats: this.collapseRepeats, expanded: this.expandedRuns,
       displayModes: Object.fromEntries((this.store.config.facets ?? []).map((f) => [f.field, this.modeOf(f.field)]).filter(([, m]) => m)),
-    });
+    };
+  }
+
+  /** Lines that pass the filters, search (with “only matches”) and time range – without context lines or folded runs. */
+  private filteredEntries(): LogEntry[] {
+    const st = this.queryState();
+    return this.store.query({ ...st, context: 0, collapseRepeats: false, fromTime: this.timeRange.from, toTime: this.timeRange.to }).view;
+  }
+
+  /** Re-run the query and re-render everything. */
+  refresh() {
+    clearTimeout(this.pending); this.pending = undefined;
+    const state = this.queryState();
+    const search = state.search!;
+    if (this.store.origins.size > 1 && !this.userHiddenOrigin) this.hiddenColumns.delete('origin');
+    this.result = this.store.query(state);
     if (this.matchIndex >= this.result.matches.length) this.matchIndex = -1;
     this.computeFullRange();
     this.computeInRange();
@@ -4476,7 +4491,9 @@ export class LogbuchViewer extends HTMLElement {
     body.closest('.dialog')?.classList.add('wide');
     const draw = () => {
       this.lastSpanTab = cur;
-      const st = this.store.spanStats({ name: cur, slowest: 25 })[0];
+      const within = this.spansAll ? undefined : this.filteredEntries();
+      const filtered = !!within && within.length < this.store.entries.length;
+      const st = this.store.spanStats({ name: cur, slowest: 25, within })[0];
       const lastKey = this.store.entries.length ? this.store.timeKey(this.store.entries[this.store.entries.length - 1]) : null;
       const time = (e: LogEntry) => esc(this.store.timeText(e, this.timeZone));
       const what = (e: LogEntry) => esc(short(e.fields.msg ?? e.raw, 90));
@@ -4493,12 +4510,14 @@ export class LogbuchViewer extends HTMLElement {
       const stat = (label: string, v: number | null, tip: string) => `<div class="sp-stat" title="${esc(tip)}"><span>${label}</span><b>${v == null ? '–' : esc(fmtMs(v))}</b></div>`;
       body.innerHTML = (names.length > 1 ? `<div class="tabs">${names.map((n) => `<button class="btn ${n === cur ? 'on' : ''}" data-span="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : '')
         + `<div class="sp-stats"><div class="sp-stat"><span>count</span><b>${fmtN(st.count)}</b></div>${stat('p50', st.p50, 'Median: half of the spans were faster')}${stat('p95', st.p95, '95 % of the spans were at most this long')}${stat('max', st.max, 'Slowest span')}${stat('mean', st.mean == null ? null : Math.round(st.mean), 'Average')}<div class="sp-stat${st.open.length ? ' warn' : ''}" title="Started, but no end line (yet)"><span>open</span><b>${fmtN(st.open.length)}</b></div></div>`
-        + `<p class="hint">All loaded lines (filters do not apply). Click a row to jump to its end line – hidden lines are shown in context. <button class="lnk" data-only>Show only “${esc(cur)}” end lines</button></p>`
+        + `<div class="seg sp-scope" role="group" aria-label="Lines used"><button class="btn${this.spansAll ? '' : ' on'}" data-scope="visible" aria-pressed="${!this.spansAll}" title="Only spans whose end line (open spans: start line) passes the current filters, search and time range">Visible lines</button><button class="btn${this.spansAll ? ' on' : ''}" data-scope="all" aria-pressed="${this.spansAll}" title="Every loaded line, filters do not apply">All lines</button></div>`
+        + `<p class="hint">${this.spansAll ? `Computed over all ${fmtN(this.store.entries.length)} loaded lines (filters do not apply).` : filtered ? `Computed over the ${fmtN(within!.length)} visible lines of ${fmtN(this.store.entries.length)} (filters, search and time range apply).` : `Computed over the visible lines – no filter is active, so these are all ${fmtN(this.store.entries.length)} lines.`} Click a row to jump to its end line – hidden lines are shown in context. <button class="lnk" data-only>Show only “${esc(cur)}” end lines</button></p>`
         + `<h4>Slowest${st.count > st.slowest.length ? ` ${st.slowest.length} of ${fmtN(st.count)}` : ''}</h4>`
-        + (slow ? `<table class="diff spans"><tr class="th"><td>duration</td><td>started</td><td>key</td><td>end line</td><td></td></tr>${slow}</table>` : '<p class="muted">No complete span yet.</p>')
+        + (slow ? `<table class="diff spans"><tr class="th"><td>duration</td><td>started</td><td>key</td><td>end line</td><td></td></tr>${slow}</table>` : `<p class="muted">${within ? 'No complete span among the visible lines.' : 'No complete span yet.'}</p>`)
         + `<h4>Open – no end line${st.open.length > 200 ? ' (first 200)' : ''}</h4>`
         + (open ? `<table class="diff spans"><tr class="th"><td>started</td><td>key</td><td>start line</td><td></td></tr>${open}</table>` : '<p class="muted">Every span that started also ended.</p>');
       body.querySelectorAll<HTMLButtonElement>('[data-span]').forEach((b) => b.addEventListener('click', () => { cur = b.dataset.span!; draw(); }));
+      body.querySelectorAll<HTMLButtonElement>('[data-scope]').forEach((b) => b.addEventListener('click', () => { this.spansAll = b.dataset.scope === 'all'; draw(); body.querySelector<HTMLButtonElement>(`[data-scope="${b.dataset.scope}"]`)?.focus(); }));
       body.querySelector('[data-only]')?.addEventListener('click', () => { this.dialogs.dismiss(); this.included.span = new Set([cur]); this.refresh(); });
       body.querySelectorAll<HTMLElement>('tr[data-end], tr[data-open]').forEach((tr) => tr.addEventListener('click', (ev) => {
         const t = (ev.target as HTMLElement).closest<HTMLElement>('[data-start],[data-end],[data-open]')!;
