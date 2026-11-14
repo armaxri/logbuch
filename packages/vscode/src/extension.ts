@@ -3,15 +3,18 @@ import { promises as fs, watch, type FSWatcher } from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-  bytesToText, decodeFile, groupRotated, needsDecoder, registerDecoder, resolveExternalMappings, rotationOf,
-  type DecodedLog, type FormatDefinition, type InputDecoder, type LogbuchConfig, type ViewDefinition,
+  bytesToText, decodeFile, needsDecoder, registerDecoder, resolveExternalMappings, rotationOf,
+  type FormatDefinition, type InputDecoder, type LogbuchConfig, type ViewDefinition,
 } from '@logbuch/core';
 import type { EntryDetail } from '@logbuch/web';
 import { DetailsViewProvider } from './details';
+import { mergeSources, type FileLogs } from './sources';
+import { TailDecoder, encodingOf } from './tail';
 
 const VIEW_TYPE = 'logbuch.viewer';
 const WORKSPACE_CONFIG_FILES = ['logbuch.config.json', '.vscode/logbuch.json'];
 const CHUNK_LINES = 20000;
+const LOG_FILTERS = { Logs: ['log', 'txt', 'gz', 'zip', 'tgz', 'tar', '1', '2', '3'], All: ['*'] };
 
 class LogDocument implements vscode.CustomDocument {
   constructor(readonly uri: vscode.Uri) {}
@@ -37,12 +40,12 @@ export function activate(context: vscode.ExtensionContext) {
     }),
     vscode.commands.registerCommand('logbuch.openMerged', async (uri?: vscode.Uri, uris?: vscode.Uri[]) => {
       let picked = uris && uris.length > 1 ? uris : undefined;
-      picked ??= await vscode.window.showOpenDialog({ canSelectMany: true, openLabel: 'Merge', title: 'Logbuch: choose log files to merge by time', filters: { Logs: ['log', 'txt'], All: ['*'] } });
+      picked ??= await vscode.window.showOpenDialog({ canSelectMany: true, openLabel: 'Merge', title: 'Logbuch: choose log files to merge by time', filters: LOG_FILTERS });
       if (picked?.length) openMerged(context, picked);
     }),
     vscode.commands.registerCommand('logbuch.openSideBySide', async (uri?: vscode.Uri, uris?: vscode.Uri[]) => {
       let picked = uris && uris.length > 1 ? uris : undefined;
-      picked ??= await vscode.window.showOpenDialog({ canSelectMany: true, openLabel: 'Open side by side', title: 'Logbuch: choose log files to show side by side (time stays in sync)', filters: { Logs: ['log', 'txt'], All: ['*'] } });
+      picked ??= await vscode.window.showOpenDialog({ canSelectMany: true, openLabel: 'Open side by side', title: 'Logbuch: choose log files to show side by side (time stays in sync)', filters: LOG_FILTERS });
       if (picked?.length) openSplit(context, picked);
     }),
     vscode.commands.registerCommand('logbuch.openRotated', async (uri?: vscode.Uri) => {
@@ -237,7 +240,7 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
   const stateKey = `logbuch.state:${uris.map((u) => u.toString()).join('|')}`;
   /** In split mode every pane remembers its own state, keyed by its file. */
   const paneKey = (pane?: string) => {
-    const u = pane ? uris.find((x) => path.basename(x.fsPath) === pane) : undefined;
+    const u = pane ? uris.find((x) => originOf.get(keyOf(x)) === pane) ?? uris.find((x) => path.basename(x.fsPath) === pane) : undefined;
     return u ? `logbuch.state:${u.toString()}` : stateKey;
   };
   activeUris = uris;
@@ -245,9 +248,12 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
 
   const disposables: vscode.Disposable[] = [];
   const watchers: FSWatcher[] = [];
-  const tails = new Map<string, { offset: number; partial: string }>();
+  const tails = new Map<string, { offset: number; decoder: TailDecoder }>();
+  /** Origin name of every followed file (merged and side-by-side modes). */
+  let originOf = new Map<string, string>();
   const lastNotice = new Map<string, number>();
   const post = (msg: unknown) => webview.postMessage(msg);
+  const keyOf = (u: vscode.Uri) => (u.scheme === 'file' ? u.fsPath : u.toString());
 
   const sendConfig = async () => {
     const settings = vscode.workspace.getConfiguration('logbuch', first);
@@ -256,16 +262,15 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
   };
 
   /** Read a file; compressed files, archives and own formats go through the decoders (and are not followed). */
-  const readLogs = async (uri: vscode.Uri): Promise<DecodedLog[]> => {
+  const readLogs = async (uri: vscode.Uri): Promise<FileLogs> => {
     const name = path.basename(uri.fsPath);
     const buf = uri.scheme === 'file' ? await fs.readFile(uri.fsPath) : Buffer.from(await vscode.workspace.fs.readFile(uri));
     const bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-    if (needsDecoder(name, bytes.subarray(0, 512))) return decodeFile(name, bytes);
+    if (needsDecoder(name, bytes.subarray(0, 512))) return { file: keyOf(uri), logs: await decodeFile(name, bytes) };
     // in rotated mode only the current file grows
-    if (uri.scheme === 'file' && (mode !== 'rotated' || uri === first)) tails.set(uri.fsPath, { offset: buf.length, partial: '' });
-    return [{ name, text: bytesToText(bytes) }];
+    if (mode !== 'rotated' || uri === first) tails.set(keyOf(uri), { offset: buf.length, decoder: new TailDecoder(encodingOf(bytes)) });
+    return { file: keyOf(uri), logs: [{ name, text: bytesToText(bytes) }], plain: true };
   };
-  const readAll = async (uri: vscode.Uri) => ({ text: (await readLogs(uri)).map((l) => l.text.replace(/\n$/, '')).join('\n') });
   const postLines = (text: string) => {
     const lines = text.replace(/\r/g, '').split('\n');
     if (lines.length && lines[lines.length - 1] === '') lines.pop();
@@ -276,45 +281,68 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
   };
 
   const loadAll = async () => {
+    if (!first) return;
     try {
+      const files = await Promise.all(uris.map(readLogs));
+      const merge = mergeSources(files);
+      originOf = merge.originOf;
       if (split) {
-        const sources = await Promise.all(uris.map(async (u) => ({ name: path.basename(u.fsPath), text: (await readAll(u)).text })));
-        post({ type: 'loadSplit', sources });
-        for (const src of sources) post({ type: 'state', pane: src.name, state: context.workspaceState.get(paneKey(src.name)) ?? null });
+        post({ type: 'loadSplit', sources: merge.sources });
+        for (const src of merge.sources) post({ type: 'state', pane: src.name, state: context.workspaceState.get(paneKey(src.name)) ?? null });
         return;
       }
-      if (merged) {
-        const sources = await Promise.all(uris.map(async (u) => ({ name: path.basename(u.fsPath), text: (await readAll(u)).text })));
-        post({ type: 'loadSources', sources });
-        return;
-      }
-      // one file (an archive may hold several logs) or a file with its rotated parts
-      const logs = (await Promise.all((mode === 'rotated' ? uris : [first]).map(readLogs))).flat();
-      const groups = groupRotated(logs);
-      if (groups.length > 1) post({ type: 'loadSources', sources: groups.map((g) => ({ name: g.name, text: g.text })) });
-      else postLines(groups[0]?.text ?? '');
+      if (merge.sources.length > 1) post({ type: 'loadSources', sources: merge.sources });
+      else postLines(merge.sources[0]?.text ?? '');
     } catch (e) {
       post({ type: 'error', message: `Cannot read ${first.fsPath}: ${(e as Error).message}` });
     }
   };
 
+  /** Lines appended to a followed file since the last read; local files are read from the offset, other file systems whole. */
   const tail = async (uri: vscode.Uri) => {
-    const t = tails.get(uri.fsPath);
+    const t = tails.get(keyOf(uri));
     if (!t) return;
     try {
-      const stat = await fs.stat(uri.fsPath);
-      if (stat.size < t.offset) { await loadAll(); return; } // truncated or rotated
-      if (stat.size === t.offset) return;
-      const fh = await fs.open(uri.fsPath, 'r');
-      const len = stat.size - t.offset;
-      const buf = Buffer.alloc(len);
-      await fh.read(buf, 0, len, t.offset);
-      await fh.close();
-      t.offset = stat.size;
-      const lines = (t.partial + buf.toString('utf8')).replace(/\r/g, '').split('\n');
-      t.partial = lines.pop() ?? '';
-      if (lines.length) post({ type: 'append', lines, origin: merged || split ? path.basename(uri.fsPath) : undefined });
+      let chunk: Uint8Array;
+      if (uri.scheme === 'file') {
+        const stat = await fs.stat(uri.fsPath);
+        if (stat.size < t.offset) { await loadAll(); return; } // truncated or rotated
+        if (stat.size === t.offset) return;
+        const fh = await fs.open(uri.fsPath, 'r');
+        const len = stat.size - t.offset;
+        const buf = Buffer.alloc(len);
+        await fh.read(buf, 0, len, t.offset);
+        await fh.close();
+        t.offset = stat.size;
+        chunk = buf;
+      } else {
+        const stat = await vscode.workspace.fs.stat(uri);
+        if (stat.size < t.offset) { await loadAll(); return; }
+        if (stat.size === t.offset) return;
+        const all = await vscode.workspace.fs.readFile(uri);
+        chunk = all.subarray(t.offset);
+        t.offset = all.length;
+      }
+      const lines = t.decoder.push(chunk);
+      const origin = merged || split || originOf.size > 1 ? originOf.get(keyOf(uri)) ?? path.basename(uri.fsPath) : undefined;
+      if (lines.length) post({ type: 'append', lines, origin });
     } catch { /* file vanished – keep what we have */ }
+  };
+
+  /** Follow the files: fs.watch for local files, polling through workspace.fs for remote ones. */
+  const follow = () => {
+    if (!vscode.workspace.getConfiguration('logbuch', first).get<boolean>('follow', true)) return;
+    const remote: vscode.Uri[] = [];
+    for (const u of uris) {
+      if (!tails.has(keyOf(u))) continue;
+      if (u.scheme !== 'file') { remote.push(u); continue; }
+      let timer: NodeJS.Timeout | undefined;
+      try { watchers.push(watch(u.fsPath, () => { clearTimeout(timer); timer = setTimeout(() => tail(u), 100); })); } catch { remote.push(u); }
+    }
+    if (!remote.length) return;
+    const ms = Math.max(500, vscode.workspace.getConfiguration('logbuch', first).get<number>('pollInterval', 2000));
+    const poll = setInterval(() => { for (const u of remote) void tail(u); }, ms);
+    disposables.push({ dispose: () => clearInterval(poll) });
   };
 
   disposables.push(webview.onDidReceiveMessage(async (m: {
@@ -326,13 +354,7 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
         await sendConfig();
         if (!split) post({ type: 'state', state: context.workspaceState.get(stateKey) ?? null });
         await loadAll();
-        if (vscode.workspace.getConfiguration('logbuch', first).get<boolean>('follow', true)) {
-          for (const u of uris) {
-            if (u.scheme !== 'file') continue;
-            let timer: NodeJS.Timeout | undefined;
-            watchers.push(watch(u.fsPath, () => { clearTimeout(timer); timer = setTimeout(() => tail(u), 100); }));
-          }
-        }
+        follow();
         break;
       }
       case 'state': await context.workspaceState.update(split ? paneKey(m.pane) : stateKey, m.state); break;

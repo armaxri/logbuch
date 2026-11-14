@@ -45,6 +45,9 @@
             "filenamePattern": "*.log.*"
           },
           {
+            "filenamePattern": "*.txt"
+          },
+          {
             "filenamePattern": "*.gz"
           },
           {
@@ -124,17 +127,17 @@
       "explorer/context": [
         {
           "command": "logbuch.open",
-          "when": "resourceExtname == .log || resourceExtname == .txt",
+          "when": "!explorerResourceIsFolder && resourceFilename =~ /\\.(log|txt)(\\.\\d+)?(\\.gz)?$|\\.(gz|zip|tgz|tar)$/",
           "group": "navigation"
         },
         {
           "command": "logbuch.openMerged",
-          "when": "listMultiSelection && (resourceExtname == .log || resourceExtname == .txt)",
+          "when": "listMultiSelection && !explorerResourceIsFolder && resourceFilename =~ /\\.(log|txt)(\\.\\d+)?(\\.gz)?$|\\.(gz|zip|tgz|tar)$/",
           "group": "navigation"
         },
         {
           "command": "logbuch.openSideBySide",
-          "when": "listMultiSelection && (resourceExtname == .log || resourceExtname == .txt)",
+          "when": "listMultiSelection && !explorerResourceIsFolder && resourceFilename =~ /\\.(log|txt)(\\.\\d+)?(\\.gz)?$|\\.(gz|zip|tgz|tar)$/",
           "group": "navigation"
         },
         {
@@ -181,6 +184,12 @@
           "type": "boolean",
           "default": false,
           "markdownDescription": "Show a notification for every watch hit in live logs (otherwise only for watches with `\"notify\": true`)."
+        },
+        "logbuch.pollInterval": {
+          "type": "number",
+          "default": 2000,
+          "minimum": 500,
+          "markdownDescription": "How often (ms) files on other file systems (remote, virtual) are checked for new lines while following. Local files are watched directly."
         }
       }
     },
