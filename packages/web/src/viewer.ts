@@ -1,5 +1,5 @@
 import {
-  LogStore, collectMetrics, collectStates, compileMachine, type CompiledMachine, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, flattenTerms, formatOffset, parseDuration, type ParsedQuery, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
+  LogStore, collectMetrics, collectStates, compileMachine, type CompiledMachine, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, flattenTerms, formatOffset, levelAlias, parseDuration, parseQueryTime, type ParsedQuery, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
   type CompiledMetric, type MetricDefinition, type StateMachineDefinition, stateOf,
   type ColumnDefinition, type FormatDefinition, type LogEntry, type LogSource, type LogSourceText, type LogbuchConfig,
   type DisplayMode, type PatternDiff, type QueryResult, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition,
@@ -12,7 +12,7 @@ import { Charts } from './charts';
 import { StateLanes } from './states';
 import { openFormatStudio } from './studio';
 import { htmlReport, markdownReport, type ReportData, type ReportLine } from './report';
-import { cleanMenu, copyText, download, esc, fmtMs, fmtN, hue, menuHtml, onActivate, onPress, plainError, rewrite, plural, short, valueFilterLabel, type MenuItem } from './util';
+import { cleanMenu, copyText, download, esc, fmtMs, fmtN, hue, menuHtml, nextIndex, onActivate, onPress, parseGoTo, plainError, rewrite, plural, short, valueFilterLabel, type MenuItem } from './util';
 import { embeddedJson, isNested, jsonTreeHtml } from './jsontree';
 
 const ROW_H = 22;
@@ -231,6 +231,8 @@ export class LogbuchViewer extends HTMLElement {
   /** Time a split pane last synchronised this viewer to (reference for “Align … here”). */
   private syncKey: number | null = null;
   private lastSpanTab = '';
+  /** Watch that H / ⇧H step through. */
+  private currentWatch: string | null = null;
   private absenceTimer?: ReturnType<typeof setInterval>;
   private collapseRepeats = false;
   /** First lines of repeated runs the user expanded. */
@@ -726,15 +728,85 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   private jumpWatch(w: WatchDefinition, dir: 1 | -1) {
-    const view = this.result?.view ?? [];
-    const cur = this.selected === null ? (dir > 0 ? -1 : view.length) : view.findIndex((x) => x.id === this.selected);
     const re = new RegExp(w.regex, w.flags ?? 'i');
-    for (let k = 1; k <= view.length; k++) {
-      const i = (cur + dir * k + view.length * 2) % view.length;
-      const v = w.field ? view[i].fields[w.field] : view[i].raw;
-      if (v != null && re.test(v)) { this.follow = false; this.syncFollow(); this.clickSelect(i, {} as MouseEvent); this.scrollToIndex(i); return; }
+    if (!this.jumpTo(dir, (e) => { const v = w.field ? e.fields[w.field] : e.raw; return v != null && re.test(v); })) this.toast(`No visible line matches “${esc(w.name)}”`);
+  }
+
+  /** Select the next/previous visible line (from the selection, wrapping around) that satisfies `pred`. */
+  private jumpTo(dir: 1 | -1, pred: (e: LogEntry) => boolean): boolean {
+    const view = this.result?.view ?? [];
+    const cur = this.selected === null ? -1 : view.findIndex((x) => x.id === this.selected);
+    const i = nextIndex(view, cur, dir, pred);
+    if (i < 0) return false;
+    this.follow = false; this.syncFollow();
+    this.clickSelect(i, {} as MouseEvent);
+    this.scrollToIndex(i);
+    return true;
+  }
+
+  /** E / ⇧E: next/previous error (ERROR and worse); W / ⇧W: warning (WARN up to ERROR). */
+  jumpLevel(kind: 'error' | 'warn', dir: 1 | -1): void {
+    const order = this.store.compiled.levelOrder;
+    const err = order.indexOf('ERROR'), warn = order.indexOf('WARN');
+    const pred = (e: LogEntry) => {
+      const v = e.fields.level;
+      if (v == null) return false;
+      const r = order.indexOf(levelAlias(v));
+      return kind === 'error' ? r >= err : r >= warn && r < err;
+    };
+    if (!this.jumpTo(dir, pred)) this.toast(`No visible ${kind === 'error' ? 'error' : 'warning'}`);
+  }
+
+  /** H / ⇧H: next/previous hit of the current watch (the one used last in the list, or the selected line's). */
+  jumpCurrentWatch(dir: 1 | -1): void {
+    const list = this.store.watchStatus();
+    if (!list.length) { this.toast('No watches – right-click a value → “Watch this value”, or ⋯ → Add watch'); return; }
+    const sel = this.selected != null ? this.store.entries.find((x) => x.id === this.selected) : undefined;
+    const w = list.find((x) => x.name === this.currentWatch) ?? (sel ? this.store.watchOf(sel) : undefined) ?? list[0];
+    if (this.currentWatch !== w.name) { this.currentWatch = w.name; this.renderWatches(); }
+    this.jumpWatch(w, dir);
+  }
+
+  /** Ctrl/⌘+G: a line number or a time (clock time or date and time in the display zone). */
+  async goToPrompt(): Promise<void> {
+    const v = await this.dialogs.ask('Go to line or time', 'Line number (e.g. 1200), clock time (09:12:30) or date and time (2026-11-13T09:13) – times in the display time zone.', '');
+    if (v == null) return;
+    const msg = this.goTo(v);
+    if (msg) this.toast(esc(msg));
+  }
+
+  /** Jump to a line number or time; returns an error message or ''. Hidden lines are shown in context. */
+  goTo(text: string): string {
+    const g = parseGoTo(text);
+    const entries = this.store.entries;
+    if (!g) return `“${text}” is neither a line number nor a time (09:12:30, 2026-11-13T09:13)`;
+    if (!entries.length) return 'No lines loaded';
+    let target: LogEntry | undefined;
+    if ('line' in g) {
+      const n = g.line - 1;
+      let best: LogEntry | undefined;
+      for (const e of entries) {
+        if (e.line <= n && (!best || e.line > best.line)) best = e;
+        if (e.line <= n && n < e.line + (e.extra?.length ?? 0) + 1) { best = e; break; }
+      }
+      target = best ?? entries[0];
+    } else {
+      const z = this.timeZone;
+      const t = parseQueryTime(g.time, z === 'source' ? this.store.config.time?.sourceTimeZone ?? 'UTC' : z === 'utc' ? 'UTC' : z);
+      if (!t) return `“${g.time}” is no time – e.g. 09:12:30 or 2026-11-13T09:13`;
+      if ('time' in t) {
+        target = entries.find((e) => { const k = this.store.timeKey(e); return k != null && k >= t.time; });
+        if (!target) return 'The log ends before that time';
+      } else {
+        const tod = this.store.timeOfDayIn(z);
+        target = entries.find((e) => { const k = tod(e); return k != null && k >= t.tod; });
+        if (!target) return 'No line at or after that time of day';
+      }
     }
-    this.toast(`No visible line matches “${esc(w.name)}”`);
+    this.follow = false; this.syncFollow();
+    if (this.result?.view.includes(target)) this.selectEntry(target);
+    else this.showInContext(target);
+    return '';
   }
 
   private showOnlyWatch(w: WatchDefinition) {
@@ -808,7 +880,7 @@ export class LogbuchViewer extends HTMLElement {
       const snooze = this.noticeSnooze.get(w.name) ?? 0;
       const snoozed = notify && snooze > Date.now() ? ` · cards snoozed until ${new Date(snooze).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (closed)` : '';
       const absent = w.absentFor ? `<span class="absent${w.silentMs !== undefined ? ' on' : ''}" title="${w.silentMs !== undefined ? `No matching live line for ${esc(fmtMs(w.silentMs))}` : `Heartbeat: notifies when no matching live line arrives for ${esc(String(w.absentFor))}`}">${w.silentMs !== undefined ? `⚠ ${esc(fmtMs(Math.round(w.silentMs / 1000) * 1000))}` : '⏱'}</span>` : '';
-      return `<li data-wi="${i}" title="${esc(w.field ? `${w.field}: ` : '')}/${esc(w.regex)}/${w.threshold ? ` · notify at ≥ ${w.threshold}/min` : ''}${w.absentFor ? ` · notify when missing for ${w.absentFor}` : ''}${cfg ? ' · from configuration' : ''}${snoozed}">
+      return `<li data-wi="${i}"${w.name === this.currentWatch ? ' class="cur"' : ''} title="${esc(w.field ? `${w.field}: ` : '')}/${esc(w.regex)}/${w.threshold ? ` · notify at ≥ ${w.threshold}/min` : ''}${w.absentFor ? ` · notify when missing for ${w.absentFor}` : ''}${cfg ? ' · from configuration' : ''}${snoozed}">
         <i class="wdot" style="background:${esc(w.color ?? '#f5a524')}"></i><span class="lbl">${esc(w.name)}</span>${absent}
         <span class="c">${fmtN(w.count)}</span><span class="rate ${rate ? 'up' : ''}">${rate ? `+${rate}/min` : ''}</span>
         <span class="wb"><button data-wa="bell" title="${notify ? 'Notifications on' : 'Notifications off'}">${notify ? '🔔' : '🔕'}</button><button data-wa="prev" title="Previous hit">‹</button><button data-wa="next" title="Next hit">›</button><button data-wa="only" title="Show only these lines">⏷</button><button data-wa="edit" title="${cfg ? 'Edit (saves your own copy instead of the configured watch)' : 'Edit'}">✎</button><button data-wa="del" title="${cfg ? 'Hide (from configuration)' : 'Remove'}">✕</button></span></li>`;
@@ -1563,6 +1635,7 @@ export class LogbuchViewer extends HTMLElement {
       if (!li) return false;
       const w = this.store.watchStatus()[+li.dataset.wi!];
       if (!w) return true;
+      if (this.currentWatch !== w.name) { this.currentWatch = w.name; this.renderWatches(); }
       switch (b?.dataset.wa ?? 'next') {
         case 'bell': this.watchNotify[w.name] = this.notifyOf(w) ? false : true; this.renderWatches(); this.stateChanged(); break;
         case 'prev': this.jumpWatch(w, -1); break;
@@ -3596,6 +3669,10 @@ export class LogbuchViewer extends HTMLElement {
       { heading: 'Navigate' },
       { label: 'Go to top', hint: 'Home', action: () => { this.follow = false; this.syncFollow(); this.els.scroller.scrollTop = 0; } },
       { label: 'Go to end and follow', hint: 'End', action: () => { this.follow = true; this.syncFollow(); this.toEnd(); } },
+      { label: 'Go to line or time…', hint: 'Ctrl+G', action: () => { void this.goToPrompt(); } },
+      { label: 'Next error', hint: 'E', action: () => this.jumpLevel('error', 1) },
+      { label: 'Next warning', hint: 'W', action: () => this.jumpLevel('warn', 1) },
+      ...(this.store.watchStatus().length ? [{ label: `Next hit of “${short(this.currentWatch ?? this.store.watchStatus()[0].name, 20)}”`, hint: 'H', action: () => this.jumpCurrentWatch(1) }] : []),
       { label: 'Next bookmark', hint: 'F2', disabled: !this.bookmarks.size, action: () => this.jumpBookmark(1) },
       { label: 'Previous bookmark', hint: 'Shift+F2', disabled: !this.bookmarks.size, action: () => this.jumpBookmark(-1) },
       { label: `Clear bookmarks and notes (${fmtN(this.bookmarks.size)})`, disabled: !this.bookmarks.size, action: () => this.clearBookmarks() },
@@ -3634,7 +3711,7 @@ export class LogbuchViewer extends HTMLElement {
     const keys: [string, string][] = [
       ['Ctrl/⌘ F', 'search · level:error -module:mqtt -"text" /re/'], ['Query', 'status:>=500 · level:>=warn · time:>09:12 · a OR b · ( … ) · -( … )'], ['Timeline', 'click: jump · drag: time filter · dbl-click: reset'], ['Enter / ⇧ Enter', 'next / previous match'], ['↑ ↓ PgUp PgDn', 'move selection (⇧ extends)'],
       ['Ctrl/⌘ click, ⇧ click', 'multi-select'], ['Ctrl/⌘ C', 'copy selected lines'], ['Ctrl/⌘ A', 'select all visible lines'],
-      ['Alt click a value', 'filter by that value'], ['Double-click time / location', 'time anchor / open source'], ['M', 'bookmark'], ['N', 'note on the line'], ['F2 / ⇧ F2', 'next / previous bookmark'], ['P', 'pause / resume live input'],
+      ['Alt click a value', 'filter by that value'], ['Double-click time / location', 'time anchor / open source'], ['M', 'bookmark'], ['N', 'note on the line'], ['F2 / ⇧ F2', 'next / previous bookmark'], ['E / ⇧ E', 'next / previous error'], ['W / ⇧ W', 'next / previous warning'], ['H / ⇧ H', 'next / previous hit of the current watch (last used in the Watches list)'], ['Ctrl/⌘ G', 'go to line number or time'], ['P', 'pause / resume live input'],
       ['Home / End', 'top / end and follow'], ['Esc', 'close menu, panel or selection'], ['Right-click / long press', 'context actions everywhere'], ['Shift+F10 / menu key', 'context menu for the selected line'],
     ];
     this.dialogs.show('Keyboard shortcuts', `<div class="help">${keys.map(([k, v]) => `<kbd>${esc(k)}</kbd><span>${esc(v)}</span>`).join('')}</div>`);
@@ -3650,6 +3727,7 @@ export class LogbuchViewer extends HTMLElement {
     if (this.els.ctx.classList.contains('on') && !this.dialogs.open && this.menuKey(ev)) { ev.preventDefault(); ev.stopPropagation(); return; }
     if (mod && !ev.shiftKey && ev.key.toLowerCase() === 'z' && !inInput && this.toastUndo) { ev.preventDefault(); this.runUndo(); return; }
     if (mod && ev.key.toLowerCase() === 'f') { ev.preventDefault(); (this.els.q as HTMLInputElement).focus(); (this.els.q as HTMLInputElement).select(); return; }
+    if (mod && !ev.altKey && ev.key.toLowerCase() === 'g' && !this.dialogs.open) { ev.preventDefault(); ev.stopPropagation(); void this.goToPrompt(); return; }
     if (ev.key === 'Escape') {
       if (this.dialogs.open) this.dialogs.escape();
       else if (this.els.ctx.classList.contains('on')) this.closeMenu();
@@ -3690,6 +3768,9 @@ export class LogbuchViewer extends HTMLElement {
         case 'm': { const e = this.store.entries.find((x) => x.id === this.selected); if (!e) return false; this.toggleBookmark(this.targetEntries(e)); return true; }
         case 'n': { const e = this.store.entries.find((x) => x.id === this.selected); if (!e) return false; void this.editNote(e); return true; }
         case 'p': this.setPaused(!this.paused); this.toast(this.paused ? 'Paused – new lines are buffered' : 'Resumed'); return true;
+        case 'e': this.jumpLevel('error', ev.shiftKey ? -1 : 1); return true;
+        case 'w': this.jumpLevel('warn', ev.shiftKey ? -1 : 1); return true;
+        case 'h': this.jumpCurrentWatch(ev.shiftKey ? -1 : 1); return true;
         case '?': this.showHelp(); return true;
       }
       return false;

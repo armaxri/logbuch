@@ -702,7 +702,7 @@ export class LogStore {
     const normTerm = (t: QueryTerm): QueryTerm => (t.any ? { ...t, any: t.any.map((b) => b.map(normTerm)) }
       : t.field === 'level' && t.values ? { ...t, values: [...new Set(t.values.flatMap((v) => (v.includes('*') ? [v] : [v, levelAlias(v)])))] } : t);
     const terms = (state.terms ?? []).map(normTerm);
-    const todOf = this.todIn(state.timeZone ?? this.config.time?.display ?? 'source');
+    const todOf = this.timeOfDayIn(state.timeZone ?? this.config.time?.display ?? 'source');
     const entries = this.entries;
     const fromPos = state.fromId !== undefined ? entries.findIndex((e) => e.id === state.fromId) : 0;
     const toPos = state.toId !== undefined ? entries.findIndex((e) => e.id === state.toId) : entries.length - 1;
@@ -841,8 +841,8 @@ export class LogStore {
     return Number.isFinite(n) && compare(op, n, t.num!);
   }
 
-  /** Time of day (ms since midnight) of an entry as shown in `zone`. Offsets are cached per hour. */
-  private todIn(zone: string): (e: LogEntry) => number | null {
+  /** Time of day (ms since midnight) of an entry as shown in `zone` (`source`: as written). Offsets are cached per hour. */
+  timeOfDayIn(zone: string): (e: LogEntry) => number | null {
     const DAY = 86400000;
     if (zone === 'source') return (e) => e.tod;
     if (zone.toLowerCase() === 'utc') return (e) => (e.ts == null ? e.tod : ((e.ts % DAY) + DAY) % DAY);

@@ -16,6 +16,30 @@ export function fmtMs(ms: number): string {
   return `${Math.floor(ms / 3600000)} h ${Math.round((ms % 3600000) / 60000)} min`;
 }
 
+/**
+ * Index of the next (dir 1) or previous (-1) item after `from` that satisfies `pred`, wrapping around;
+ * `from` -1 starts at the beginning (or the end for -1). Returns -1 when none matches.
+ */
+export function nextIndex<T>(items: T[], from: number, dir: 1 | -1, pred: (x: T) => boolean): number {
+  const n = items.length;
+  if (!n) return -1;
+  const cur = from < 0 || from >= n ? (dir > 0 ? -1 : n) : from;
+  for (let k = 1; k <= n; k++) {
+    const i = (cur + dir * k + n * 2) % n;
+    if (pred(items[i])) return i;
+  }
+  return -1;
+}
+
+/** “Go to …” input: a line number (`1200`, `#1200`, `line 1200`) or a time (left to the caller to parse). */
+export function parseGoTo(text: string): { line: number } | { time: string } | null {
+  const t = text.trim();
+  const m = /^(?:#|line\s*)?(\d+)$/i.exec(t);
+  if (m) return +m[1] > 0 ? { line: +m[1] } : null;
+  if (/\d{1,2}:\d{2}/.test(t)) return { time: t.replace(/^(?:time|at)\s+/i, '') };
+  return null;
+}
+
 export const short = (s: string, n = 32) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** Copy text; falls back to a hidden textarea where the async API is unavailable. */

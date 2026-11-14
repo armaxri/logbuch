@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { friendlyRegexError, plainError, plural, valueFilterLabel } from '../src/util';
+import { friendlyRegexError, nextIndex, parseGoTo, plainError, plural, valueFilterLabel } from '../src/util';
 
 describe('valueFilterLabel', () => {
   const all = ['ERROR', 'WARN', 'INFO', 'DEBUG'];
@@ -44,5 +44,27 @@ describe('plainError', () => {
     expect(plainError('state machine "x" event 2: Invalid regular expression: /a(/i: Unterminated group')).toBe('Rule 2 is not a valid regular expression: a “(” has no matching “)”.');
     expect(plainError('metric "t": Invalid regular expression: /(/: Unterminated group')).toMatch(/^The pattern is not a valid/);
     expect(plainError('state machine "x": needs "regex" or "events"')).toMatch(/Add at least one rule/);
+  });
+});
+
+describe('jump helpers', () => {
+  const xs = ['a', 'E', 'b', 'E', 'c'];
+  it('finds the next and previous match with wrap-around', () => {
+    expect(nextIndex(xs, -1, 1, (x) => x === 'E')).toBe(1);
+    expect(nextIndex(xs, 1, 1, (x) => x === 'E')).toBe(3);
+    expect(nextIndex(xs, 3, 1, (x) => x === 'E')).toBe(1);
+    expect(nextIndex(xs, -1, -1, (x) => x === 'E')).toBe(3);
+    expect(nextIndex(xs, 1, -1, (x) => x === 'E')).toBe(3);
+    expect(nextIndex(xs, 0, 1, (x) => x === 'Z')).toBe(-1);
+    expect(nextIndex([], -1, 1, () => true)).toBe(-1);
+  });
+  it('reads line numbers and times', () => {
+    expect(parseGoTo('1200')).toEqual({ line: 1200 });
+    expect(parseGoTo('#12')).toEqual({ line: 12 });
+    expect(parseGoTo('line 7')).toEqual({ line: 7 });
+    expect(parseGoTo('09:12:30')).toEqual({ time: '09:12:30' });
+    expect(parseGoTo('2026-11-13T09:13')).toEqual({ time: '2026-11-13T09:13' });
+    expect(parseGoTo('soon')).toBeNull();
+    expect(parseGoTo('0')).toBeNull();
   });
 });

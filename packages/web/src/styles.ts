@@ -199,6 +199,7 @@ mark{background:var(--lb-hl);color:#000;border-radius:2px;padding:0 1px}
 .row.gap.absent{border-top:2px solid #e5484d}
 .row.gap.absent::before{color:#ff6b6b;border-color:#e5484d88}
 .wl .absent{flex:none;font-size:10.5px;color:var(--lb-muted);margin-left:4px;white-space:nowrap}
+.wl li.cur .lbl{text-decoration:underline;text-decoration-color:var(--lb-accent);text-underline-offset:3px}
 .wl .absent.on{color:#ff6b6b;font-weight:700}
 .dur{color:var(--lb-ok);margin-left:8px;font-size:11px}
 .wrap .row{align-items:start}
