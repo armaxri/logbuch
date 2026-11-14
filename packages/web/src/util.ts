@@ -252,3 +252,15 @@ export function labelIconButtons(root: ParentNode): void {
     if (b.getAttribute('aria-label') !== label) { b.setAttribute('aria-label', label); b.setAttribute('data-auto-label', ''); }
   }
 }
+
+/** `added` in front of `list` (newest first), without duplicates or blank entries, at most `max`. */
+export function addRecent(list: string[], added: unknown[], max: number): string[] {
+  const fresh = added.filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim());
+  return [...new Set([...fresh, ...list])].slice(0, max);
+}
+
+/** Recent searches that start with the typed text (case-insensitive; all when nothing is typed), without the text itself. */
+export function recentMatches(list: string[], typed: string): string[] {
+  const t = typed.trim().toLowerCase();
+  return list.filter((x) => x.toLowerCase() !== t && (!t || x.toLowerCase().startsWith(t)));
+}

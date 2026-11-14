@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { friendlyRegexError, nextIndex, parseGoTo, plainError, plural, valueFilterLabel } from '../src/util';
+import { addRecent, friendlyRegexError, nextIndex, parseGoTo, plainError, plural, recentMatches, valueFilterLabel } from '../src/util';
 
 describe('valueFilterLabel', () => {
   const all = ['ERROR', 'WARN', 'INFO', 'DEBUG'];
@@ -89,5 +89,20 @@ describe('accessibility helpers', () => {
     const { isIconText } = await import('../src/util');
     for (const t of ['✕', '✎', '🔔', '‹', '⏷', '▸', ' ']) expect(isIconText(t), t).toBe(true);
     for (const t of ['+ Add', '× 3', 'Follow', '⏱ 5']) expect(isIconText(t), t).toBe(false);
+  });
+});
+
+describe('recent searches', () => {
+  it('keeps the newest first, without duplicates and blanks, limited', () => {
+    expect(addRecent(['b', 'a'], ['a'], 15)).toEqual(['a', 'b']);
+    expect(addRecent(['b'], [' c ', '', 3, '  '], 15)).toEqual(['c', 'b']);
+    expect(addRecent(['3', '2', '1'], ['4'], 3)).toEqual(['4', '3', '2']);
+  });
+
+  it('offers the searches that start with the typed text', () => {
+    const list = ['level:error', 'Level:warn', 'heartbeat'];
+    expect(recentMatches(list, '')).toEqual(list);
+    expect(recentMatches(list, 'le')).toEqual(['level:error', 'Level:warn']);
+    expect(recentMatches(list, 'heartbeat')).toEqual([]);
   });
 });

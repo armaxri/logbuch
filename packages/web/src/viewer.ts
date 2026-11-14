@@ -12,7 +12,7 @@ import { Charts } from './charts';
 import { StateLanes } from './states';
 import { openFormatStudio } from './studio';
 import { htmlReport, markdownReport, type ReportData, type ReportLine } from './report';
-import { cleanMenu, copyText, download, esc, fmtMs, fmtN, hue, isTextField, labelIconButtons, menuHtml, nextIndex, onActivate, onPress, parseGoTo, plainError, rewrite, plural, short, textFieldMenu, valueFilterLabel, type MenuItem } from './util';
+import { addRecent, cleanMenu, copyText, download, esc, fmtMs, fmtN, hue, isTextField, labelIconButtons, menuHtml, nextIndex, onActivate, onPress, parseGoTo, plainError, rewrite, plural, recentMatches, short, textFieldMenu, valueFilterLabel, type MenuItem } from './util';
 import { embeddedJson, isNested, jsonTreeHtml } from './jsontree';
 
 const ROW_H = 22;
@@ -26,6 +26,7 @@ const COLORS: [string, string][] = [
 const colorHex = (name: string) => COLORS.find(([n]) => n === name)?.[1] ?? name;
 const tint = (name: string) => `color-mix(in srgb, ${colorHex(name)} 24%, transparent)`;
 const DEFAULT_BOOKMARK = 'purple';
+const RECENT_SEARCHES = 15;
 const WATCH_COLORS = ['#f5a524', '#c084fc', '#46c37b', '#5aa9ff', '#ff6b6b', '#7fc8c2'];
 const TIME_ZONES = ['source', 'utc', 'local'];
 /** URL of the script that defined the viewer (IIFE build) – embedded into interactive HTML reports. */
@@ -116,6 +117,8 @@ export interface ViewerState {
   anchors?: number[];
   /** The shared time range of timeline, charts and table (epoch ms). */
   timeRange?: { from: number; to: number };
+  /** Recent searches, newest first (at most 15). */
+  recentSearches?: string[];
 }
 
 /**
@@ -228,7 +231,7 @@ export class LogbuchViewer extends HTMLElement {
   private context = 0;
   private timeRange: { from?: number; to?: number } = {};
   /** Value suggestions for `field:` in the search box. */
-  private sugg: { items: [string, number][]; index: number; field: string; from: number; to: number; head?: string } = { items: [], index: -1, field: '', from: 0, to: 0 };
+  private sugg: { items: [string, number][]; index: number; field: string; from: number; to: number; head?: string; recent?: boolean } = { items: [], index: -1, field: '', from: 0, to: 0 };
   /** Lines outside the time range: shown dimmed (default) or hidden. */
   private timeMode: 'dim' | 'hide' = 'dim';
   /** View indices of the first and last line inside the time range (dim mode). */
@@ -563,6 +566,7 @@ export class LogbuchViewer extends HTMLElement {
       details: { height: this.dockHeight, collapsed: this.dockCollapsed || undefined, hidden: this.dockClosedByUser || undefined },
       anchors: this.anchors.length ? this.anchors.map((e) => e.line) : this.pendingAnchorLines.length ? [...this.pendingAnchorLines] : undefined,
       timeRange: this.zoom ?? this.pendingTimeRange ?? undefined,
+      recentSearches: this.recentQueries.length ? [...this.recentQueries] : undefined,
     };
   }
 
@@ -586,6 +590,8 @@ export class LogbuchViewer extends HTMLElement {
     this.querySyntax = st.querySyntax !== false;
     this.search.query = st.query ?? '';
     (this.els.q as HTMLInputElement).value = this.search.query;
+    // recent searches follow the user from log to log: the remembered ones first, then those of this session
+    if (st.recentSearches) this.recentQueries = addRecent(this.recentQueries, st.recentSearches, RECENT_SEARCHES);
     this.marks = [...(st.marks ?? [])];
     for (const w of st.watches ?? []) if (!this.store.runtimeWatches.some((x) => x.name === w.name)) this.store.addWatch(w);
     this.savedViews = [...(st.views ?? [])];
@@ -1522,6 +1528,7 @@ export class LogbuchViewer extends HTMLElement {
         if ((ev.key === 'Enter' || ev.key === 'Tab') && this.sugg.index >= 0) { ev.preventDefault(); this.applySuggest(this.sugg.items[this.sugg.index][0]); return; }
         if (ev.key === 'Escape') { this.hideSuggest(); return; }
       }
+      if (ev.key === 'ArrowDown' && this.renderRecentSuggest(true)) { ev.preventDefault(); this.sugg.index = 0; this.drawSuggest(); return; }
       if (ev.key === 'Escape') { (q as HTMLInputElement).blur(); scroller.focus(); return; }
       if (ev.key !== 'Enter') return;
       ev.preventDefault();
@@ -1997,7 +2004,7 @@ export class LogbuchViewer extends HTMLElement {
     const input = this.els.q as HTMLInputElement;
     const before = input.value.slice(0, input.selectionStart ?? input.value.length);
     const m = /(?:^|[\s(])-?([\w.]+):(>=|<=|>|<)?((?:[^\s,"()]*,)*)([^\s,"()]*)$/.exec(before);
-    if (!this.querySyntax || !m) { this.hideSuggest(); return; }
+    if (!this.querySyntax || !m) { this.renderRecentSuggest(); return; }
     const field = this.store.fieldAliases()[m[1].toLowerCase()] ?? m[1];
     const op = m[2], part = m[4].toLowerCase();
     let items = this.valueCounts(field);
@@ -2025,10 +2032,10 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   private drawSuggest() {
-    const { items, index, field, head } = this.sugg;
-    const shown = (v: string) => { const d = this.store.display({ fields: { [field]: v } } as unknown as LogEntry, field, v); return d === v ? v : `${v} · ${d}`; };
+    const { items, index, field, head, recent } = this.sugg;
+    const shown = (v: string) => { if (recent) return v; const d = this.store.display({ fields: { [field]: v } } as unknown as LogEntry, field, v); return d === v ? v : `${v} · ${d}`; };
     this.els.qsug.innerHTML = `<div class="qh">${esc(head ?? `${this.fieldLabel(field)} – values`)} (↑ ↓ Enter)</div>` + items.map(([v, n], i) =>
-      `<div class="qi${i === index ? ' on' : ''}" data-sv="${esc(v)}"><span>${esc(shown(v))}</span><b>${fmtN(n)}</b></div>`).join('');
+      `<div class="qi${i === index ? ' on' : ''}" data-sv="${esc(v)}"><span>${esc(shown(v))}</span>${recent ? '' : `<b>${fmtN(n)}</b>`}</div>`).join('');
     this.els.qsug.classList.add('on');
   }
 
@@ -2036,7 +2043,7 @@ export class LogbuchViewer extends HTMLElement {
 
   private applySuggest(value: string) {
     const input = this.els.q as HTMLInputElement;
-    const v = /[\s,]/.test(value) ? `"${value}"` : value;
+    const v = this.sugg.recent ? value : /[\s,]/.test(value) ? `"${value}"` : value;
     input.value = input.value.slice(0, this.sugg.from) + v + input.value.slice(this.sugg.to);
     const caret = this.sugg.from + v.length;
     input.setSelectionRange(caret, caret);
@@ -3695,8 +3702,20 @@ export class LogbuchViewer extends HTMLElement {
 
   private rememberQuery() {
     const q = this.search.query.trim();
-    if (!q) return;
-    this.recentQueries = [q, ...this.recentQueries.filter((x) => x !== q)].slice(0, 8);
+    if (!q || this.recentQueries[0] === q) return;
+    this.recentQueries = addRecent(this.recentQueries, [q], RECENT_SEARCHES);
+    this.stateChanged();
+  }
+
+  /** Recent searches that start with the text in the search box (all of them when it is empty). */
+  private renderRecentSuggest(force = false): boolean {
+    const input = this.els.q as HTMLInputElement;
+    const items = recentMatches(this.recentQueries, input.value);
+    const typed = input.value.trim();
+    if (!items.length || (!force && typed && input.selectionStart !== input.value.length)) { this.hideSuggest(); return false; }
+    this.sugg = { items: items.map((x) => [x, 0]), index: -1, field: '', from: 0, to: input.value.length, head: 'Recent searches', recent: true };
+    this.drawSuggest();
+    return true;
   }
 
   /** Search options: clear, toggles, recent searches, syntax help. */
@@ -3707,7 +3726,10 @@ export class LogbuchViewer extends HTMLElement {
     return [
       { heading: 'Search' },
       { label: 'Clear search', disabled: !this.search.query, action: () => this.setSearch('') },
-      ...(recent.length ? [{ label: 'Recent searches', submenu: recent.map((q) => ({ label: short(q, 50), action: () => this.setSearch(q) })) }] : []),
+      {
+        label: 'Recent searches', disabled: !recent.length, hint: recent.length ? String(recent.length) : 'none yet',
+        submenu: [...recent.map((q) => ({ label: short(q, 50), action: () => this.setSearch(q) })), { sep: true }, { label: 'Forget recent searches', action: () => { this.recentQueries = []; this.stateChanged(); } }],
+      },
       { label: 'Only matches (hide other lines)', checked: this.onlyMatches, action: () => { this.onlyMatches = !this.onlyMatches; this.syncToggles(); this.refresh(); } },
       toggle('caseSensitive', 'Match case'), toggle('wholeWord', 'Whole word'), toggle('regex', 'Regular expression'),
       { label: 'Query syntax (level:error -"text" …)', checked: this.querySyntax, action: () => { this.querySyntax = !this.querySyntax; this.refresh(); } },
