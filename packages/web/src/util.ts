@@ -12,8 +12,11 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${fmtN(n)} 
 export function fmtMs(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)} ms`;
   if (ms < 60000) return `${+(ms / 1000).toFixed(2)} s`;
-  if (ms < 3600000) return `${Math.floor(ms / 60000)} min ${Math.round((ms % 60000) / 1000)} s`;
-  return `${Math.floor(ms / 3600000)} h ${Math.round((ms % 3600000) / 60000)} min`;
+  // round first, so 119.6 s reads “2 min 0 s”, not “1 min 60 s”
+  const sec = Math.round(ms / 1000);
+  if (sec < 3600) return `${Math.floor(sec / 60)} min ${sec % 60} s`;
+  const min = Math.round(ms / 60000);
+  return `${Math.floor(min / 60)} h ${min % 60} min`;
 }
 
 /**

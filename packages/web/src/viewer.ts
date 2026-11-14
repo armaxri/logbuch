@@ -3110,7 +3110,7 @@ export class LogbuchViewer extends HTMLElement {
       if (e.absence) { cls.push('gap', 'absent'); gap = `⚠ no “${e.absence.watch}” for ${fmtMs(e.absence.ms)}`; }
       else if (gapMs > 0 && i > 0) {
         const k = this.store.timeKey(e), pk = this.store.timeKey(view[i - 1]);
-        if (k != null && pk != null && k - pk >= gapMs) { cls.push('gap'); gap = `⏸ ${((k - pk) / 1000).toFixed(k - pk >= 10000 ? 0 : 1)} s`; }
+        if (k != null && pk != null && k - pk >= gapMs) { cls.push('gap'); gap = `⏸ ${k - pk >= 60000 ? fmtMs(k - pk) : `${((k - pk) / 1000).toFixed(k - pk >= 10000 ? 0 : 1)} s`}`; }
       }
       if (this.selected === e.id) cls.push('sel');
       else if (this.selection.has(e.id)) cls.push('multi');

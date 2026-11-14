@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addRecent, friendlyRegexError, nextIndex, parseGoTo, plainError, plural, recentMatches, valueFilterLabel } from '../src/util';
+import { addRecent, fmtMs, friendlyRegexError, nextIndex, parseGoTo, plainError, plural, recentMatches, valueFilterLabel } from '../src/util';
 
 describe('valueFilterLabel', () => {
   const all = ['ERROR', 'WARN', 'INFO', 'DEBUG'];
@@ -104,5 +104,16 @@ describe('recent searches', () => {
     expect(recentMatches(list, '')).toEqual(list);
     expect(recentMatches(list, 'le')).toEqual(['level:error', 'Level:warn']);
     expect(recentMatches(list, 'heartbeat')).toEqual([]);
+  });
+});
+
+describe('fmtMs', () => {
+  it('formats durations without “60 s” or “60 min” after rounding', () => {
+    expect(fmtMs(250)).toBe('250 ms');
+    expect(fmtMs(42_380)).toBe('42.38 s');
+    expect(fmtMs(119_600)).toBe('2 min 0 s');
+    expect(fmtMs(3_600_000)).toBe('1 h 0 min');
+    expect(fmtMs(7_199_000)).toBe('2 h 0 min');
+    expect(fmtMs(75_600_000)).toBe('21 h 0 min');
   });
 });
