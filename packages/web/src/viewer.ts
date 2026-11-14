@@ -13,6 +13,7 @@ import { StateLanes } from './states';
 import { openFormatStudio } from './studio';
 import { htmlReport, markdownReport, type ReportData, type ReportLine } from './report';
 import { cleanMenu, copyText, download, esc, fmtN, hue, menuHtml, onActivate, onPress, plainError, rewrite, plural, short, valueFilterLabel, type MenuItem } from './util';
+import { embeddedJson, isNested, jsonTreeHtml } from './jsontree';
 
 const ROW_H = 22;
 const ROW_H_WRAP = 52;
@@ -47,6 +48,8 @@ export interface EntryDetail {
   raw: string;
   /** Note attached to the line (bookmarks with notes). */
   note?: string;
+  /** Nested JSON of the line (the whole JSON line, or JSON inside a field such as the message), for a tree view. */
+  structures?: { label: string; value: object }[];
   continuation: number;
   file?: string;
   fileLine?: number;
@@ -3575,7 +3578,31 @@ export class LogbuchViewer extends HTMLElement {
       file: e.fields.file,
       fileLine: e.fields.line ? +e.fields.line : undefined,
       note: this.notes.get(e.id),
+      structures: this.structures(e),
     };
+  }
+
+  /** Nested JSON of a line for the details: the whole JSON line, and JSON objects inside field values (a message). */
+  private structures(e: LogEntry): { label: string; value: object }[] {
+    const out: { label: string; value: object }[] = [];
+    let whole: object | null = null;
+    if (e.format?.kind === 'json') {
+      try { const v = JSON.parse(e.raw); if (isNested(v)) whole = v; } catch { /* not one JSON line */ }
+      if (whole) out.push({ label: 'JSON', value: whole });
+    }
+    const keys = Object.keys(e.fields);
+    for (const k of keys) {
+      if (k === 'fmt' || (whole && keys.some((x) => x.startsWith(k + '.')))) continue;
+      const v = e.fields[k];
+      if (v.length < 2 || (!v.includes('{') && !v.includes('['))) continue;
+      const j = embeddedJson(v);
+      if (j) out.push({ label: `${k}${j.prefix ? ` after “${short(j.prefix, 24)}”` : ''}`, value: j.value });
+    }
+    return out;
+  }
+
+  private structuresHtml(e: LogEntry): string {
+    return this.structures(e).map((s) => `<div class="jt-box"><div class="jt-title">${esc(s.label)} <span class="muted">– structure (▸ expands)</span></div>${jsonTreeHtml(s.value)}</div>`).join('');
   }
 
   private noteHtml(e: LogEntry): string {
@@ -3594,7 +3621,7 @@ export class LogbuchViewer extends HTMLElement {
     const d = this.els.detail, title = this.els.dockTitle;
     if (e.unparsed) {
       title.innerHTML = `Line <b>${fmtN(e.line + 1)}</b> · <span style="color:var(--lb-unparsed)">unparsed – no enabled format matched</span>`;
-      d.innerHTML = `${this.noteHtml(e)}<div class="raw">${esc(e.raw)}</div>`;
+      d.innerHTML = `${this.noteHtml(e)}${this.structuresHtml(e)}<div class="raw">${esc(e.raw)}</div>`;
       return;
     }
     const rows = Object.entries(e.fields).map(([k, v]) => {
@@ -3603,7 +3630,7 @@ export class LogbuchViewer extends HTMLElement {
     }).join('');
     const ts = e.ts != null ? `<tr><td>resolved</td><td>${esc(this.store.timeText(e, 'utc'))}</td></tr>` : '';
     title.innerHTML = `Line <b>${fmtN(e.line + 1)}</b> · format <b>${esc(e.format!.name)}</b> · ${esc(e.format!.variant)}${e.extra ? ` · ${e.extra.length} continuation lines` : ''}`;
-    d.innerHTML = `${this.noteHtml(e)}<table>${rows}${ts}</table><div class="raw">${esc(e.raw)}</div>`;
+    d.innerHTML = `${this.noteHtml(e)}<table>${rows}${ts}</table>${this.structuresHtml(e)}<div class="raw">${esc(e.raw)}</div>`;
   }
 
   private renderStatus() {

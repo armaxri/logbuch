@@ -140,6 +140,19 @@ mark{background:var(--lb-hl);color:#000;border-radius:2px;padding:0 1px}
 .detail table{border-collapse:collapse}
 .detail td{padding:1px 12px 1px 0;vertical-align:top}
 .detail td:first-child{color:var(--lb-muted)}
+.jt-box{margin-top:6px}
+.jt-title{font-family:var(--lb-ui);font-size:11.5px;color:var(--lb-fg);margin-bottom:2px}
+.jt-title .muted{color:var(--lb-muted)}
+.jtree{font-family:var(--lb-mono);font-size:12px;line-height:1.5}
+.jtree details>summary{cursor:pointer;list-style:none;padding-left:14px;position:relative}
+.jtree details>summary::-webkit-details-marker{display:none}
+.jtree details>summary::before{content:'▸';position:absolute;left:0;color:var(--lb-muted)}
+.jtree details[open]>summary::before{content:'▾'}
+.jtree .jt-kids{padding-left:14px;border-left:1px solid var(--lb-line);margin-left:4px}
+.jtree .jt-row{padding-left:14px;white-space:pre-wrap;word-break:break-all}
+.jtree .jk{color:var(--lb-accent)}
+.jtree .jt-sum{color:var(--lb-muted)}
+.jtree .js{color:var(--lb-ok)}.jtree .jnum{color:#d19a66}.jtree .jb,.jtree .jn{color:#c678dd}
 .detail .raw{margin-top:6px;padding:6px 8px;background:var(--lb-bg);border-radius:5px;white-space:pre-wrap;word-break:break-all;color:var(--lb-muted)}
 .dh{display:flex;justify-content:space-between;color:var(--lb-muted);margin-bottom:4px}
 .dh b{color:var(--lb-fg)}

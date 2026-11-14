@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { EntryDetail } from '@logbuch/web';
+import { jsonTreeHtml } from '../../web/src/jsontree';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
@@ -47,6 +48,7 @@ export class DetailsViewProvider implements vscode.WebviewViewProvider {
       : `<div class="head"><span>Line <b>${d.line}</b>${d.format ? ` · ${esc(d.format)} · ${esc(d.variant)}` : ' · unparsed'}${d.continuation ? ` · ${d.continuation} continuation lines` : ''}</span>
           <span class="actions"><button data-copy="raw">Copy line</button>${d.fields.length ? '<button data-copy="json">Copy as JSON</button>' : ''}${d.file ? `<button data-open>Open ${esc(d.file.split('/').pop())}${d.fileLine ? `:${d.fileLine}` : ''}</button>` : ''}</span></div>
          ${d.fields.length ? `<table>${d.fields.map((f) => `<tr><td>${esc(f.name)}</td><td>${esc(f.value)}${f.shown !== f.value ? ` <span class="shown">→ ${esc(f.shown)}</span>` : ''}</td></tr>`).join('')}${d.resolvedTime ? `<tr><td>resolved</td><td>${esc(d.resolvedTime)}</td></tr>` : ''}</table>` : ''}
+         ${(d.structures ?? []).map((st) => `<div class="jt-title">${esc(st.label)} – structure</div>${jsonTreeHtml(st.value)}`).join('')}
          <pre>${esc(d.raw)}</pre>`;
     const json = d ? JSON.stringify(Object.fromEntries(d.fields.map((f) => [f.name, f.value]))) : '';
     this.view.webview.html = `<!DOCTYPE html><html><head><meta charset="utf-8">
@@ -63,6 +65,13 @@ td:first-child{color:var(--vscode-descriptionForeground)}
 .shown{color:var(--vscode-textLink-foreground)}
 pre{white-space:pre-wrap;word-break:break-all;background:var(--vscode-textCodeBlock-background);padding:6px 8px;border-radius:4px;color:var(--vscode-descriptionForeground)}
 .muted{color:var(--vscode-descriptionForeground);font-family:var(--vscode-font-family)}
+.jt-title{margin-top:8px;color:var(--vscode-descriptionForeground);font-family:var(--vscode-font-family)}
+.jtree summary{cursor:pointer}
+.jtree .jt-kids{padding-left:14px;border-left:1px solid var(--vscode-panel-border);margin-left:4px}
+.jtree .jt-row{padding-left:14px;white-space:pre-wrap;word-break:break-all}
+.jtree .jk{color:var(--vscode-symbolIcon-propertyForeground,var(--vscode-textLink-foreground))}
+.jtree .jt-sum{color:var(--vscode-descriptionForeground)}
+.jtree .js{color:var(--vscode-debugTokenExpression-string)}.jtree .jnum{color:var(--vscode-debugTokenExpression-number)}.jtree .jb,.jtree .jn{color:var(--vscode-debugTokenExpression-boolean)}
 </style></head><body>${body}
 <script nonce="${nonce}">
 const vscode = acquireVsCodeApi();

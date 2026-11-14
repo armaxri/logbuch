@@ -11,6 +11,9 @@
     },
     {
       "path": "live-tail"
+    },
+    {
+      "path": "services"
     }
   ],
   "settings": {

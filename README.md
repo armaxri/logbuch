@@ -3,6 +3,7 @@
 A configurable log viewer – as a TypeScript library, a framework-free web component and a VS Code extension.
 
 - **Useful out of the box:** 11 built-in formats (JSON Lines, logfmt, syslog RFC 5424/3164, Apache/Nginx access logs, JVM, Python, Rust, klog, logcat, generic), each in a *plain* and an *emoji* variant, each can be switched off.
+- **Nested JSON:** nested objects and arrays become dotted fields (`http.status`, `err.stack`, `tags.0`) for facets, columns, query and charts; the line details show the structure as a collapsible tree – also for JSON inside a message.
 - **Your formats first:** add regex/JSON/logfmt formats in a JSON config. Custom formats are tried before the built-ins; the first match wins.
 - **Mappings configured up front:** turn IDs into readable names or emoji (`0x21` → `0x21 · 📡 mqtt`), rewrite messages with regex, add your own levels.
 - **Filters that scale:** facets with live counts, search with case / whole word / regex, “matches only”, time anchors with relative times, hidden-by-default values, ring buffer.
@@ -141,6 +142,7 @@ While it runs, `examples/workspaces/live-tail/live.log` grows by about ten lines
 | `custom-format` | Team-specific format: mapped module IDs, extra `SUCCESS` level, hidden verbosity column, `DEBUG` hidden by default, multi-line `DUMP` blocks, jump to source into `src/`. |
 | `builtin-formats` | One log per built-in format plus `mixed.log`; no configuration. |
 | `live-tail` | A file that grows while `npm run vscode` runs; times shown in local time. |
+| `services` | Nested JSON from an api and a worker: dotted fields, JSON in messages, spans with open requests, repeated lines, a missing heartbeat, and a worker clock that runs 1.8 s ahead. |
 
 `npm run samples` regenerates the prepared logs (deterministic). `docs/prototype.html` is the original clickable prototype.
 

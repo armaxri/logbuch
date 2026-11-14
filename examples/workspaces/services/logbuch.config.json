@@ -1,0 +1,29 @@
+{
+  "name": "Services (nested JSON from an api and a worker)",
+  "facets": [
+    { "field": "level", "label": "Level" },
+    { "field": "app", "label": "Source" },
+    { "field": "http.status", "label": "HTTP status" },
+    { "field": "http.path", "label": "Path", "search": true },
+    { "field": "err.type", "label": "Error type" }
+  ],
+  "columns": [
+    { "field": "time", "label": "Time", "width": 190, "render": "time" },
+    { "field": "level", "label": "Level", "width": 56, "render": "badge" },
+    { "field": "app", "label": "Source", "width": 80, "color": "#c39bff" },
+    { "field": "http.method", "label": "Method", "width": 60 },
+    { "field": "http.status", "label": "Status", "width": 56, "align": "right" },
+    { "field": "durationMs", "label": "ms", "width": 60, "align": "right" },
+    { "field": "msg", "label": "Message", "width": "1fr" }
+  ],
+  "spans": [
+    { "name": "request", "start": { "regex": "^request started" }, "end": { "regex": "^request completed" }, "key": "reqId" },
+    { "name": "job", "start": { "regex": "^job received" }, "end": { "regex": "^job finished" }, "key": "reqId" }
+  ],
+  "metrics": [
+    { "name": "request duration", "field": "durationMs", "regex": "^(\\d+)$", "unit": "ms" }
+  ],
+  "watches": [
+    { "name": "upstream errors", "field": "err.type", "regex": ".", "color": "#ff6b6b" }
+  ]
+}

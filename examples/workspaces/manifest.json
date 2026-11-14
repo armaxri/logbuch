@@ -110,5 +110,23 @@
     "workspace": "archives",
     "file": "sensor-node.lrec",
     "label": "Archives: sensor-node.lrec (own binary format, example decoder)"
+  },
+  {
+    "workspace": "services",
+    "file": "api.log",
+    "label": "Services: api.log (nested JSON, spans, repeats)"
+  },
+  {
+    "workspace": "services",
+    "file": "worker.log",
+    "label": "Services: worker.log (clock 1.8 s ahead)"
+  },
+  {
+    "workspace": "services",
+    "files": [
+      "api.log",
+      "worker.log"
+    ],
+    "label": "Services: api + worker merged (time offset)"
   }
 ]

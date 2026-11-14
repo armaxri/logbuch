@@ -1,0 +1,252 @@
+{"time":"2026-11-13T09:12:04.127Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5009,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":21.9,\"currency\":\"EUR\"}}}","reqId":"r-1009"}
+{"time":"2026-11-13T09:12:04.418Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5010,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1010"}
+{"time":"2026-11-13T09:12:04.436Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1009","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:12:04.460Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1010","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:12:05.733Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5016,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":21.9,\"currency\":\"EUR\"}}}","reqId":"r-1016"}
+{"time":"2026-11-13T09:12:06.143Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1016","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:12:06.447Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5019,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1019"}
+{"time":"2026-11-13T09:12:06.709Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1019","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:12:07.640Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5024,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1024"}
+{"time":"2026-11-13T09:12:08.153Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1024","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:12:08.335Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5027,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":25.9,\"currency\":\"EUR\"}}}","reqId":"r-1027"}
+{"time":"2026-11-13T09:12:08.666Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1027","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:12:09.416Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5032,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":23.9,\"currency\":\"EUR\"}}}","reqId":"r-1032"}
+{"time":"2026-11-13T09:12:09.484Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1032","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:12:12.466Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5044,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":21.9,\"currency\":\"EUR\"}}}","reqId":"r-1044"}
+{"time":"2026-11-13T09:12:13.017Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5046,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":23.9,\"currency\":\"EUR\"}}}","reqId":"r-1046"}
+{"time":"2026-11-13T09:12:13.028Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1044","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:12:13.134Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1046","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:12:13.971Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5049,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":19.9,\"currency\":\"EUR\"}}}","reqId":"r-1049"}
+{"time":"2026-11-13T09:12:14.203Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1049","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:12:15.494Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5054,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1054"}
+{"time":"2026-11-13T09:12:15.844Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1054","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:12:15.927Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5055,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":25.9,\"currency\":\"EUR\"}}}","reqId":"r-1055"}
+{"time":"2026-11-13T09:12:16.005Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1055","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:12:18.767Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5063,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":19.9,\"currency\":\"EUR\"}}}","reqId":"r-1063"}
+{"time":"2026-11-13T09:12:18.875Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1063","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:12:19.148Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5064,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":20.9,\"currency\":\"EUR\"}}}","reqId":"r-1064"}
+{"time":"2026-11-13T09:12:19.540Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1064","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:12:20.306Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5068,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1068"}
+{"time":"2026-11-13T09:12:20.368Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1068","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:12:22.162Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5073,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1073"}
+{"time":"2026-11-13T09:12:22.294Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1073","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:12:22.591Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5076,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":25.9,\"currency\":\"EUR\"}}}","reqId":"r-1076"}
+{"time":"2026-11-13T09:12:22.747Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1076","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:12:23.609Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5079,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":21.9,\"currency\":\"EUR\"}}}","reqId":"r-1079"}
+{"time":"2026-11-13T09:12:23.658Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1079","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:12:24.130Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5081,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":23.9,\"currency\":\"EUR\"}}}","reqId":"r-1081"}
+{"time":"2026-11-13T09:12:24.398Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1081","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:12:24.415Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5082,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1082"}
+{"time":"2026-11-13T09:12:24.518Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1082","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:12:27.018Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5092,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":20.9,\"currency\":\"EUR\"}}}","reqId":"r-1092"}
+{"time":"2026-11-13T09:12:27.119Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1092","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:12:28.250Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5096,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1096"}
+{"time":"2026-11-13T09:12:28.333Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1096","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:12:31.332Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5109,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":23.9,\"currency\":\"EUR\"}}}","reqId":"r-1109"}
+{"time":"2026-11-13T09:12:31.378Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1109","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:12:33.682Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5116,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":23.9,\"currency\":\"EUR\"}}}","reqId":"r-1116"}
+{"time":"2026-11-13T09:12:33.781Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1116","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:12:34.071Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5118,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":25.9,\"currency\":\"EUR\"}}}","reqId":"r-1118"}
+{"time":"2026-11-13T09:12:34.423Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1118","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:12:34.855Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5122,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1122"}
+{"time":"2026-11-13T09:12:34.906Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1122","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:12:35.500Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5125,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":25.9,\"currency\":\"EUR\"}}}","reqId":"r-1125"}
+{"time":"2026-11-13T09:12:35.772Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1125","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:12:35.925Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5126,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":19.9,\"currency\":\"EUR\"}}}","reqId":"r-1126"}
+{"time":"2026-11-13T09:12:35.973Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1126","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:12:43.348Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5152,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1152"}
+{"time":"2026-11-13T09:12:43.724Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1152","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:12:46.647Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5163,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":21.9,\"currency\":\"EUR\"}}}","reqId":"r-1163"}
+{"time":"2026-11-13T09:12:46.834Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1163","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:12:50.076Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5175,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":19.9,\"currency\":\"EUR\"}}}","reqId":"r-1175"}
+{"time":"2026-11-13T09:12:50.581Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1175","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:12:51.082Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5178,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1178"}
+{"time":"2026-11-13T09:12:51.517Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1178","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:12:54.596Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5191,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":21.9,\"currency\":\"EUR\"}}}","reqId":"r-1191"}
+{"time":"2026-11-13T09:12:54.746Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1191","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:12:55.696Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5195,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":25.9,\"currency\":\"EUR\"}}}","reqId":"r-1195"}
+{"time":"2026-11-13T09:12:55.838Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1195","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:12:57.052Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5201,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1201"}
+{"time":"2026-11-13T09:12:57.094Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1201","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:13:02.600Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5220,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1220"}
+{"time":"2026-11-13T09:13:02.646Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1220","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:13:04.960Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5227,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1227"}
+{"time":"2026-11-13T09:13:05.060Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1227","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:13:05.205Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5228,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":23.9,\"currency\":\"EUR\"}}}","reqId":"r-1228"}
+{"time":"2026-11-13T09:13:05.297Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1228","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:13:05.993Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5231,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":19.9,\"currency\":\"EUR\"}}}","reqId":"r-1231"}
+{"time":"2026-11-13T09:13:06.470Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1231","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:13:06.485Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5233,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":21.9,\"currency\":\"EUR\"}}}","reqId":"r-1233"}
+{"time":"2026-11-13T09:13:06.912Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1233","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:13:06.943Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5234,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1234"}
+{"time":"2026-11-13T09:13:07.001Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1234","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:13:09.174Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5242,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":23.9,\"currency\":\"EUR\"}}}","reqId":"r-1242"}
+{"time":"2026-11-13T09:13:09.420Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1242","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:13:09.954Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5244,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":25.9,\"currency\":\"EUR\"}}}","reqId":"r-1244"}
+{"time":"2026-11-13T09:13:10.179Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1244","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:13:10.380Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5246,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":20.9,\"currency\":\"EUR\"}}}","reqId":"r-1246"}
+{"time":"2026-11-13T09:13:10.446Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1246","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:13:10.845Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5249,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":23.9,\"currency\":\"EUR\"}}}","reqId":"r-1249"}
+{"time":"2026-11-13T09:13:10.888Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1249","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:13:11.186Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5250,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1250"}
+{"time":"2026-11-13T09:13:11.425Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1250","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:13:15.303Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5264,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1264"}
+{"time":"2026-11-13T09:13:15.390Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1264","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:13:15.441Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5265,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":25.9,\"currency\":\"EUR\"}}}","reqId":"r-1265"}
+{"time":"2026-11-13T09:13:15.634Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1265","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:13:16.534Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5269,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1269"}
+{"time":"2026-11-13T09:13:16.897Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1269","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:13:19.068Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5278,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1278"}
+{"time":"2026-11-13T09:13:19.255Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1278","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:13:19.986Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5282,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":21.9,\"currency\":\"EUR\"}}}","reqId":"r-1282"}
+{"time":"2026-11-13T09:13:20.113Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1282","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:13:20.135Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5283,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1283"}
+{"time":"2026-11-13T09:13:20.613Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1283","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:13:22.251Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5290,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1290"}
+{"time":"2026-11-13T09:13:22.743Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1290","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:13:23.846Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5297,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1297"}
+{"time":"2026-11-13T09:13:24.066Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1297","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:13:24.173Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5299,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1299"}
+{"time":"2026-11-13T09:13:24.223Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1299","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:13:24.290Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5300,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":25.9,\"currency\":\"EUR\"}}}","reqId":"r-1300"}
+{"time":"2026-11-13T09:13:24.536Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1300","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:13:25.235Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5303,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":21.9,\"currency\":\"EUR\"}}}","reqId":"r-1303"}
+{"time":"2026-11-13T09:13:25.611Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5305,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":23.9,\"currency\":\"EUR\"}}}","reqId":"r-1305"}
+{"time":"2026-11-13T09:13:25.710Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1305","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:13:25.720Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1303","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:13:27.780Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5314,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":25.9,\"currency\":\"EUR\"}}}","reqId":"r-1314"}
+{"time":"2026-11-13T09:13:27.909Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1314","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:13:28.420Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5317,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":21.9,\"currency\":\"EUR\"}}}","reqId":"r-1317"}
+{"time":"2026-11-13T09:13:28.856Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5319,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":23.9,\"currency\":\"EUR\"}}}","reqId":"r-1319"}
+{"time":"2026-11-13T09:13:28.945Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1319","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:13:28.976Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1317","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:13:29.927Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5323,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":20.9,\"currency\":\"EUR\"}}}","reqId":"r-1323"}
+{"time":"2026-11-13T09:13:30.144Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5324,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":21.9,\"currency\":\"EUR\"}}}","reqId":"r-1324"}
+{"time":"2026-11-13T09:13:30.368Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1323","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:13:30.743Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1324","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:13:33.328Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5334,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1334"}
+{"time":"2026-11-13T09:13:33.452Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1334","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:13:35.840Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5345,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":21.9,\"currency\":\"EUR\"}}}","reqId":"r-1345"}
+{"time":"2026-11-13T09:13:36.136Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1345","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:13:36.326Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5347,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":23.9,\"currency\":\"EUR\"}}}","reqId":"r-1347"}
+{"time":"2026-11-13T09:13:36.386Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1347","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:14:16.973Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5350,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":19.9,\"currency\":\"EUR\"}}}","reqId":"r-1350"}
+{"time":"2026-11-13T09:14:17.167Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1350","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:14:19.747Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5360,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1360"}
+{"time":"2026-11-13T09:14:20.200Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1360","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:14:21.118Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5366,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":21.9,\"currency\":\"EUR\"}}}","reqId":"r-1366"}
+{"time":"2026-11-13T09:14:21.374Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1366","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:14:23.605Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5374,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1374"}
+{"time":"2026-11-13T09:14:23.791Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1374","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:14:26.073Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5381,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1381"}
+{"time":"2026-11-13T09:14:26.354Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5382,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":23.9,\"currency\":\"EUR\"}}}","reqId":"r-1382"}
+{"time":"2026-11-13T09:14:26.395Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1381","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:14:26.574Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1382","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:14:26.780Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5383,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1383"}
+{"time":"2026-11-13T09:14:26.910Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1383","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:14:26.962Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5384,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":25.9,\"currency\":\"EUR\"}}}","reqId":"r-1384"}
+{"time":"2026-11-13T09:14:27.249Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1384","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:14:29.810Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5393,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":20.9,\"currency\":\"EUR\"}}}","reqId":"r-1393"}
+{"time":"2026-11-13T09:14:30.076Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1393","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:14:30.397Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5396,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":23.9,\"currency\":\"EUR\"}}}","reqId":"r-1396"}
+{"time":"2026-11-13T09:14:30.822Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1396","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:14:32.642Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5402,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1402"}
+{"time":"2026-11-13T09:14:32.925Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1402","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:14:35.329Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5410,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":23.9,\"currency\":\"EUR\"}}}","reqId":"r-1410"}
+{"time":"2026-11-13T09:14:36.010Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1410","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:14:37.543Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5418,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1418"}
+{"time":"2026-11-13T09:14:37.750Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1418","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:14:40.752Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5427,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":19.9,\"currency\":\"EUR\"}}}","reqId":"r-1427"}
+{"time":"2026-11-13T09:14:40.836Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1427","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:14:42.096Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5431,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":23.9,\"currency\":\"EUR\"}}}","reqId":"r-1431"}
+{"time":"2026-11-13T09:14:42.146Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1431","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:14:42.530Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5433,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":25.9,\"currency\":\"EUR\"}}}","reqId":"r-1433"}
+{"time":"2026-11-13T09:14:42.782Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1433","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:14:43.118Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5436,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":21.9,\"currency\":\"EUR\"}}}","reqId":"r-1436"}
+{"time":"2026-11-13T09:14:43.728Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5438,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":23.9,\"currency\":\"EUR\"}}}","reqId":"r-1438"}
+{"time":"2026-11-13T09:14:43.786Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1438","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:14:43.838Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1436","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:14:56.544Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5482,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":25.9,\"currency\":\"EUR\"}}}","reqId":"r-1482"}
+{"time":"2026-11-13T09:14:56.674Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5483,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":19.9,\"currency\":\"EUR\"}}}","reqId":"r-1483"}
+{"time":"2026-11-13T09:14:56.816Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1483","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:14:56.851Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1482","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:14:57.254Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5485,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":21.9,\"currency\":\"EUR\"}}}","reqId":"r-1485"}
+{"time":"2026-11-13T09:14:57.537Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1485","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:14:58.724Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5489,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":25.9,\"currency\":\"EUR\"}}}","reqId":"r-1489"}
+{"time":"2026-11-13T09:14:58.919Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1489","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:14:59.006Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5490,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":19.9,\"currency\":\"EUR\"}}}","reqId":"r-1490"}
+{"time":"2026-11-13T09:14:59.154Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1490","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:14:59.265Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5491,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":20.9,\"currency\":\"EUR\"}}}","reqId":"r-1491"}
+{"time":"2026-11-13T09:14:59.690Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1491","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:00.652Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5496,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":25.9,\"currency\":\"EUR\"}}}","reqId":"r-1496"}
+{"time":"2026-11-13T09:15:00.944Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1496","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:15:02.320Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5502,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1502"}
+{"time":"2026-11-13T09:15:02.462Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1502","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:15:02.763Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5503,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":25.9,\"currency\":\"EUR\"}}}","reqId":"r-1503"}
+{"time":"2026-11-13T09:15:02.806Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1503","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:03.128Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5505,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":20.9,\"currency\":\"EUR\"}}}","reqId":"r-1505"}
+{"time":"2026-11-13T09:15:03.259Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1505","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:05.246Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5512,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":20.9,\"currency\":\"EUR\"}}}","reqId":"r-1512"}
+{"time":"2026-11-13T09:15:05.410Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1512","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:15:07.118Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5518,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":19.9,\"currency\":\"EUR\"}}}","reqId":"r-1518"}
+{"time":"2026-11-13T09:15:07.366Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1518","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:15:08.076Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5521,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1521"}
+{"time":"2026-11-13T09:15:08.143Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1521","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:10.260Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5530,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1530"}
+{"time":"2026-11-13T09:15:10.575Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1530","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:15:11.554Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5534,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":21.9,\"currency\":\"EUR\"}}}","reqId":"r-1534"}
+{"time":"2026-11-13T09:15:11.621Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1534","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:15:11.755Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5535,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1535"}
+{"time":"2026-11-13T09:15:11.850Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1535","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:16.883Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5555,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":21.9,\"currency\":\"EUR\"}}}","reqId":"r-1555"}
+{"time":"2026-11-13T09:15:17.537Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1555","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:17.581Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5557,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":23.9,\"currency\":\"EUR\"}}}","reqId":"r-1557"}
+{"time":"2026-11-13T09:15:17.859Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1557","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:23.610Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5577,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1577"}
+{"time":"2026-11-13T09:15:23.793Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1577","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:24.148Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5579,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1579"}
+{"time":"2026-11-13T09:15:24.305Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1579","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:24.387Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5580,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":25.9,\"currency\":\"EUR\"}}}","reqId":"r-1580"}
+{"time":"2026-11-13T09:15:24.611Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5581,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":19.9,\"currency\":\"EUR\"}}}","reqId":"r-1581"}
+{"time":"2026-11-13T09:15:24.660Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1580","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:15:24.744Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1581","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:24.990Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5582,\"items\":[{\"sku\":\"A-1\",\"qty\":1},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":20.9,\"currency\":\"EUR\"}}}","reqId":"r-1582"}
+{"time":"2026-11-13T09:15:25.241Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1582","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:15:25.830Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5584,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1584"}
+{"time":"2026-11-13T09:15:25.920Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1584","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:15:27.657Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5589,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":20.9,\"currency\":\"EUR\"}}}","reqId":"r-1589"}
+{"time":"2026-11-13T09:15:27.992Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1589","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:30.052Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5599,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":23.9,\"currency\":\"EUR\"}}}","reqId":"r-1599"}
+{"time":"2026-11-13T09:15:30.254Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1599","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:35.604Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5620,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":23.9,\"currency\":\"EUR\"}}}","reqId":"r-1620"}
+{"time":"2026-11-13T09:15:36.088Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1620","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:15:36.131Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5623,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":19.9,\"currency\":\"EUR\"}}}","reqId":"r-1623"}
+{"time":"2026-11-13T09:15:36.531Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1623","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:37.164Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5628,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1628"}
+{"time":"2026-11-13T09:15:37.231Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1628","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:15:39.915Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5637,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":19.9,\"currency\":\"EUR\"}}}","reqId":"r-1637"}
+{"time":"2026-11-13T09:15:40.095Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1637","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:41.649Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5641,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":23.9,\"currency\":\"EUR\"}}}","reqId":"r-1641"}
+{"time":"2026-11-13T09:15:41.872Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1641","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:42.376Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5643,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":25.9,\"currency\":\"EUR\"}}}","reqId":"r-1643"}
+{"time":"2026-11-13T09:15:42.705Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1643","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:44.299Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5650,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":25.9,\"currency\":\"EUR\"}}}","reqId":"r-1650"}
+{"time":"2026-11-13T09:15:44.467Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1650","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:15:44.871Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5653,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":21.9,\"currency\":\"EUR\"}}}","reqId":"r-1653"}
+{"time":"2026-11-13T09:15:45.198Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1653","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:45.901Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5656,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1656"}
+{"time":"2026-11-13T09:15:46.117Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1656","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:15:46.664Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5659,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":20.9,\"currency\":\"EUR\"}}}","reqId":"r-1659"}
+{"time":"2026-11-13T09:15:46.865Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1659","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:47.018Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5661,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":22.9,\"currency\":\"EUR\"}}}","reqId":"r-1661"}
+{"time":"2026-11-13T09:15:47.372Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1661","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:50.214Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5673,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":20.9,\"currency\":\"EUR\"}}}","reqId":"r-1673"}
+{"time":"2026-11-13T09:15:50.257Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1673","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:51.234Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5677,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1677"}
+{"time":"2026-11-13T09:15:51.314Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1677","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:52.012Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5679,\"items\":[{\"sku\":\"A-1\",\"qty\":2},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":19.9,\"currency\":\"EUR\"}}}","reqId":"r-1679"}
+{"time":"2026-11-13T09:15:52.167Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1679","job":{"kind":"checkout","attempts":2}}
+{"time":"2026-11-13T09:15:53.695Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5686,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":19.9,\"currency\":\"EUR\"}}}","reqId":"r-1686"}
+{"time":"2026-11-13T09:15:53.763Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1686","job":{"kind":"checkout","attempts":1}}
+{"time":"2026-11-13T09:15:56.463Z","level":"info","logger":"jobs","msg":"job received {\"order\":{\"id\":5698,\"items\":[{\"sku\":\"A-1\",\"qty\":3},{\"sku\":\"B-7\",\"qty\":1}],\"total\":{\"amount\":24.9,\"currency\":\"EUR\"}}}","reqId":"r-1698"}
+{"time":"2026-11-13T09:15:56.546Z","level":"info","logger":"jobs","msg":"job finished","reqId":"r-1698","job":{"kind":"checkout","attempts":1}}

@@ -2,7 +2,7 @@ export * from './types';
 export { DEFAULT_LEVELS, LEVEL_ALIAS, levelAlias, mergeLevels } from './levels';
 export { compileConfig, registerDerive, DERIVE_RULES, DECODERS, TRANSFORMS, SYSLOG_FACILITY, SYSLOG_SEVERITY } from './compile';
 export type { CompiledConfig, FormatSlot } from './compile';
-export { tryFormat, displayValue, valueMeta, fillTemplate, parseLogfmt } from './match';
+export { tryFormat, displayValue, valueMeta, fillTemplate, parseLogfmt, flattenJson } from './match';
 export { LogStore, buildSearch } from './store';
 export type { LogStoreOptions, LogSourceText, WatchStatus } from './store';
 export { parseQuery, termMatches, compare, flattenTerms, parseQueryTime } from './query';

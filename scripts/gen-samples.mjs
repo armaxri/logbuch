@@ -73,6 +73,45 @@ bin('archives', 'service-logs.tar.gz', gzipSync(tar([{ name: 'api/jvm.log', data
   bin('archives', 'sensor-node.lrec', Buffer.concat(parts), 'Archives: sensor-node.lrec (own binary format, example decoder)');
 }
 
+
+// services: nested JSON from two services (api, worker) whose clocks differ – spans, repeats and heartbeats
+{
+  let seed = 42;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  const api = [], worker = [];
+  let t = Date.UTC(2026, 10, 13, 9, 12, 0, 0);
+  const WORKER_SKEW = 1800; // the worker's clock runs 1.8 s ahead
+  const iso = (ms) => new Date(ms).toISOString();
+  const paths = ['/orders', '/orders/42', '/users/me', '/cart', '/search'];
+  for (let i = 0; i < 700; i++) {
+    t += 80 + Math.floor(rnd() * 400);
+    if (i === 350) t += 40_000; // the api stops for 40 s: heartbeats are missing
+    if (i % 10 === 0) api.push(JSON.stringify({ time: iso(t), level: 'debug', logger: 'health', msg: 'heartbeat ok', uptimeS: Math.round((t - Date.UTC(2026, 10, 13, 9)) / 1000) }));
+    const reqId = `r-${1000 + i}`;
+    const path = pick(paths), method = path === '/cart' ? 'POST' : 'GET';
+    const user = { id: `u-${Math.floor(rnd() * 40)}`, roles: rnd() < 0.2 ? ['admin', 'user'] : ['user'] };
+    api.push(JSON.stringify({ time: iso(t), level: 'info', logger: 'http', msg: 'request started', reqId, http: { method, path }, user }));
+    // a run of identical cache lines now and then (collapse repeats)
+    if (rnd() < 0.08) for (let k = 0, n = 3 + Math.floor(rnd() * 6); k < n; k++) api.push(JSON.stringify({ time: iso(t + k), level: 'debug', logger: 'cache', msg: `cache miss key=${path}:${k}` }));
+    const dur = Math.round(20 + rnd() * rnd() * 1500);
+    const status = rnd() < 0.06 ? 503 : rnd() < 0.08 ? 404 : method === 'POST' ? 201 : 200;
+    if (path === '/cart') {
+      const order = { order: { id: 5000 + i, items: [{ sku: 'A-1', qty: 1 + (i % 3) }, { sku: 'B-7', qty: 1 }], total: { amount: 19.9 + (i % 7), currency: 'EUR' } } };
+      worker.push(JSON.stringify({ time: iso(t + 30 + WORKER_SKEW), level: 'info', logger: 'jobs', msg: `job received ${JSON.stringify(order)}`, reqId }));
+      worker.push(JSON.stringify({ time: iso(t + 60 + Math.round(dur / 2) + WORKER_SKEW), level: 'info', logger: 'jobs', msg: 'job finished', reqId, job: { kind: 'checkout', attempts: 1 + (i % 2) } }));
+    }
+    if (i % 97 === 13) continue; // a request that never completes (open span)
+    const done = { time: iso(t + dur), level: status >= 500 ? 'error' : status >= 400 ? 'warn' : 'info', logger: 'http', msg: 'request completed', reqId, durationMs: dur, http: { method, path, status }, tags: status >= 500 ? ['upstream', 'retry'] : [] };
+    if (status >= 500) done.err = { type: 'UpstreamTimeout', message: 'inventory did not answer in 1000 ms', stack: 'UpstreamTimeout: inventory did not answer\n    at fetchStock (stock.ts:88)\n    at handler (cart.ts:41)' };
+    api.push(JSON.stringify(done));
+  }
+  const byTime = (a, b) => JSON.parse(a).time.localeCompare(JSON.parse(b).time);
+  write('services', 'api.log', api.sort(byTime), 'Services: api.log (nested JSON, spans, repeats)');
+  write('services', 'worker.log', worker.sort(byTime), 'Services: worker.log (clock 1.8 s ahead)');
+  manifest.push({ workspace: 'services', files: ['api.log', 'worker.log'], label: 'Services: api + worker merged (time offset)' });
+}
+
 // live-tail/live.log is created and appended by `npm run vscode` (not committed).
 
 writeFileSync(join(root, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');

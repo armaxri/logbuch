@@ -123,6 +123,14 @@ Free text inside a group or next to `OR` filters (the line must contain it) inst
 
 Field names are the facet/column field names or their labels without spaces (`module`, `level`, `thread`, `file`, `origin`, `pattern`, …).
 
+## Nested JSON
+
+JSON lines with nested objects or arrays are flattened into **dotted fields**: `{"http":{"status":503},"tags":["a","b"],"err":{"stack":"…"}}` gives `http.status`, `tags.0`, `tags.1` and `err.stack`. Arrays use the index as a path segment (`tags.0`, not `tags[0]`), so every field name works unquoted in the query (`http.status:>=500`, `tags.0:upstream`), in `facets`, `columns`, `metrics` (`"field": "durationMs"`), watches and state machines. Empty objects and arrays become `{}` / `[]`; beyond a depth of 8 or 300 fields per line the rest stays JSON text.
+
+The json format's `fields` mapping works as before and also accepts dotted paths: `"level": ["level", "log.level"]` finds `{"log":{"level":"warn"}}` (ECS) as well as a literal key `"log.level"`. A nested object is no value for a canonical field (the next candidate is tried) – except the message: an object `msg` keeps its JSON text in `msg` and is flattened to `msg.…` too.
+
+The line details show the original structure as a collapsible tree (▸/▾; hover a key for its field name). A message – or any other field – that contains a JSON object or array, alone or after some text (`job received {"order":{…}}`), gets the same tree. In VS Code the **Line details** view shows it too; `logbuch:detail` carries it as `structures: [{ label, value }]`. The `services` example workspace has such logs.
+
 ## Virtual fields
 
 | Field | Meaning |

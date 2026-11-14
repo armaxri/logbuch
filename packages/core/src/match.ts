@@ -15,16 +15,52 @@ export function fillTemplate(template: string, fields: Record<string, string | u
   return any ? s : '';
 }
 
-function pickFields(fc: CompiledFormat, obj: Record<string, unknown>): Record<string, unknown> {
+const MAX_FLAT_FIELDS = 300;
+const MAX_FLAT_DEPTH = 8;
+
+/**
+ * Flatten nested JSON into dotted fields: `{"http":{"status":503}}` → `http.status`, arrays by index
+ * (`tags.0`, `tags.1`). Empty objects/arrays become `{}`/`[]`; beyond a depth of 8 or 300 fields the rest stays JSON text.
+ */
+export function flattenJson(out: Record<string, unknown>, prefix: string, v: unknown, budget = { n: MAX_FLAT_FIELDS }, depth = 0): void {
+  if (v === null || typeof v !== 'object') { out[prefix] = v; budget.n--; return; }
+  const keys = Array.isArray(v) ? v.map((_, i) => String(i)) : Object.keys(v);
+  if (!keys.length) { out[prefix] = Array.isArray(v) ? '[]' : '{}'; budget.n--; return; }
+  if (depth >= MAX_FLAT_DEPTH || budget.n <= 0) { out[prefix] = JSON.stringify(v); budget.n--; return; }
+  for (const k of keys) flattenJson(out, `${prefix}.${k}`, (v as Record<string, unknown>)[k], budget, depth + 1);
+}
+
+/** Value at a dotted path (`log.level`), or the literal key when the object has one with dots. */
+function atPath(obj: Record<string, unknown>, key: string): unknown {
+  if (obj[key] !== undefined || !key.includes('.')) return obj[key];
+  let cur: unknown = obj;
+  for (const part of key.split('.')) {
+    if (cur === null || typeof cur !== 'object') return undefined;
+    cur = (cur as Record<string, unknown>)[part];
+  }
+  return cur;
+}
+
+function pickFields(fc: CompiledFormat, obj: Record<string, unknown>, nested = false): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   const used = new Set<string>();
   for (const [canon, keys] of Object.entries(fc.fields)) {
     for (const k of keys) {
-      if (obj[k] != null) { out[canon] = obj[k]; used.add(k); break; }
+      const v = nested ? atPath(obj, k) : obj[k];
+      if (v == null) continue;
+      // nested objects are no value for a canonical field – except a message, which keeps its JSON text
+      if (typeof v === 'object' && canon !== 'msg') continue;
+      out[canon] = typeof v === 'object' ? JSON.stringify(v) : v;
+      if (!k.includes('.') || obj[k] !== undefined) used.add(k);
+      if (typeof v === 'object' && nested) flattenJson(out, k, v);
+      break;
     }
   }
+  const budget = { n: MAX_FLAT_FIELDS };
   for (const [k, v] of Object.entries(obj)) {
-    if (!used.has(k) && !(k in out) && (v === null || typeof v !== 'object')) out[k] = v;
+    if (used.has(k) || k in out) continue;
+    if (v === null || typeof v !== 'object') out[k] = v;
+    else if (nested) flattenJson(out, k, v, budget);
   }
   return out;
 }
@@ -60,7 +96,7 @@ export function tryFormat(fc: CompiledFormat, line: string): Record<string, stri
     let o: unknown;
     try { o = JSON.parse(line); } catch { return null; }
     if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
-    raw = pickFields(fc, o as Record<string, unknown>);
+    raw = pickFields(fc, o as Record<string, unknown>, true);
   } else {
     if (!/^[\w.@-]+=/.test(line)) return null;
     raw = pickFields(fc, parseLogfmt(line));
