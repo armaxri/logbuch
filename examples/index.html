@@ -29,9 +29,11 @@
   <ul>
     <li><b>custom-format</b> – team-specific format: mapped IDs, extra level, hidden column, multi-line blocks, jump to source.</li>
     <li><b>builtin-formats</b> – one file per built-in format plus a mixed file, no configuration.</li>
+    <li><b>archives</b> – rotated, gzipped, zip and tar.gz logs and an own binary storage format read by a decoder.</li>
+    <li><b>services</b> – nested JSON from an api and a worker: dotted fields, spans, repeated lines, a missing heartbeat, a clock that runs ahead.</li>
     <li><b>live-tail</b> – a growing file (VS Code only, written by <code>npm run vscode</code>).</li>
   </ul>
-  <p class="muted">In the browser pick them from the “Workspace file” menu on the Basic page. In VS Code run <code>npm run vscode</code>.</p>
+  <p class="muted">In the browser pick them from the “Example log…” menu on the Basic page. In VS Code run <code>npm run vscode</code>.</p>
 </main>
 <script>if (location.protocol.startsWith('http')) fetch(location.pathname, { method: 'HEAD', cache: 'no-store' }).then((r) => { if (r.headers.has('x-logbuch-dev')) new EventSource('/__reload').addEventListener('change', () => location.reload()); }).catch(() => {});</script>
 </body>

@@ -130,11 +130,9 @@ export interface ViewerState {
  * v.connect(myCustomSource);            // any LogSource
  * ```
  *
- * Attributes: `src` (URL to load), `ws` (WebSocket URL), `config-src` (config URL), `persist-key` (remember UI state
- * in localStorage), `no-builtins`, `detail="panel|none"`.
- * Events: `logbuch:select`, `logbuch:detail`, `logbuch:open-source`, `logbuch:config-change`, `logbuch:status`,
- * `logbuch:export` (cancelable – call `preventDefault()` to save the content yourself), `logbuch:watch`,
- * `logbuch:state` (UI state changed), `logbuch:save-view`, `logbuch:save-format`.
+ * Attributes and events: see the tables in the README (`src`, `ws`, `config-src`, `persist-key`, `theme`, `sidebar`,
+ * `detail`, `formats`, `no-builtins`, `no-drop`, `no-theme-toggle`, `notify`, `report-bundle`, `compact-columns`,
+ * `config-save`; `logbuch:select`, `logbuch:detail`, `logbuch:export`, `logbuch:state`, `logbuch:watch` …).
  */
 export class LogbuchViewer extends HTMLElement {
   static get observedAttributes() { return ['src', 'ws', 'detail', 'config-src', 'formats', 'theme', 'sidebar', 'persist-key']; }

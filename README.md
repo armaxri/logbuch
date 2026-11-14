@@ -32,7 +32,7 @@ A configurable log viewer – as a TypeScript library, a framework-free web comp
 | [`@logbuch/core`](packages/core) | Engine without DOM: config, matching, transforms, store, query, time, streams. Works in browsers, workers and Node. |
 | [`@logbuch/formats`](packages/formats) | Built-in format presets and default columns/facets. |
 | [`@logbuch/web`](packages/web) | `<logbuch-viewer>` web component; also shipped as a single IIFE file. |
-| [`logbuch-vscode`](packages/vscode) | VS Code custom editor for `*.log` files with tail and jump-to-source. |
+| [`logbuch-vscode`](packages/vscode) | VS Code custom editor for `*.log`, `*.txt` and archived logs with tail, live streams and jump-to-source. |
 
 ## Quick start (web)
 
@@ -58,13 +58,54 @@ viewer.connect(customSource((sink) => {
 }));
 ```
 
-Events: `logbuch:select`, `logbuch:detail` (serializable line details), `logbuch:open-source` (`{ file, line }`), `logbuch:config-change`, `logbuch:status`, `logbuch:export` (cancelable – call `preventDefault()` to save the content yourself instead of downloading).
 
 In narrow layouts (split panes, small windows) rarely used toolbar controls – context lines, time display, views, columns, theme – move into the ⋯ menu, and columns with a configured width shrink (time and level excepted) so more of the message stays in view.
 
-Useful attributes: `theme="auto|light|dark"`, `sidebar="left|right|hidden"`, `formats="jsonl,my-format"` (only these formats exist), `persist-key="…"` (remember UI state), `config-src="…/logbuch.config.json"` (also resolves `valuesFrom` files), `detail="none"`, `compact-columns` (narrow viewers start with time, level, message and origin). Colours can be overridden with CSS custom properties on the element, e.g. `--logbuch-bg`, `--logbuch-fg`, `--logbuch-accent`, `--logbuch-selection`, `--logbuch-ok` (durations and relative times) or `--logbuch-anchor` / `--logbuch-anchor-fg` (time anchors).
+### Attributes
 
-More API: `loadSources([{ name, text }])`, `connect(source, { origin, keepOthers: true })`, `compareWith(text)`, `addWatch({ name, regex })`, `saveView(name)`, `applyView(view)`, `getState()` / `setState(state)`, `loadConfig(url)`.
+| Attribute | Meaning |
+| --- | --- |
+| `src="…"` | URL of a log to load. |
+| `ws="wss://…"` | WebSocket URL to connect to (live). |
+| `config-src="…/logbuch.config.json"` | Load the configuration from a URL (also resolves `valuesFrom` files relative to it). |
+| `formats="jsonl,my-format"` | Only these format ids exist; all others are hidden. |
+| `no-builtins` | Start without the built-in formats (read when the element is created). |
+| `theme="auto\|light\|dark"` | Colour theme; `auto` follows the operating system. |
+| `no-theme-toggle` | Hide the theme toggle (e.g. when the host sets the theme, as VS Code does). |
+| `sidebar="left\|right\|hidden"` | Position of the filter sidebar. |
+| `detail="panel\|none"` | Line details below the table, or none (listen to `logbuch:detail` to show them elsewhere). |
+| `persist-key="…"` | Remember the UI state (filters, columns, bookmarks, anchors …) in `localStorage` under this key; changing it switches to the state of the new key. |
+| `compact-columns` | Narrow viewers start with time, level, message and origin (set by `<logbuch-split>`). |
+| `no-drop` | Do not open files dropped onto the viewer. |
+| `notify="host"` | Watch notifications are only dispatched (`logbuch:watch`), not shown as cards – the host shows them. |
+| `report-bundle="…/logbuch.iife.js"` | URL of the standalone script embedded into interactive HTML reports (needed with bundlers). |
+| `config-save="logbuch.config.json"` | Offer **Save to …** for watches, charts and state machines (dispatches `logbuch:save-config`). |
+
+Colours can be overridden with CSS custom properties on the element, e.g. `--logbuch-bg`, `--logbuch-fg`, `--logbuch-accent`, `--logbuch-selection`, `--logbuch-ok` (durations and relative times) or `--logbuch-anchor` / `--logbuch-anchor-fg` (time anchors).
+
+### Events
+
+All events bubble and cross the shadow root (`composed`), except `logbuch:status` and `logbuch:sync`, which are dispatched on the element itself.
+
+| Event | `detail` | When |
+| --- | --- | --- |
+| `logbuch:select` | `{ entry, selection }` | A line was selected. |
+| `logbuch:detail` | `EntryDetail` (serializable fields, raw text, note, JSON structures) | The details of the selected line – show them elsewhere with `detail="none"`. |
+| `logbuch:open-source` | `{ file, line, entry }` | A source location was clicked (jump to source). |
+| `logbuch:config-change` | `{ config }` | The configuration was applied. |
+| `logbuch:status` | `{ status, detail, origin }` | Live source status: `connecting`, `open`, `closed`, `error`. |
+| `logbuch:export` | `{ filename, mime, content, lines, redacted? }` – cancelable | An export or report is ready; `preventDefault()` to save it yourself instead of downloading. |
+| `logbuch:state` | `ViewerState` | The UI state changed (debounced) – store it and pass it to `setState` later. |
+| `logbuch:watch` | `{ watch, line, entry, notify, ratePerMinute, absent?, silentMs? }` | A watch matched a line, or a heartbeat watch misses its line. |
+| `logbuch:pick-compare` | – cancelable | *Compare with log…* was chosen; cancel it and call `compareWith(text, name)` where file inputs do not work. |
+| `logbuch:save-view` | `{ view, views }` | A view was saved in the UI. |
+| `logbuch:save-format` | `{ format, formats }` or `{ format: null, formats, deleted }` | A format was saved in the studio, or deleted. |
+| `logbuch:save-config` | `{ kind, item }` | **Save to …** was chosen for a watch, chart or state machine (`kind`: `watches`, `metrics`, `stateMachines`). |
+| `logbuch:files` | `{ sources, errors }` | Files were opened (`loadFiles`, drag and drop): which logs and parts were found. |
+| `logbuch:sync` | `{ time, from }` | On `<logbuch-split>`: the panes were synchronised to a time. |
+
+
+More API: `loadSources([{ name, text }])`, `loadFiles(files)`, `connect(source, { origin, keepOthers: true })`, `compareWith(text)`, `addWatch({ name, regex })`, `saveView(name)`, `applyView(view)`, `getState()` / `setState(state)`, `loadConfig(url)`, `export(kind, scope, { redact })`, `exportReport(kind, { redact })`, `showExportDialog()`, `showReportDialog()`, `focusSearch()`, `setFollow(on?)`, `goTo(lineOrTime)`, `jumpLevel('error' | 'warn', 1 | -1)`, `formatStudio()`, `copyItem(kind, item)`, `saveItemToConfig(kind, item)`.
 
 The line details panel below the table stays folded until a line is selected (▴ Expand opens it anyway). Show line details somewhere else: set `viewer.detail = 'none'` (or `<logbuch-viewer detail="none">`) and listen to `logbuch:detail`.
 
@@ -143,6 +184,7 @@ While it runs, `examples/workspaces/live-tail/live.log` grows by about ten lines
 | `custom-format` | Team-specific format: mapped module IDs, extra `SUCCESS` level, hidden verbosity column, `DEBUG` hidden by default, multi-line `DUMP` blocks, jump to source into `src/`. |
 | `builtin-formats` | One log per built-in format plus `mixed.log`; no configuration. |
 | `live-tail` | A file that grows while `npm run vscode` runs; times shown in local time. |
+| `archives` | Compressed and archived logs: rotated `app.log`, `app.log.1`, `app.log.2.gz`, a `.zip` with logs of two hosts, a `.tar.gz`, and an own binary storage format (`*.lrec`) read by a decoder from `decoders/` with a value chart. |
 | `services` | Nested JSON from an api and a worker: dotted fields, JSON in messages, spans with open requests, repeated lines, a missing heartbeat, and a worker clock that runs 1.8 s ahead. |
 
 `npm run samples` regenerates the prepared logs (deterministic). `docs/prototype.html` is the original clickable prototype.
