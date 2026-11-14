@@ -35,7 +35,7 @@ const STYLE = /* css */ `
 .body.rows{flex-direction:column}
 .pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;border-right:1px solid var(--logbuch-line,#262e3a)}
 .body.rows .pane{border-right:0;border-bottom:1px solid var(--logbuch-line,#262e3a)}
-.pane:last-child{border:0}
+.body .pane.last{border:0}
 .pane .ph{font-size:11.5px;padding:3px 10px;background:var(--logbuch-panel,#151a21);border-bottom:1px solid var(--logbuch-line,#262e3a);color:var(--logbuch-muted,#8592a6)}
 .pane .ph b{color:var(--logbuch-fg,#d6dde8)}
 .body.tabs .pane{display:none}
@@ -299,7 +299,8 @@ export class LogbuchSplit extends HTMLElement {
     this.shadow.querySelectorAll<HTMLButtonElement>('[data-l]').forEach((b) => b.classList.toggle('on', b.dataset.l === layout));
     const body = this.shadow.querySelector('.body')!;
     body.className = `body ${layout}`;
-    this.panes.forEach((p, i) => { p.el.classList.toggle('on', i === this.active); p.el.style.order = String(i); });
+    // the visually last pane has no separator line (CSS order, not DOM order, decides – see movePane)
+    this.panes.forEach((p, i) => { p.el.classList.toggle('on', i === this.active); p.el.classList.toggle('last', i === this.panes.length - 1); p.el.style.order = String(i); });
     this.shadow.querySelector('.tabs')!.innerHTML = this.panes.map((p, i) =>
       `<button class="tab ${layout === 'tabs' && i === this.active ? 'on' : ''}" data-i="${i}">${esc(p.name)}<span class="x" title="Close (Undo appears next to the tabs)">✕</span></button>`).join('');
   }
