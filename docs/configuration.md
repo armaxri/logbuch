@@ -198,7 +198,9 @@ A single viewer offers the same jump through `viewer.revealTime(epochMs)`.
 
 ## Notes and reports
 
-Press **N** (or use the context menu) to attach a note to a line; the line is bookmarked as well. Bookmarks and notes are listed in the sidebar and saved with the state (`bookmarks: [{ line, color?, note? }]`).
+Press **N** (or use the context menu) to attach a note to a line; the line is bookmarked as well. Bookmarks and notes are listed in the sidebar and saved with the state (`bookmarks: [{ line, color?, note? }]`). Time anchors are kept the same way by line number (`anchors: [12, 80]`), and so is the time range of timeline, charts and table (`timeRange: { from, to }`, epoch ms).
+
+The UI state (`viewer.getState()`, event `logbuch:state`) is remembered in `localStorage` under `persist-key`; VS Code keeps it per file. Changing `persist-key` (e.g. when another log is opened) saves the state under the old key and restores the one of the new key – or starts without the filters, search and marks of the previous log.
 
 `viewer.exportReport('md' | 'html', { title? })` creates a report with the bookmarks, notes, active filters, level counts and watch counts. It dispatches `logbuch:export` like `export()` and downloads unless the event is cancelled.
 

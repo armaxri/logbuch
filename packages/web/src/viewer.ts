@@ -112,6 +112,10 @@ export interface ViewerState {
   hiddenStateMachines?: string[];
   /** Clock offsets per origin set in the UI (ms; `""` = lines without origin). */
   timeOffsets?: Record<string, number>;
+  /** Time anchors by line number (like bookmarks). */
+  anchors?: number[];
+  /** The shared time range of timeline, charts and table (epoch ms). */
+  timeRange?: { from: number; to: number };
 }
 
 /**
@@ -133,7 +137,7 @@ export interface ViewerState {
  * `logbuch:state` (UI state changed), `logbuch:save-view`, `logbuch:save-format`.
  */
 export class LogbuchViewer extends HTMLElement {
-  static get observedAttributes() { return ['src', 'ws', 'detail', 'config-src', 'formats', 'theme', 'sidebar']; }
+  static get observedAttributes() { return ['src', 'ws', 'detail', 'config-src', 'formats', 'theme', 'sidebar', 'persist-key']; }
 
   readonly store: LogStore;
   private userConfig: LogbuchConfig = {};
@@ -256,6 +260,9 @@ export class LogbuchViewer extends HTMLElement {
   private marks: { field?: string; value: string; color: string }[] = [];
   private savedViews: ViewDefinition[] = [];
   private pendingBookmarkLines: number[] = [];
+  /** Time anchors (line numbers) and time range of a restored state, applied after the next load. */
+  private pendingAnchorLines: number[] = [];
+  private pendingTimeRange: { from: number; to: number } | null = null;
   private stateTimer: ReturnType<typeof setTimeout> | undefined;
   private restoring = false;
   private loading: number | null = null;
@@ -400,6 +407,16 @@ export class LogbuchViewer extends HTMLElement {
     else await this.load(last.text!, last.origin, true);
   }
 
+  /** Time anchors and the time range from a restored state, once the lines are there. */
+  private applyPendingMarks() {
+    if (this.pendingAnchorLines.length) {
+      const lines = new Set(this.pendingAnchorLines);
+      this.anchors = this.store.entries.filter((e) => lines.has(e.line));
+      this.pendingAnchorLines = [];
+    } else this.anchors = [];
+    if (this.pendingTimeRange) { this.timeRange = { ...this.pendingTimeRange }; this.pendingTimeRange = null; } else this.timeRange = {};
+  }
+
   private afterLoad() {
     // keep the text only while lines were dropped (for “Load all”), not for every load
     if (!this.store.loadDropped) this.lastLoad = null;
@@ -407,6 +424,7 @@ export class LogbuchViewer extends HTMLElement {
       this.applyPendingBookmarks();
       this.pendingBookmarkLines = [];
     }
+    if (this.pendingAnchorLines.length || this.pendingTimeRange) this.applyPendingMarks();
     this.refresh();
   }
 
@@ -531,6 +549,8 @@ export class LogbuchViewer extends HTMLElement {
       hiddenStateMachines: this.hiddenMachines.size ? [...this.hiddenMachines] : undefined,
       timeOffsets: Object.keys(this.store.runtimeTimeOffsets).length ? this.store.runtimeTimeOffsets : undefined,
       details: { height: this.dockHeight, collapsed: this.dockCollapsed || undefined, hidden: this.dockClosedByUser || undefined },
+      anchors: this.anchors.length ? this.anchors.map((e) => e.line) : this.pendingAnchorLines.length ? [...this.pendingAnchorLines] : undefined,
+      timeRange: this.zoom ?? this.pendingTimeRange ?? undefined,
     };
   }
 
@@ -589,6 +609,10 @@ export class LogbuchViewer extends HTMLElement {
       this.bookmarks.clear(); this.notes.clear();
       this.applyPendingBookmarks();
     }
+    this.pendingAnchorLines = [...(st.anchors ?? [])];
+    this.pendingTimeRange = st.timeRange && st.timeRange.to > st.timeRange.from ? { ...st.timeRange } : null;
+    if (this.store.entries.length) this.applyPendingMarks();
+    else { this.anchors = []; this.timeRange = {}; }
     this.shadow.querySelector<HTMLInputElement>('[data-k="unparsed"]')!.checked = this.showUnparsed;
     this.syncContextSelect();
     this.syncToggles();
@@ -917,10 +941,34 @@ export class LogbuchViewer extends HTMLElement {
     return this.pqCache.pq;
   }
 
+  /** The state remembered under the current `persist-key` (null without one). */
+  private persistedState(): ViewerState | null {
+    const key = this.getAttribute('persist-key');
+    if (!key) return null;
+    try { const raw = localStorage.getItem(`logbuch:${key}`); return raw ? JSON.parse(raw) as ViewerState : null; } catch { return null; }
+  }
+
+  /**
+   * `persist-key` changed (e.g. another log is opened): save the state under the old key, then restore the one of
+   * the new key – or start without the filters, search and marks of the previous log.
+   */
+  private switchPersistKey(old: string | null) {
+    if (this.stateTimer && old) {
+      clearTimeout(this.stateTimer); this.stateTimer = undefined;
+      try { localStorage.setItem(`logbuch:${old}`, JSON.stringify(this.getState())); } catch { /* storage unavailable */ }
+    }
+    const saved = this.persistedState();
+    if (saved) { this.setState(saved); return; }
+    this.search.query = ''; (this.els.q as HTMLInputElement).value = '';
+    this.pendingBookmarkLines = []; this.pendingAnchorLines = []; this.pendingTimeRange = null;
+    this.clearFilters(true);
+  }
+
   private stateChanged() {
     if (this.restoring) return;
     clearTimeout(this.stateTimer);
     this.stateTimer = setTimeout(() => {
+      this.stateTimer = undefined;
       const state = this.getState();
       const key = this.getAttribute('persist-key');
       if (key) try { localStorage.setItem(`logbuch:${key}`, JSON.stringify(state)); } catch { /* storage unavailable */ }
@@ -1225,6 +1273,7 @@ export class LogbuchViewer extends HTMLElement {
       const state = this.getState();
       state.bookmarks = data.bookmarks.map((b) => ({ line: b.line, color: COLORS.find(([, hex]) => hex === b.color)?.[0] ?? b.color, ...(b.note ? { note: b.note } : {}) }));
       delete state.sidebar; delete state.details;
+      if (state.anchors) state.anchors = this.anchors.map((e) => lineMap.get(e.id) ?? e.line);
       if (red) {
         if (state.query) state.query = red.apply(state.query);
         if (state.excludeText) state.excludeText = state.excludeText.map((x) => red.apply(x));
@@ -1270,8 +1319,8 @@ export class LogbuchViewer extends HTMLElement {
     if (this.hasAttribute('detail')) this.detail = this.getAttribute('detail') as 'panel' | 'none';
     const sb = this.getAttribute('sidebar');
     if (sb) { this.sideRight = sb === 'right'; this.sideHidden = sb === 'hidden'; this.applyLayout(); }
-    const key = this.getAttribute('persist-key');
-    if (key) try { const raw = localStorage.getItem(`logbuch:${key}`); if (raw) this.setState(JSON.parse(raw)); } catch { /* ignore */ }
+    const saved = this.persistedState();
+    if (saved) this.setState(saved);
     const cfgSrc = this.getAttribute('config-src');
     if (cfgSrc) this.loadConfig(cfgSrc);
     const src = this.getAttribute('src');
@@ -1285,6 +1334,7 @@ export class LogbuchViewer extends HTMLElement {
     if (name === 'formats') { this.setConfig(this.userConfig); return; }
     if (name === 'sidebar') { this.sideRight = val === 'right'; this.sideHidden = val === 'hidden'; this.applyLayout(); return; }
     if (name === 'theme') { this.theme = (val ?? 'auto') as 'auto' | 'light' | 'dark'; return; }
+    if (name === 'persist-key') { if (this.isConnected && old !== val) this.switchPersistKey(old); return; }
     if (!this.isConnected || old === val || !val) return;
     if (name === 'src') this.fetchSrc(val);
     if (name === 'ws') this.connect(val);
@@ -3086,7 +3136,7 @@ export class LogbuchViewer extends HTMLElement {
     const k = this.anchors.indexOf(e);
     k >= 0 ? this.anchors.splice(k, 1) : this.anchors.push(e);
     this.anchors.sort((a, b) => a.id - b.id);
-    this.renderRows(); this.renderStatus();
+    this.renderRows(); this.renderStatus(); this.stateChanged();
   }
 
   private toggleBookmark(entries: LogEntry[]) {
@@ -3910,7 +3960,7 @@ export class LogbuchViewer extends HTMLElement {
       { label: 'Next bookmark', hint: 'F2', disabled: !this.bookmarks.size, action: () => this.jumpBookmark(1) },
       { label: 'Previous bookmark', hint: 'Shift+F2', disabled: !this.bookmarks.size, action: () => this.jumpBookmark(-1) },
       { label: `Clear bookmarks and notes (${fmtN(this.bookmarks.size)})`, disabled: !this.bookmarks.size, action: () => this.clearBookmarks() },
-      { label: 'Clear time anchors', disabled: !this.anchors.length, action: () => { this.anchors = []; this.renderRows(); this.renderStatus(); } },
+      { label: 'Clear time anchors', disabled: !this.anchors.length, action: () => { this.anchors = []; this.renderRows(); this.renderStatus(); this.stateChanged(); } },
       { label: 'Clear color marks', disabled: !this.marks.length, action: () => { this.marks = []; this.renderRows(); this.stateChanged(); } },
       { sep: true },
       { heading: 'Filters & data' },
