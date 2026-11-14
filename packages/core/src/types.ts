@@ -345,12 +345,29 @@ export interface QueryState {
   search?: SearchOptions;
   /** Only keep entries matching the search. */
   onlyMatches?: boolean;
+  /** Display zone for time-of-day comparisons (`time:>09:12`): `source`, `utc`, `local` or an IANA zone. */
+  timeZone?: string;
   showUnparsed?: boolean;
 }
+
+/** Comparison of the query language: `status:>=500`. */
+export type CompareOp = '>' | '>=' | '<' | '<=';
 
 export interface QueryTerm {
   /** Field filter (`level:error`); absent for text terms. */
   field?: string;
+  /** Ordered comparison; the threshold is in `num`, `level`, `time` or `tod`. */
+  op?: CompareOp;
+  /** Numeric threshold (`durationMs:>200`). */
+  num?: number;
+  /** Level id threshold (`level:>=warn`), compared by the level order. */
+  level?: string;
+  /** Epoch ms threshold (`time:<2026-11-13T09:13`). */
+  time?: number;
+  /** Time-of-day threshold in ms since midnight in the display zone (`time:>09:12:30`). */
+  tod?: number;
+  /** OR group: the term holds when all terms of at least one branch hold. */
+  any?: QueryTerm[][];
   values?: string[];
   /** Plain text that must (not) be contained in the line. */
   text?: string;

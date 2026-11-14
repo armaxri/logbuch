@@ -1,5 +1,5 @@
 import {
-  LogStore, collectMetrics, collectStates, compileMachine, type CompiledMachine, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
+  LogStore, collectMetrics, collectStates, compileMachine, type CompiledMachine, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, flattenTerms, type ParsedQuery, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
   type CompiledMetric, type MetricDefinition, type StateMachineDefinition, stateOf,
   type ColumnDefinition, type FormatDefinition, type LogEntry, type LogSource, type LogSourceText, type LogbuchConfig,
   type DisplayMode, type PatternDiff, type QueryResult, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition,
@@ -208,7 +208,7 @@ export class LogbuchViewer extends HTMLElement {
   private context = 0;
   private timeRange: { from?: number; to?: number } = {};
   /** Value suggestions for `field:` in the search box. */
-  private sugg: { items: [string, number][]; index: number; field: string; from: number; to: number } = { items: [], index: -1, field: '', from: 0, to: 0 };
+  private sugg: { items: [string, number][]; index: number; field: string; from: number; to: number; head?: string } = { items: [], index: -1, field: '', from: 0, to: 0 };
   /** Lines outside the time range: shown dimmed (default) or hidden. */
   private timeMode: 'dim' | 'hide' = 'dim';
   /** View indices of the first and last line inside the time range (dim mode). */
@@ -758,7 +758,19 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   private queryTermsActive() {
-    return this.querySyntax && !!this.search.query && parseQuery(this.search.query, this.store.fieldAliases()).terms.length > 0;
+    return this.querySyntax && !!this.search.query && this.parsedQuery().terms.length > 0;
+  }
+
+  private pqCache: { key: string; pq: ParsedQuery } | null = null;
+  /** The search box parsed with the query language (cached per text, aliases, levels and display zone). */
+  private parsedQuery(text = this.search.query): ParsedQuery {
+    const z = this.timeZone;
+    const timeZone = z === 'source' ? this.store.config.time?.sourceTimeZone ?? 'UTC' : z === 'utc' ? 'UTC' : z;
+    const aliases = this.store.fieldAliases();
+    const levels = this.store.compiled.levelOrder;
+    const key = JSON.stringify([text, aliases, levels, timeZone]);
+    if (this.pqCache?.key !== key) this.pqCache = { key, pq: parseQuery(text, aliases, { levels, timeZone }) };
+    return this.pqCache.pq;
   }
 
   private stateChanged() {
@@ -1083,6 +1095,7 @@ export class LogbuchViewer extends HTMLElement {
         <button class="tg" data-t="regex" title="Regular expression">.*</button>
         <button class="tg tg-only" data-t="onlyMatches" title="Only matches: hide lines without the free text (off: matches are only highlighted)">⏷<span class="tb-l"> Only matches</span></button>
         <div class="qsug" data-k="qsug"></div>
+        <div class="qerr" data-k="qerr" role="alert"></div>
       </div>
       <select class="tb-opt1" data-k="ctxSel" title="Context lines around every visible line (like grep -C)">
         <option value="0">±0</option><option value="2">±2</option><option value="5">±5</option><option value="10">±10</option><option value="25">±25</option>
@@ -1564,10 +1577,11 @@ export class LogbuchViewer extends HTMLElement {
     let terms;
     this.queryErrors = [];
     if (this.querySyntax && this.search.query) {
-      const pq = parseQuery(this.search.query, this.store.fieldAliases());
-      terms = pq.terms;
+      const pq = this.parsedQuery();
       this.queryErrors = pq.errors;
-      search = pq.freeRegex
+      // invalid syntax: filter nothing and say why (box red with the message) instead of showing 0 lines
+      terms = pq.errors.length ? undefined : pq.terms;
+      search = pq.errors.length ? { ...this.search, query: '' } : pq.freeRegex
         ? { ...this.search, query: pq.freeRegex.source, regex: true, caseSensitive: !pq.freeRegex.flags.includes('i') }
         : { ...this.search, query: pq.free };
     }
@@ -1576,7 +1590,7 @@ export class LogbuchViewer extends HTMLElement {
       excluded: this.excluded, included: this.included, excludeText: this.excludeText,
       fromId: this.range.from?.id, toId: this.range.to?.id,
       ...(this.timeMode === 'hide' ? { fromTime: this.timeRange.from, toTime: this.timeRange.to } : {}),
-      search, terms, context: this.context, onlyMatches: this.onlyMatches, showUnparsed: this.showUnparsed,
+      search, terms, context: this.context, onlyMatches: this.onlyMatches, showUnparsed: this.showUnparsed, timeZone: this.timeZone,
       displayModes: Object.fromEntries((this.store.config.facets ?? []).map((f) => [f.field, this.modeOf(f.field)]).filter(([, m]) => m)),
     });
     if (this.matchIndex >= this.result.matches.length) this.matchIndex = -1;
@@ -1587,7 +1601,9 @@ export class LogbuchViewer extends HTMLElement {
     // free text that occurs nowhere: say so clearly (it only highlights, so the table alone would not show it)
     this.noHits = !err && !!search.query && this.result.matches.length === 0;
     this.els.searchBox.classList.toggle('nohit', this.noHits);
-    this.els.searchBox.title = err ?? (this.noHits ? `No visible line contains “${search.query}”` : 'Free text is highlighted (“Only matches” hides the other lines). Filters: field:value, -field:value, field:a,b, field:pre*, -"text", /regex/');
+    this.els.searchBox.title = err ?? (this.noHits ? `No visible line contains “${search.query}”` : 'Free text is highlighted (“Only matches” hides the other lines). Filters: field:value, -field:value, field:a,b, field:pre*, status:>=500, level:>=warn, time:>09:12, a OR b, ( … ), -"text", /regex/');
+    const qerr = err ? `${this.queryErrors.length && !this.result.searchError ? 'Query not applied – ' : ''}${err}` : '';
+    if (this.els.qerr.textContent !== qerr) this.els.qerr.textContent = qerr;
     this.renderBanner();
     this.renderFormats(); this.renderWatches(); this.renderMetricList(); this.renderMachineList(); this.renderBookmarks(); this.renderFacets(); this.renderChips(); this.renderTimeline(); this.renderHeader(); this.renderRows(); this.renderStatus(); this.renderSearchCount();
     // a held mouse button or selected text in the table: do not scroll the rows away under the user
@@ -1645,20 +1661,38 @@ export class LogbuchViewer extends HTMLElement {
   private renderSuggest() {
     const input = this.els.q as HTMLInputElement;
     const before = input.value.slice(0, input.selectionStart ?? input.value.length);
-    const m = /(?:^|\s)-?([\w.]+):((?:[^\s,"]*,)*)([^\s,"]*)$/.exec(before);
+    const m = /(?:^|[\s(])-?([\w.]+):(>=|<=|>|<)?((?:[^\s,"()]*,)*)([^\s,"()]*)$/.exec(before);
     if (!this.querySyntax || !m) { this.hideSuggest(); return; }
     const field = this.store.fieldAliases()[m[1].toLowerCase()] ?? m[1];
-    const part = m[3].toLowerCase();
-    const items = this.valueCounts(field).filter(([v]) => !part || v.toLowerCase().includes(part)).slice(0, 12);
+    const op = m[2], part = m[4].toLowerCase();
+    let items = this.valueCounts(field);
+    let head: string | undefined;
+    if (op) {
+      if (m[3] || field === 'time') { this.hideSuggest(); return; }
+      const word = op[0] === '>' ? 'above' : 'below';
+      if (field === 'level') {
+        const order = this.store.compiled.levelOrder;
+        items = items.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+        head = `${this.fieldLabel(field)} – ${op.includes('=') ? 'this level and ' : 'levels '}${word} (by level order)`;
+      } else {
+        const nums = items.filter(([v]) => Number.isFinite(parseFloat(v))).sort((a, b) => parseFloat(a[0]) - parseFloat(b[0]));
+        if (!nums.length) { this.hideSuggest(); return; }
+        head = `${this.fieldLabel(field)} – numbers from ${nums[0][0]} to ${nums[nums.length - 1][0]}`;
+        // a spread of values across the range rather than the 12 smallest
+        const step = Math.max(1, Math.floor(nums.length / 12));
+        items = nums.filter((_, i) => i % step === 0);
+      }
+    }
+    items = items.filter(([v]) => !part || v.toLowerCase().includes(part)).slice(0, 12);
     if (!items.length || (items.length === 1 && items[0][0].toLowerCase() === part)) { this.hideSuggest(); return; }
-    this.sugg = { items, index: -1, field, from: before.length - m[3].length, to: before.length };
+    this.sugg = { items, index: -1, field, from: before.length - m[4].length, to: before.length, head };
     this.drawSuggest();
   }
 
   private drawSuggest() {
-    const { items, index, field } = this.sugg;
+    const { items, index, field, head } = this.sugg;
     const shown = (v: string) => { const d = this.store.display({ fields: { [field]: v } } as unknown as LogEntry, field, v); return d === v ? v : `${v} · ${d}`; };
-    this.els.qsug.innerHTML = `<div class="qh">${esc(this.fieldLabel(field))} – values (↑ ↓ Enter)</div>` + items.map(([v, n], i) =>
+    this.els.qsug.innerHTML = `<div class="qh">${esc(head ?? `${this.fieldLabel(field)} – values`)} (↑ ↓ Enter)</div>` + items.map(([v, n], i) =>
       `<div class="qi${i === index ? ' on' : ''}" data-sv="${esc(v)}"><span>${esc(shown(v))}</span><b>${fmtN(n)}</b></div>`).join('');
     this.els.qsug.classList.add('on');
   }
@@ -1681,7 +1715,22 @@ export class LogbuchViewer extends HTMLElement {
     if (!r || r.view.length || !this.store.entries.length) { el.classList.remove('on'); if (this.lastEmptyHtml) { el.innerHTML = ''; this.lastEmptyHtml = ''; } return; }
     const hints: string[] = [];
     if (this.querySyntax && this.search.query) {
-      for (const t of parseQuery(this.search.query, this.store.fieldAliases()).terms) {
+      const all = this.parsedQuery().terms;
+      if (all.some((t) => t.any)) hints.push('<p class="muted">Terms side by side must all hold; <code>a OR b</code> needs only one, <code>( … )</code> groups them.</p>');
+      for (const t of flattenTerms(all)) {
+        if (t.op && t.field && t.num != null && !t.negate) {
+          // numeric comparison: tell the range that exists, or that the field holds no numbers
+          let min = Infinity, max = -Infinity;
+          for (const e of this.store.entries) { const v = this.store.value(e, t.field); if (v == null) continue; const n = parseFloat(v); if (Number.isFinite(n)) { if (n < min) min = n; if (n > max) max = n; } }
+          const label = esc(this.fieldLabel(t.field));
+          hints.push(isFinite(min) ? `<p>${label} ranges from <b>${fmtN(min)}</b> to <b>${fmtN(max)}</b> in this log (asked: ${esc(t.op)} ${fmtN(t.num)}).</p>`
+            : `<p>No line has a number in ${label} – comparisons like <code>${label}:${esc(t.op)}${fmtN(t.num)}</code> need numeric values.</p>`);
+          continue;
+        }
+        if ((t.tod != null || t.time != null) && !t.negate) {
+          hints.push(`<p>The log covers ${esc(this.formatKey(this.fullRange.min))} – ${esc(this.formatKey(this.fullRange.max))} (${esc(this.timeZone === 'source' ? 'times as written' : this.timeZone)}).</p>`);
+          continue;
+        }
         if (!t.field || t.negate || !t.values?.length || t.field === 'level') continue;
         const counts = this.valueCounts(t.field);
         const known = new Set(counts.map(([v]) => v.toLowerCase()));
@@ -2240,7 +2289,7 @@ export class LogbuchViewer extends HTMLElement {
 
   private renderSearchCount() {
     const r = this.result!;
-    this.els.qcnt.textContent = this.search.query ? (r.searchError ? 'invalid' : this.noHits ? 'no match' : r.matches.length || !this.queryTermsActive() ? `${this.matchIndex >= 0 ? this.matchIndex + 1 : 0}/${fmtN(r.matches.length)}` : '') : '';
+    this.els.qcnt.textContent = this.search.query ? (r.searchError || this.queryErrors.length ? 'invalid' : this.noHits ? 'no match' : r.matches.length || !this.queryTermsActive() ? `${this.matchIndex >= 0 ? this.matchIndex + 1 : 0}/${fmtN(r.matches.length)}` : '') : '';
   }
 
   private renderTimeSelect() {
@@ -3373,7 +3422,7 @@ export class LogbuchViewer extends HTMLElement {
 
   private showHelp() {
     const keys: [string, string][] = [
-      ['Ctrl/⌘ F', 'search · level:error -module:mqtt -"text" /re/'], ['Timeline', 'click: jump · drag: time filter · dbl-click: reset'], ['Enter / ⇧ Enter', 'next / previous match'], ['↑ ↓ PgUp PgDn', 'move selection (⇧ extends)'],
+      ['Ctrl/⌘ F', 'search · level:error -module:mqtt -"text" /re/'], ['Query', 'status:>=500 · level:>=warn · time:>09:12 · a OR b · ( … ) · -( … )'], ['Timeline', 'click: jump · drag: time filter · dbl-click: reset'], ['Enter / ⇧ Enter', 'next / previous match'], ['↑ ↓ PgUp PgDn', 'move selection (⇧ extends)'],
       ['Ctrl/⌘ click, ⇧ click', 'multi-select'], ['Ctrl/⌘ C', 'copy selected lines'], ['Ctrl/⌘ A', 'select all visible lines'],
       ['Alt click a value', 'filter by that value'], ['Double-click time / location', 'time anchor / open source'], ['M', 'bookmark'], ['N', 'note on the line'], ['F2 / ⇧ F2', 'next / previous bookmark'], ['P', 'pause / resume live input'],
       ['Home / End', 'top / end and follow'], ['Esc', 'close menu, panel or selection'], ['Right-click / long press', 'context actions everywhere'], ['Shift+F10 / menu key', 'context menu for the selected line'],

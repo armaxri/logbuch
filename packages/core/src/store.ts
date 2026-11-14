@@ -2,8 +2,8 @@ import { compileConfig, type CompiledConfig } from './compile';
 import { levelAlias } from './levels';
 import { displayValue, tryFormat, valueMeta } from './match';
 import { patternOf } from './patterns';
-import { termMatches } from './query';
-import { formatTimestamp, resolveTimestamp, timeOfDay } from './time';
+import { compare, termMatches } from './query';
+import { formatTimestamp, resolveTimestamp, timeOfDay, zoneOffset } from './time';
 import type {
   CompiledFormat, FacetResult, FacetValue, FormatDefinition, LogbuchConfig, LogEntry,
   DisplayMode, QueryResult, QueryState, QueryTerm, Variant, WatchDefinition,
@@ -514,7 +514,10 @@ export class LogStore {
     const included = Object.entries(state.included ?? {}).filter(([, set]) => set.size);
     const excludeText = (state.excludeText ?? []).filter(Boolean);
     // level:w matches WARN (alias) as well as a raw level value "w"
-    const terms = (state.terms ?? []).map((t): QueryTerm => (t.field === 'level' && t.values ? { ...t, values: [...new Set(t.values.flatMap((v) => (v.includes('*') ? [v] : [v, levelAlias(v)])))] } : t));
+    const normTerm = (t: QueryTerm): QueryTerm => (t.any ? { ...t, any: t.any.map((b) => b.map(normTerm)) }
+      : t.field === 'level' && t.values ? { ...t, values: [...new Set(t.values.flatMap((v) => (v.includes('*') ? [v] : [v, levelAlias(v)])))] } : t);
+    const terms = (state.terms ?? []).map(normTerm);
+    const todOf = this.todIn(state.timeZone ?? this.config.time?.display ?? 'source');
     const entries = this.entries;
     const fromPos = state.fromId !== undefined ? entries.findIndex((e) => e.id === state.fromId) : 0;
     const toPos = state.toId !== undefined ? entries.findIndex((e) => e.id === state.toId) : entries.length - 1;
@@ -526,13 +529,7 @@ export class LogStore {
       if (pos < fromPos || (toPos >= 0 && pos > toPos)) return false;
       if (timeFilter) { const k = this.timeKey(e); if (k != null && (k < fromTime || k > toTime)) return false; }
       for (const t of excludeText) if (e.raw.includes(t)) return false;
-      for (const t of terms) {
-        let hit: boolean;
-        if (t.field) { const raw = this.value(e, t.field); hit = termMatches(t, raw, raw === undefined ? undefined : displayValue(e, t.field, raw)); }
-        else if (t.regex) { t.regex.lastIndex = 0; hit = t.regex.test(e.raw); }
-        else hit = e.raw.toLowerCase().includes((t.text ?? '').toLowerCase());
-        if (hit === t.negate) return false;
-      }
+      for (const t of terms) if (!this.termHolds(e, t, todOf)) return false;
       if (e.unparsed) return !included.length && !extraExcluded.length;
       for (const [f, set] of extraExcluded) { const v = this.value(e, f); if (v !== undefined && set.has(v)) return false; }
       for (const [f, set] of included) { const v = this.value(e, f); if (v === undefined || !set.has(v)) return false; }
@@ -603,6 +600,52 @@ export class LogStore {
     });
 
     return { view, matches, facets, formatCounts, searchRegex: re, searchError: error, total: entries.length, unparsed, contextIds };
+  }
+
+  /** Does an entry satisfy a query term (including OR groups and comparisons)? */
+  private termHolds(e: LogEntry, t: QueryTerm, todOf: (e: LogEntry) => number | null): boolean {
+    let hit: boolean;
+    if (t.any) hit = t.any.some((b) => b.every((x) => this.termHolds(e, x, todOf)));
+    else if (t.op) hit = this.compareHolds(e, t, todOf);
+    else if (t.field) { const raw = this.value(e, t.field); hit = termMatches(t, raw, raw === undefined ? undefined : displayValue(e, t.field, raw)); }
+    else if (t.regex) { t.regex.lastIndex = 0; hit = t.regex.test(e.raw); }
+    else hit = e.raw.toLowerCase().includes((t.text ?? '').toLowerCase());
+    return hit !== t.negate;
+  }
+
+  private compareHolds(e: LogEntry, t: QueryTerm, todOf: (e: LogEntry) => number | null): boolean {
+    const op = t.op!;
+    if (t.level != null) {
+      const v = e.fields.level;
+      if (v == null) return false;
+      const order = this.compiled.levelOrder;
+      const a = order.indexOf(levelAlias(v)), b = order.indexOf(t.level);
+      return a >= 0 && b >= 0 && compare(op, a, b);
+    }
+    if (t.time != null) { const k = this.timeKey(e); return k != null && compare(op, k, t.time); }
+    if (t.tod != null) { const k = todOf(e); return k != null && compare(op, k, t.tod); }
+    const v = this.value(e, t.field!);
+    if (v == null) return false;
+    const n = parseFloat(v);
+    return Number.isFinite(n) && compare(op, n, t.num!);
+  }
+
+  /** Time of day (ms since midnight) of an entry as shown in `zone`. Offsets are cached per hour. */
+  private todIn(zone: string): (e: LogEntry) => number | null {
+    const DAY = 86400000;
+    if (zone === 'source') return (e) => e.tod;
+    if (zone.toLowerCase() === 'utc') return (e) => (e.ts == null ? e.tod : ((e.ts % DAY) + DAY) % DAY);
+    const cache = new Map<number, number>();
+    return (e) => {
+      if (e.ts == null) return e.tod;
+      const h = Math.floor(e.ts / 3600000);
+      let off = cache.get(h);
+      if (off === undefined) {
+        off = zone === 'local' ? -new Date(e.ts).getTimezoneOffset() * 60000 : (() => { try { return zoneOffset(zone, e.ts!); } catch { return 0; } })();
+        cache.set(h, off);
+      }
+      return (((e.ts + off) % DAY) + DAY) % DAY;
+    };
   }
 
   private sortValues(field: string, values: string[]): string[] {

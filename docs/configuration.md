@@ -113,6 +113,13 @@ Type into the search box (can be switched off in the ⋯ menu):
 | `-"queue full"` | hide lines containing the text |
 | `timeout`, `"two words"` | free text – highlighted; **⏷ Only matches** in the search box hides the other lines. Free text that no visible line contains turns the box red (“no match”) |
 | `/time(out|d out)/` | free regex |
+| `durationMs:>200`, `status:>=500`, `value:<0.5` | numeric comparison (`>`, `>=`, `<`, `<=`); lines without a number in the field do not match |
+| `level:>=warn` | ordered by the level list (TRACE < DEBUG < INFO < NOTICE < WARN < ERROR < FATAL, plus `extraLevels` where you put them) |
+| `time:>09:12:30`, `time:<2026-11-13T09:13` | clock time (in the display time zone; *as logged* compares the written time) or date and time (read in the display zone; `Z` or `+01:00` work too) |
+| `level:error OR status:>=500` | alternatives – terms side by side must all hold, `OR` needs only one side |
+| `(level:error OR status:>=500) -host:gw-02` | groups; `-( … )` excludes a whole group |
+
+Free text inside a group or next to `OR` filters (the line must contain it) instead of only highlighting. Quote values that contain spaces, commas or a closing parenthesis (`msg:"f(x)"`). Invalid syntax – an unclosed `(` or quote, `OR` without a term on one side, `status:>abc`, an unknown level, a broken regex – turns the search box red with the reason below it, and the query is not applied (the table is not silently emptied). Typing `field:>` lists the numbers of that field from smallest to largest, `level:>` the levels in order.
 
 Field names are the facet/column field names or their labels without spaces (`module`, `level`, `thread`, `file`, `origin`, `pattern`, …).
 
