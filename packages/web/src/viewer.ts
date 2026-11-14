@@ -183,6 +183,7 @@ export class LogbuchViewer extends HTMLElement {
   // input
   private stopSource: (() => void) | null = null;
   private sourceStatus: SourceStatus | null = null;
+  private sourceDetail = '';
   private paused = false;
   private pausedBuffer: string[] = [];
   private configError = '';
@@ -435,7 +436,7 @@ export class LogbuchViewer extends HTMLElement {
     const prevStop = options.keepOthers ? this.stopSource : null;
     const stop = connectSource(src, (lines) => this.appendLines(lines, options.origin), {
       intervalMs: options.intervalMs ?? 100,
-      onStatus: (s, d) => { this.sourceStatus = s; this.renderStatus(); this.dispatchEvent(new CustomEvent('logbuch:status', { detail: { status: s, detail: d, origin: options.origin } })); },
+      onStatus: (s, d) => { this.sourceStatus = s; this.sourceDetail = typeof d === 'string' ? d : d instanceof Error ? d.message : ''; this.renderStatus(); this.dispatchEvent(new CustomEvent('logbuch:status', { detail: { status: s, detail: d, origin: options.origin } })); },
     });
     this.stopSource = prevStop ? () => { prevStop(); stop(); } : stop;
     return () => this.disconnect();
@@ -3070,6 +3071,9 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   /** Short message at the bottom. With `undo`, it carries an Undo button (also Ctrl/⌘+Z) and stays longer. */
+  /** Show a short message in the viewer (plain text). */
+  showMessage(text: string, ms?: number): void { this.toast(esc(text), { ms }); }
+
   private toast(html: string, opts: { undo?: () => void; ms?: number } = {}) {
     const t = this.els.toast;
     t.innerHTML = html + (opts.undo ? ' <button class="lnk" data-undo title="Undo (Ctrl/⌘+Z)">Undo</button>' : '');
@@ -3896,7 +3900,7 @@ export class LogbuchViewer extends HTMLElement {
     const r = this.result;
     if (!r) return;
     const s = this.store;
-    const conn = this.sourceStatus ? `<span><i class="dot ${this.sourceStatus}"></i>${this.sourceStatus}</span>` : '';
+    const conn = this.sourceStatus ? `<span${this.sourceDetail ? ` title="${esc(this.sourceDetail)}"` : ''}><i class="dot ${this.sourceStatus}"></i>${this.sourceStatus}</span>` : '';
     const watches = this.store.watchStatus().map((w) => { const r = this.watchRate(w.name); return `<span class="wchip" data-wname="${esc(w.name)}" title="Click: show matching lines"><i class="wdot" style="background:${esc(w.color ?? '#f5a524')}"></i>${esc(w.name)} <b>${fmtN(w.count)}</b>${r ? ` <span class="rate up">+${r}/min</span>` : ''}</span>`; }).join('');
     this.els.status.innerHTML = `${conn}`
       + (this.loading != null ? `<span class="paused">loading ${Math.round(this.loading * 100)}%</span>` : '')

@@ -30,7 +30,8 @@
     "onCommand:logbuch.openMerged",
     "onCommand:logbuch.openRotated",
     "onCommand:logbuch.openSideBySide",
-    "onView:logbuch.details"
+    "onView:logbuch.details",
+    "onCommand:logbuch.connect"
   ],
   "contributes": {
     "customEditors": [
@@ -114,6 +115,11 @@
         "command": "logbuch.openFile",
         "title": "Open file(s)… (also .gz, .zip, .tar, own formats)",
         "category": "Logbuch"
+      },
+      {
+        "command": "logbuch.connect",
+        "title": "Connect to a stream… (WebSocket, SSE, TCP, command)",
+        "category": "Logbuch"
       }
     ],
     "menus": {
@@ -190,6 +196,19 @@
           "default": 2000,
           "minimum": 500,
           "markdownDescription": "How often (ms) files on other file systems (remote, virtual) are checked for new lines while following. Local files are watched directly."
+        },
+        "logbuch.recentStreams": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Streams used with **Logbuch: Connect to a stream…**, newest first (kept automatically, at most 10). `ws://`/`wss://` (WebSocket), `http(s)://` (Server-Sent Events), `host:port` (TCP) or `$ command`."
+        },
+        "logbuch.streamReconnect": {
+          "type": "boolean",
+          "default": true,
+          "description": "Reconnect WebSocket, Server-Sent Events and TCP streams after they closed or failed (with a growing delay up to 30 s)."
         }
       }
     },
@@ -231,6 +250,7 @@
     "@logbuch/core": "workspace:*",
     "@logbuch/web": "workspace:*",
     "@types/vscode": "^1.90.0",
-    "@vscode/vsce": "^3.2.1"
+    "@vscode/vsce": "^3.2.1",
+    "ws": "^8.23.0"
   }
 }

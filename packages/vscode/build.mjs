@@ -24,7 +24,7 @@ const log = {
 const ctxs = await Promise.all([
   context({
     entryPoints: [src('src/extension.ts')], outfile: src('dist/extension.js'),
-    bundle: true, platform: 'node', format: 'cjs', target: 'node18', external: ['vscode'], sourcemap: true, alias, plugins: [log],
+    bundle: true, platform: 'node', format: 'cjs', target: 'node18', external: ['vscode', 'bufferutil', 'utf-8-validate'], sourcemap: true, alias, plugins: [log],
   }),
   // standalone viewer, embedded into interactive HTML reports
   context({

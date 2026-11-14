@@ -89,3 +89,33 @@ describe('merging', () => {
     expect(names).toEqual(['app.log', 'web-01/access.log', 'web-02/access.log']);
   });
 });
+
+describe('Connect to a stream', () => {
+  it('runs the connection in the host, posts status and lines, remembers the URL and disconnects on close', async () => {
+    const net = await import('node:net');
+    const clients: import('node:net').Socket[] = [];
+    let closed = 0;
+    const srv = net.createServer((s) => { clients.push(s); s.on('close', () => closed++); s.write('one\ntwo\n'); });
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+    const port = (srv.address() as import('node:net').AddressInfo).port;
+    try {
+      await mock.commands['logbuch.connect'](`127.0.0.1:${port}`);
+      const panel = mock.panels.at(-1)!;
+      expect(panel.title).toBe(`⚓ tcp://127.0.0.1:${port}`);
+      await panel.send({ type: 'ready' });
+      const lines = await until(() => ofType(panel, 'append')[0]);
+      expect(lines).toMatchObject({ lines: ['one', 'two'], live: true });
+      expect(ofType(panel, 'live').map((m) => m.status)).toEqual(['connecting', 'open']);
+      expect(mock.settings['logbuch.recentStreams']).toEqual([`127.0.0.1:${port}`]);
+      panel.dispose();
+      await until(() => closed === 1);
+    } finally { srv.close(); }
+  });
+
+  it('refuses commands in untrusted workspaces', async () => {
+    mock.trusted = false;
+    await mock.commands['logbuch.connect']('$ echo hi');
+    expect(mock.panels.length).toBe(0);
+    expect(mock.notices.at(-1)![1]).toMatch(/trusted/);
+  });
+});

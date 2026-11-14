@@ -10,6 +10,7 @@ import type { EntryDetail } from '@logbuch/web';
 import { DetailsViewProvider } from './details';
 import { mergeSources, type FileLogs } from './sources';
 import { TailDecoder, encodingOf } from './tail';
+import { describeTarget, parseLiveTarget, rememberTarget, startLive, type LiveTarget } from './live';
 
 const VIEW_TYPE = 'logbuch.viewer';
 const WORKSPACE_CONFIG_FILES = ['logbuch.config.json', '.vscode/logbuch.json'];
@@ -64,6 +65,7 @@ export function activate(context: vscode.ExtensionContext) {
       const uri = activeUris?.[0];
       if (uri) vscode.commands.executeCommand('vscode.openWith', uri, 'default');
     }),
+    vscode.commands.registerCommand('logbuch.connect', (url?: string) => connectStream(context, typeof url === 'string' ? url : undefined)),
     vscode.commands.registerCommand('logbuch.setDefault', () => setDefault(true)),
     vscode.commands.registerCommand('logbuch.unsetDefault', () => setDefault(false)),
     vscode.commands.registerCommand('logbuch.openConfig', () => openWorkspaceConfig()),
@@ -178,7 +180,7 @@ async function readText(uri: vscode.Uri): Promise<string> {
 }
 
 /** Store a saved view in the workspace's logbuch.config.json (created if needed). */
-async function persistView(doc: vscode.Uri, view: ViewDefinition) {
+async function persistView(doc: vscode.Uri | undefined, view: ViewDefinition) {
   const folder = configFolder(doc);
   if (!folder) return;
   const uri = vscode.Uri.joinPath(folder.uri, 'logbuch.config.json');
@@ -190,7 +192,7 @@ async function persistView(doc: vscode.Uri, view: ViewDefinition) {
   await vscode.workspace.fs.writeFile(uri, Buffer.from(JSON.stringify(cfg, null, 2) + '\n'));
 }
 
-async function persistFormat(doc: vscode.Uri, format: FormatDefinition) {
+async function persistFormat(doc: vscode.Uri | undefined, format: FormatDefinition) {
   const folder = configFolder(doc);
   if (!folder) { vscode.window.showWarningMessage('Logbuch: open a workspace folder to save formats to logbuch.config.json.'); return; }
   const uri = vscode.Uri.joinPath(folder.uri, 'logbuch.config.json');
@@ -226,18 +228,50 @@ function openSplit(context: vscode.ExtensionContext, uris: vscode.Uri[]) {
   attachViewer(context, panel, uris, 'split');
 }
 
-type Mode = 'single' | 'merged' | 'split' | 'rotated';
+/** Ask for a stream (recent ones first) and open it in a new Logbuch panel. */
+async function connectStream(context: vscode.ExtensionContext, preset?: string) {
+  const settings = vscode.workspace.getConfiguration('logbuch');
+  const recent = settings.get<string[]>('recentStreams', []) ?? [];
+  let text = preset;
+  if (!text && recent.length) {
+    const NEW = '$(add) Enter a URL, host:port or command…';
+    const pick = await vscode.window.showQuickPick([NEW, ...recent], { title: 'Logbuch: connect to a stream', placeHolder: 'A recent stream or a new one' });
+    if (!pick) return;
+    if (pick !== NEW) text = pick;
+  }
+  text ??= await vscode.window.showInputBox({
+    title: 'Logbuch: connect to a stream',
+    prompt: 'ws:// or wss:// (WebSocket), http(s):// (Server-Sent Events), host:port (TCP) or $ command (trusted workspaces)',
+    placeHolder: 'wss://example.org/logs',
+    validateInput: (v) => { const t = parseLiveTarget(v); return typeof t === 'string' ? t : undefined; },
+  });
+  if (!text) return;
+  const target = parseLiveTarget(text);
+  if (typeof target === 'string') { vscode.window.showErrorMessage(`Logbuch: ${target}`); return; }
+  if (target.kind === 'command' && !vscode.workspace.isTrusted) {
+    vscode.window.showWarningMessage('Logbuch: commands are only run in trusted workspaces.');
+    return;
+  }
+  await settings.update('recentStreams', rememberTarget(recent, text.trim()), vscode.ConfigurationTarget.Global);
+  const panel = vscode.window.createWebviewPanel(VIEW_TYPE + '.live', `⚓ ${describeTarget(target)}`, vscode.ViewColumn.Active, { retainContextWhenHidden: true });
+  attachViewer(context, panel, [], 'live', target);
+}
 
-/** Wire a webview panel to one log (custom editor), several logs merged by time, or several logs side by side. */
-function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPanel, uris: vscode.Uri[], mode: Mode = uris.length > 1 ? 'merged' : 'single') {
+type Mode = 'single' | 'merged' | 'split' | 'rotated' | 'live';
+
+/**
+ * Wire a webview panel to one log (custom editor), several logs merged by time, several logs side by side,
+ * or a live stream that runs in the extension host.
+ */
+function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPanel, uris: vscode.Uri[], mode: Mode = uris.length > 1 ? 'merged' : 'single', live?: LiveTarget) {
   const webview = panel.webview;
   const dist = vscode.Uri.joinPath(context.extensionUri, 'dist');
   webview.options = { enableScripts: true, localResourceRoots: [dist] };
   webview.html = html(webview, vscode.Uri.joinPath(dist, 'webview.js'), mode === 'split', vscode.Uri.joinPath(dist, 'logbuch.iife.js'));
-  const first = uris[0];
+  const first = uris[0] as vscode.Uri | undefined;
   const merged = mode === 'merged';
   const split = mode === 'split';
-  const stateKey = `logbuch.state:${uris.map((u) => u.toString()).join('|')}`;
+  const stateKey = live ? `logbuch.state:live:${describeTarget(live)}` : `logbuch.state:${uris.map((u) => u.toString()).join('|')}`;
   /** In split mode every pane remembers its own state, keyed by its file. */
   const paneKey = (pane?: string) => {
     const u = pane ? uris.find((x) => originOf.get(keyOf(x)) === pane) ?? uris.find((x) => path.basename(x.fsPath) === pane) : undefined;
@@ -329,6 +363,21 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
     } catch { /* file vanished – keep what we have */ }
   };
 
+  /** Live stream: lines are batched (at most every 100 ms) before they are posted to the webview. */
+  let stopLive: (() => void) | undefined;
+  const connectLive = () => {
+    if (!live) return;
+    let batch: string[] = [];
+    let timer: NodeJS.Timeout | undefined;
+    const flush = () => { timer = undefined; if (batch.length) post({ type: 'append', lines: batch, live: true }); batch = []; };
+    const stop = startLive(live, {
+      lines: (l) => { batch.push(...l); timer ??= setTimeout(flush, 100); },
+      status: (status, detail) => { clearTimeout(timer); flush(); post({ type: 'live', status, detail, target: describeTarget(live) }); },
+    }, { reconnect: vscode.workspace.getConfiguration('logbuch').get<boolean>('streamReconnect', true), cwd: configFolder()?.uri.fsPath });
+    stopLive = () => { stop(); clearTimeout(timer); };
+  };
+  disposables.push({ dispose: () => { stopLive?.(); stopLive = undefined; } });
+
   /** Follow the files: fs.watch for local files, polling through workspace.fs for remote ones. */
   const follow = () => {
     if (!vscode.workspace.getConfiguration('logbuch', first).get<boolean>('follow', true)) return;
@@ -355,17 +404,20 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
         if (!split) post({ type: 'state', state: context.workspaceState.get(stateKey) ?? null });
         await loadAll();
         follow();
+        if (live) connectLive();
         break;
       }
+      case 'liveStop': stopLive?.(); stopLive = undefined; break;
+      case 'liveReconnect': stopLive?.(); connectLive(); break;
       case 'state': await context.workspaceState.update(split ? paneKey(m.pane) : stateKey, m.state); break;
       case 'detail': if (m.detail) details.show(m.detail); break;
       case 'export': if (m.content != null) await saveExport(first, m.filename ?? 'logbuch-export.log', m.content, m.lines ?? 0); break;
-      case 'openSource': if (m.file) await openSource(m.file, m.line ? +m.line : undefined, vscode.workspace.getWorkspaceFolder(first)); break;
+      case 'openSource': if (m.file) await openSource(m.file, m.line ? +m.line : undefined, first && vscode.workspace.getWorkspaceFolder(first)); break;
       case 'configError': vscode.window.showErrorMessage(`Logbuch configuration: ${m.message}`, 'Open config').then((a) => a && openWorkspaceConfig(first)); break;
       case 'saveView': if (m.view) await persistView(first, m.view); break;
       case 'saveFormat': if (m.format) await persistFormat(first, m.format); break;
       case 'pickCompare': {
-        const picked = await vscode.window.showOpenDialog({ canSelectMany: false, openLabel: 'Compare', title: 'Compare with log (A = picked file, B = this log)', defaultUri: vscode.Uri.joinPath(first, '..') });
+        const picked = await vscode.window.showOpenDialog({ canSelectMany: false, openLabel: 'Compare', title: 'Compare with log (A = picked file, B = this log)', defaultUri: first && vscode.Uri.joinPath(first, '..') });
         if (picked?.[0]) post({ type: 'compare', pane: m.pane, name: path.basename(picked[0].fsPath), text: await readText(picked[0]) });
         break;
       }
@@ -381,7 +433,7 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
     }
   }));
 
-  const folder = vscode.workspace.getWorkspaceFolder(first);
+  const folder = first && vscode.workspace.getWorkspaceFolder(first);
   const cfgWatchers = (folder ? [folder] : vscode.workspace.workspaceFolders ?? []).flatMap((f) =>
     WORKSPACE_CONFIG_FILES.map((rel) => vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(f, rel))));
   for (const w of cfgWatchers) { w.onDidChange(sendConfig); w.onDidCreate(sendConfig); w.onDidDelete(sendConfig); disposables.push(w); }
@@ -408,8 +460,8 @@ logbuch-viewer,logbuch-split{height:100vh;
 </style></head><body data-bundle="${webview.asWebviewUri(bundle)}">${split ? '<logbuch-split layout="columns"></logbuch-split>' : '<logbuch-viewer></logbuch-viewer>'}<script nonce="${nonce}" src="${webview.asWebviewUri(script)}"></script></body></html>`;
 }
 
-async function saveExport(source: vscode.Uri, filename: string, content: string, lines: number) {
-  const base = source.scheme === 'file' ? vscode.Uri.joinPath(source, '..', filename) : undefined;
+async function saveExport(source: vscode.Uri | undefined, filename: string, content: string, lines: number) {
+  const base = source?.scheme === 'file' ? vscode.Uri.joinPath(source, '..', filename) : undefined;
   const target = await vscode.window.showSaveDialog({ defaultUri: base, saveLabel: 'Export', title: filename.startsWith('logbuch-report') ? `Save report (${lines} bookmarks)` : `Export ${lines} lines` });
   if (!target) return;
   await vscode.workspace.fs.writeFile(target, Buffer.from(content, 'utf8'));

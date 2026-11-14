@@ -1,5 +1,5 @@
 import '@logbuch/web';
-import type { LogbuchConfig, WatchDefinition } from '@logbuch/core';
+import { customSource, type LogSink, type LogbuchConfig, type SourceStatus, type WatchDefinition } from '@logbuch/core';
 import type { EntryDetail, ExportDetail, LogbuchSplit, LogbuchViewer, OpenSourceDetail, ViewerState } from '@logbuch/web';
 
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void; getState(): unknown; setState(s: unknown): void };
@@ -10,7 +10,8 @@ type HostMessage =
   | { type: 'load'; lines: string[]; done: boolean; first: boolean }
   | { type: 'loadSources'; sources: { name: string; text: string }[] }
   | { type: 'loadSplit'; sources: { name: string; text: string }[] }
-  | { type: 'append'; lines: string[]; origin?: string }
+  | { type: 'append'; lines: string[]; origin?: string; live?: boolean }
+  | { type: 'live'; status: SourceStatus; detail?: string; target: string }
   | { type: 'compare'; name: string; text: string; pane?: string }
   | { type: 'error'; message: string };
 
@@ -25,6 +26,8 @@ let buffer: string[] = [];
 let detailsMode: 'panel' | 'editor' | 'off' = 'panel';
 let lastConfig: Extract<HostMessage, { type: 'config' }> | undefined;
 let theme = 'dark';
+/** Live stream of the extension host, fed into the viewer like any other source (batching, status, pause). */
+let liveSink: LogSink | null = null;
 
 const syncTheme = () => {
   theme = /vscode-(light|high-contrast-light)/.test(document.body.className) ? 'light' : 'dark';
@@ -110,7 +113,20 @@ window.addEventListener('message', (ev: MessageEvent<HostMessage>) => {
         void v.load(src.text, src.name); // origin = pane name, so time.offsets can address it
       }
       break;
+    case 'live': {
+      if (!single) break;
+      if (!liveSink && m.status !== 'closed') {
+        single.connect(customSource((sink) => {
+          liveSink = sink;
+          return () => { liveSink = null; vscode.postMessage({ type: 'liveStop' }); };
+        }));
+      }
+      liveSink?.status?.(m.status, m.detail);
+      if (m.status === 'error' && m.detail) single.showMessage(`${m.target}: ${m.detail}`);
+      break;
+    }
     case 'append':
+      if (m.live && liveSink) { liveSink.lines(m.lines); break; }
       (split ? target(m.origin) : single)?.appendLines(m.lines, split ? undefined : m.origin);
       break;
     case 'compare':
