@@ -103,7 +103,21 @@ export class StateLanes {
     return { b, lane, t, seg };
   }
 
-  private nextViolation(name: string) {
+  /**
+   * The state machine under a pointer event (for context menus): its name and – on the lanes – the time, the
+   * instance and state there and the line where that state began.
+   */
+  hitAt(ev: { target: EventTarget | null; clientX: number; clientY: number }): { name: string; violations: number; t: number | null; key: string | null; state: string | null; nearest: number | null } | null {
+    const box = (ev.target as HTMLElement | null)?.closest?.<HTMLElement>('[data-machine]');
+    const b = box ? this.blocks.find((x) => x.box === box) : undefined;
+    if (!b) return null;
+    const hit = this.hit(ev as MouseEvent);
+    const inst = hit ? b.r.instances[hit.lane] : undefined;
+    return { name: b.r.name, violations: b.r.violations, t: hit?.t ?? null, key: inst?.key ?? null, state: hit?.seg?.state ?? null, nearest: hit?.seg?.id ?? null };
+  }
+
+  /** Jump to the next transition of machine `name` that is not allowed. */
+  nextViolation(name: string) {
     const b = this.blocks.find((x) => x.r.name === name);
     if (!b) return;
     const all = b.r.instances.flatMap((i) => i.transitions.filter((x) => !x.allowed)).sort((a, z) => a.t - z.t);

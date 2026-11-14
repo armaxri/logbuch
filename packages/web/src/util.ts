@@ -88,6 +88,41 @@ export interface MenuItem {
   swatch?: string;
 }
 
+/** Inputs that hold editable text (not checkboxes, buttons, colours …) and textareas. */
+export function isTextField(el: Element | null | undefined): el is HTMLInputElement | HTMLTextAreaElement {
+  if (el instanceof HTMLTextAreaElement) return true;
+  return el instanceof HTMLInputElement && ['text', 'search', 'url', 'email', 'tel', 'password', 'number', ''].includes(el.type);
+}
+
+/**
+ * Cut, Copy, Paste and Select all for a text field – the own replacement for the browser's context menu.
+ * `copy` writes to the clipboard, `notice` tells the user something (e.g. that reading the clipboard is blocked).
+ * Changes fire an `input` event, as typing does.
+ */
+export function textFieldMenu(el: HTMLInputElement | HTMLTextAreaElement, copy: (text: string) => void, notice: (text: string) => void): MenuItem[] {
+  let s: number, e: number;
+  try { s = el.selectionStart ?? 0; e = el.selectionEnd ?? el.value.length; } catch { s = 0; e = el.value.length; }
+  const sel = el.value.slice(s, e);
+  const ro = el.readOnly || el.disabled;
+  const canRead = typeof navigator.clipboard?.readText === 'function' && window.isSecureContext !== false;
+  const restore = () => { el.focus({ preventScroll: true }); try { el.setSelectionRange(s, e); } catch { /* number inputs */ } };
+  const put = (text: string) => {
+    el.focus({ preventScroll: true });
+    try { el.setRangeText(text, s, e, 'end'); } catch { el.value = el.value.slice(0, s) + text + el.value.slice(e); }
+    el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+  };
+  return [
+    { label: 'Cut', hint: 'Ctrl+X', disabled: ro || !sel, action: () => { copy(sel); put(''); } },
+    { label: 'Copy', hint: 'Ctrl+C', disabled: !sel, action: () => { copy(sel); restore(); } },
+    {
+      label: 'Paste', hint: canRead ? 'Ctrl+V' : 'Ctrl+V (menu blocked here)', disabled: ro || !canRead, action: () => {
+        navigator.clipboard.readText().then(put, () => { restore(); notice('The browser does not let the page read the clipboard here – paste with Ctrl/⌘ V'); });
+      },
+    },
+    { label: 'Select all', hint: 'Ctrl+A', disabled: !el.value, action: () => { el.focus({ preventScroll: true }); el.select(); } },
+  ];
+}
+
 /** Render items that were already passed through `cleanMenu` (indices must match). */
 export function menuHtml(items: MenuItem[]): string {
   return items.map((it, i) => {

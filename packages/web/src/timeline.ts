@@ -114,6 +114,16 @@ export class Timeline {
     }
   }
 
+  /** Time and first line (index into the entries) at a viewport x position – for context menus. */
+  at(clientX: number): { t: number; from: number; to: number; first: number } | null {
+    if (!this.buckets.length) return null;
+    const x = clientX - this.el.getBoundingClientRect().left;
+    let b = this.bucketAt(x);
+    const t = this.keyAt(x);
+    if (b && b.first < 0) b = this.buckets.slice(this.buckets.indexOf(b)).find((y) => y.first >= 0) ?? b;
+    return b ? { t, from: b.from, to: b.to, first: b.first } : null;
+  }
+
   private keyAt(x: number) { return this.min + (x / this.el.clientWidth) * (this.max - this.min); }
   private bucketAt(x: number) { return this.buckets[Math.min(this.buckets.length - 1, Math.max(0, Math.floor((x / this.el.clientWidth) * this.buckets.length)))]; }
 

@@ -12,7 +12,7 @@ import { Charts } from './charts';
 import { StateLanes } from './states';
 import { openFormatStudio } from './studio';
 import { htmlReport, markdownReport, type ReportData, type ReportLine } from './report';
-import { cleanMenu, copyText, download, esc, fmtMs, fmtN, hue, labelIconButtons, menuHtml, nextIndex, onActivate, onPress, parseGoTo, plainError, rewrite, plural, short, valueFilterLabel, type MenuItem } from './util';
+import { cleanMenu, copyText, download, esc, fmtMs, fmtN, hue, isTextField, labelIconButtons, menuHtml, nextIndex, onActivate, onPress, parseGoTo, plainError, rewrite, plural, short, textFieldMenu, valueFilterLabel, type MenuItem } from './util';
 import { embeddedJson, isNested, jsonTreeHtml } from './jsontree';
 
 const ROW_H = 22;
@@ -198,6 +198,12 @@ export class LogbuchViewer extends HTMLElement {
   private displayModes: Record<string, DisplayMode> = {};
   private displayAll: DisplayMode | undefined;
   private subItems: MenuItem[] = [];
+  /** Where the keyboard focus goes when the menu closes (a text field, a sidebar item …); null: the table. */
+  private menuReturn: HTMLElement | null = null;
+  /** Time a menu was opened with Shift+F10 / the menu key (the browser may send a contextmenu event as well). */
+  private keyMenuAt = 0;
+  /** Recent searches (search box context menu). */
+  private recentQueries: string[] = [];
   private menuOpenedAt = 0;
   private sideWidth = 290;
   private sideHidden = false;
@@ -1451,7 +1457,7 @@ export class LogbuchViewer extends HTMLElement {
       onJump: (id) => { const e = this.store.entries.find((x) => x.id === id); if (e) { this.follow = false; this.syncFollow(); this.selectEntry(e); } },
       onCursor: (t) => { this.charts.setCursor(t); this.lanes.setCursor(t); },
       onEdit: (name) => { const m = this.metrics().find((x) => x.name === name); if (m) this.editMetric(m); },
-      onRemove: (name) => this.removeMetric(name),
+      onRemove: (name) => this.removeItemUI('metrics', name),
       formatTime: (k) => this.formatKey(k),
       ...this.zoomCallbacks(),
     });
@@ -1460,7 +1466,7 @@ export class LogbuchViewer extends HTMLElement {
       onJump: (id) => { const e = this.store.entries.find((x) => x.id === id); if (e) { this.follow = false; this.syncFollow(); this.selectEntry(e); } },
       onCursor: (t) => { this.charts.setCursor(t); this.lanes.setCursor(t); },
       onEdit: (name) => { const m = this.machines().find((x) => x.name === name); if (m) this.editMachine(m); },
-      onRemove: (name) => this.removeMachine(name),
+      onRemove: (name) => this.removeItemUI('stateMachines', name),
       formatTime: (k) => this.formatKey(k),
       ...this.zoomCallbacks(),
     });
@@ -1501,7 +1507,7 @@ export class LogbuchViewer extends HTMLElement {
     // search
     q.addEventListener('input', () => { this.search.query = (q as HTMLInputElement).value; this.matchIndex = -1; this.refresh(); this.renderSuggest(); });
     q.addEventListener('click', () => this.renderSuggest());
-    q.addEventListener('blur', () => setTimeout(() => this.hideSuggest(), 150));
+    q.addEventListener('blur', () => { this.rememberQuery(); setTimeout(() => this.hideSuggest(), 150); });
     this.els.qsug.addEventListener('mousedown', (ev) => {
       const li = (ev.target as HTMLElement).closest<HTMLElement>('[data-sv]');
       if (!li) return;
@@ -1517,6 +1523,7 @@ export class LogbuchViewer extends HTMLElement {
       if (ev.key === 'Escape') { (q as HTMLInputElement).blur(); scroller.focus(); return; }
       if (ev.key !== 'Enter') return;
       ev.preventDefault();
+      this.rememberQuery();
       this.hideSuggest(); // the list would cover the chips and the table while stepping through matches
       this.nextMatch(ev.shiftKey ? -1 : 1);
     });
@@ -1635,6 +1642,7 @@ export class LogbuchViewer extends HTMLElement {
     };
     for (const t of ['pointerup', 'pointercancel', 'pointermove']) this.shadow.addEventListener(t, cancelLong);
     window.addEventListener('blur', () => this.closeMenu());
+    // our own menus everywhere: the browser's context menu never opens inside the viewer (also not in VS Code)
     this.shadow.addEventListener('contextmenu', (ev) => this.onContextMenu(ev as MouseEvent));
     onPress(this.els.emptyView, (_ev, b) => {
       if (b.dataset.evClear === 'search') { this.setSearch(''); return; }
@@ -1743,9 +1751,7 @@ export class LogbuchViewer extends HTMLElement {
       const b = t.closest<HTMLButtonElement>('button[data-a]');
       if (!b) return false;
       if (b.dataset.a === 'spans') { this.showSpans(); return true; }
-      const f = b.dataset.f!, all = this.facetValues(f), ex = this.excluded[f] ?? new Set<string>();
-      this.excluded[f] = b.dataset.a === 'all' ? new Set() : b.dataset.a === 'none' ? new Set(all) : new Set(all.filter((v) => !ex.has(v)));
-      this.refresh();
+      this.setFacetAll(b.dataset.f!, b.dataset.a as 'all' | 'none' | 'inv');
       return true;
     });
     facets.addEventListener('input', (ev) => {
@@ -1787,38 +1793,27 @@ export class LogbuchViewer extends HTMLElement {
       const name = b.closest<HTMLElement>('[data-mname]')!.dataset.mname!;
       const def = [...this.runtimeMetrics, ...(this.store.config.metrics ?? [])].find((m) => m.name === name)!;
       if (b.dataset.ma === 'edit') this.editMetric(def);
-      else if (b.dataset.ma === 'del') this.removeMetric(name);
-      else { this.hiddenMetrics.delete(name); this.showCharts = true; this.renderCharts(); this.stateChanged(); }
+      else if (b.dataset.ma === 'del') this.removeItemUI('metrics', name);
+      else this.showHidden('metrics', [name]);
     });
     onPress(this.els.slist, (_ev, b) => {
       if (b.dataset.sadd != null) { this.editMachine(undefined, { key: this.defaultSplit() }); return; }
       const name = b.closest<HTMLElement>('[data-sname]')!.dataset.sname!;
       const def = [...this.runtimeMachines, ...(this.store.config.stateMachines ?? [])].find((m) => m.name === name)!;
       if (b.dataset.sa2 === 'edit') this.editMachine(def);
-      else if (b.dataset.sa2 === 'del') this.removeMachine(name);
-      else { this.hiddenMachines.delete(name); this.showStates = true; this.renderCharts(); this.stateChanged(); }
+      else if (b.dataset.sa2 === 'del') this.removeItemUI('stateMachines', name);
+      else this.showHidden('stateMachines', [name]);
     });
     onActivate(this.els.watches, (_ev, t) => {
       if (t.closest('[data-wadd]')) { this.editWatch(); return true; }
       const b = t.closest<HTMLButtonElement>('[data-wa]');
       const hid = t.closest<HTMLElement>('li[data-whid]');
-      if (hid) { if (b?.dataset.wa === 'show') { this.store.setWatchHidden(hid.dataset.whid!, false); this.stateChanged(); } return true; }
+      if (hid) { if (b?.dataset.wa === 'show') this.showHidden('watches', [hid.dataset.whid!]); return true; }
       const li = t.closest<HTMLElement>('li[data-wi]');
       if (!li) return false;
       const w = this.store.watchStatus()[+li.dataset.wi!];
       if (!w) return true;
-      if (this.currentWatch !== w.name) { this.currentWatch = w.name; this.renderWatches(); }
-      switch (b?.dataset.wa ?? 'next') {
-        case 'bell': this.watchNotify[w.name] = this.notifyOf(w) ? false : true; this.renderWatches(); this.stateChanged(); break;
-        case 'prev': this.jumpWatch(w, -1); break;
-        case 'next': this.jumpWatch(w, 1); break;
-        case 'only': this.showOnlyWatch(w); break;
-        case 'edit': this.editWatch(w); break;
-        case 'del':
-          if (this.store.isConfigWatch(w.name) && !this.store.runtimeWatches.some((x) => x.name === w.name)) { this.store.setWatchHidden(w.name, true); this.toast(`Watch “${w.name}” hidden – 👁 in the Watches list shows it again`); }
-          else { this.store.removeWatch(w.name); delete this.watchNotify[w.name]; }
-          this.stateChanged(); break;
-      }
+      this.watchAction(w, (b?.dataset.wa ?? 'next') as 'bell' | 'prev' | 'next' | 'only' | 'edit' | 'del');
       return true;
     });
     onActivate(fmts, (_ev, t) => {
@@ -2427,13 +2422,16 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   /** Context menu entries of a sidebar item (watch, chart, state machine). */
-  private itemMenu(kind: ConfigItemKind, def: { name: string }, edit: () => void, remove: () => void, fromConfig: boolean): MenuItem[] {
+  /** `extra` comes first (jump, show only …), `more` after editing (add another, show hidden …); remove/hide last. */
+  private itemMenu(kind: ConfigItemKind, def: { name: string }, edit: () => void, remove: () => void, fromConfig: boolean, extra: MenuItem[] = [], more: MenuItem[] = []): MenuItem[] {
     const file = this.getAttribute('config-save');
     return [
       { heading: def.name },
+      ...extra,
       { label: fromConfig ? 'Edit (as your own copy)…' : 'Edit…', action: edit },
       { label: 'Copy as JSON', hint: kind, action: () => void this.copyItem(kind, def) },
       ...(file ? [{ label: `Save to ${file}`, hint: 'team', action: () => this.saveItemToConfig(kind, def) }] : []),
+      ...more,
       { sep: true },
       { label: fromConfig ? 'Hide' : 'Remove', action: remove },
     ];
@@ -2445,26 +2443,28 @@ export class LogbuchViewer extends HTMLElement {
       const st = this.store.watchStatus()[+wli.dataset.wi!];
       if (!st) return null;
       const def = this.store.runtimeWatches.find((w) => w.name === st.name) ?? (this.store.config.watches ?? []).find((w) => w.name === st.name);
-      if (!def) return null;
-      const cfg = this.store.isConfigWatch(def.name) && !this.store.runtimeWatches.some((x) => x.name === def.name);
-      return this.itemMenu('watches', def, () => this.editWatch(def), () => {
-        if (cfg) this.store.setWatchHidden(def.name, true); else { this.store.removeWatch(def.name); delete this.watchNotify[def.name]; }
-        this.stateChanged();
-      }, cfg);
+      return def ? this.watchMenu(st, def) : null;
     }
-    const mli = t.closest<HTMLElement>('[data-mname]');
-    if (mli && this.els.mlist.contains(mli)) {
-      const name = mli.dataset.mname!;
-      const def = [...this.runtimeMetrics, ...(this.store.config.metrics ?? [])].find((m) => m.name === name);
-      if (!def) return null;
-      return this.itemMenu('metrics', def, () => this.editMetric(def), () => this.removeMetric(name), !this.runtimeMetrics.some((m) => m.name === name));
+    const hid = t.closest<HTMLElement>('li[data-whid]');
+    if (hid && this.els.watches.contains(hid)) {
+      const name = hid.dataset.whid!;
+      const def = (this.store.config.watches ?? []).find((w) => w.name === name);
+      return [{ heading: `${name} (hidden)` }, { label: 'Show again', action: () => this.showHidden('watches', [name]) }, { label: 'Show all hidden watches', action: () => this.showHidden('watches') },
+        ...(def ? [{ label: 'Copy as JSON', hint: 'watches', action: () => void this.copyItem('watches', def) }] : []), { label: 'Add watch…', action: () => this.editWatch() }];
     }
-    const sli = t.closest<HTMLElement>('[data-sname]');
-    if (sli && this.els.slist.contains(sli)) {
-      const name = sli.dataset.sname!;
-      const def = [...this.runtimeMachines, ...(this.store.config.stateMachines ?? [])].find((m) => m.name === name);
+    for (const [kind, attr, host] of [['metrics', 'mname', this.els.mlist], ['stateMachines', 'sname', this.els.slist]] as const) {
+      const li = t.closest<HTMLElement>(`[data-${attr}]`);
+      if (!li || !host.contains(li)) continue;
+      const name = li.dataset[attr]!;
+      const metrics = kind === 'metrics';
+      const own = (metrics ? this.runtimeMetrics : this.runtimeMachines) as { name: string }[];
+      const def = [...own, ...((metrics ? this.store.config.metrics : this.store.config.stateMachines) ?? [])].find((m) => m.name === name);
       if (!def) return null;
-      return this.itemMenu('stateMachines', def, () => this.editMachine(def), () => this.removeMachine(name), !this.runtimeMachines.some((m) => m.name === name));
+      const hidden = (metrics ? this.hiddenMetrics : this.hiddenMachines).has(name);
+      const edit = () => (metrics ? this.editMetric(def as MetricDefinition) : this.editMachine(def as StateMachineDefinition));
+      return this.itemMenu(kind, def, edit, () => this.removeItemUI(kind, name), !own.some((m) => m.name === name),
+        hidden ? [{ label: 'Show again', action: () => this.showHidden(kind, [name]) }, { sep: true }] : [],
+        this.panelItems(kind)).filter((x) => !(hidden && x.label === 'Hide'));
     }
     return null;
   }
@@ -2810,7 +2810,7 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   private renderChips() {
-    const chips = this.filterList().map(([id, text, title]) => `<span class="chip" title="${esc(title)}"><span>${esc(text)}</span>${id === 'time'
+    const chips = this.filterList().map(([id, text, title]) => `<span class="chip" data-chipid="${esc(id)}" title="${esc(title)}"><span>${esc(text)}</span>${id === 'time'
       ? `<button class="tmode" data-tmode="1" title="Lines outside the time range are ${this.timeMode === 'dim' ? 'shown dimmed – click to hide them' : 'hidden – click to show them dimmed'}">${this.timeMode === 'dim' ? 'others dimmed' : 'others hidden'} ⇄</button>` : ''}<button data-chip="${esc(id)}" title="Remove">✕</button></span>`);
     this.els.chips.innerHTML = chips.length ? `${chips.join('')}<button class="clear" data-clear="1">Clear filters</button>` : '';
   }
@@ -3434,8 +3434,11 @@ export class LogbuchViewer extends HTMLElement {
 
   /* ================= menus ================= */
 
-  private openMenu(items: MenuItem[], at: HTMLElement | { x: number; y: number }) {
+  /** `returnTo`: where the keyboard focus goes when the menu closes (default: the table). */
+  private openMenu(items: MenuItem[], at: HTMLElement | { x: number; y: number }, returnTo: HTMLElement | null = null) {
     this.menuItems = cleanMenu(items);
+    this.closeSub();
+    this.menuReturn = returnTo;
     const ctx = this.els.ctx;
     ctx.innerHTML = menuHtml(this.menuItems);
     ctx.classList.add('on');
@@ -3468,7 +3471,9 @@ export class LogbuchViewer extends HTMLElement {
     const a = this.shadow.activeElement;
     const had = !!a && (this.els.ctx.contains(a) || this.els.ctx2.contains(a));
     this.els.ctx.classList.remove('on'); this.closeSub();
-    if (had) this.els.scroller.focus({ preventScroll: true }); // keyboard back on the table
+    const back = this.menuReturn;
+    this.menuReturn = null;
+    if (had) (back?.isConnected && back.getClientRects().length ? back : this.els.scroller).focus({ preventScroll: true }); // keyboard back where it was, or on the table
   }
 
   private closeSub() {
@@ -3531,31 +3536,642 @@ export class LogbuchViewer extends HTMLElement {
     return null;
   }
 
+  /* ================= context menus ================= */
+
   private onContextMenu(ev: MouseEvent) {
+    // never the browser's menu inside the viewer – every area has its own menu (or none, e.g. inside menus)
+    ev.preventDefault();
+    if (ev.button !== 2 && performance.now() - this.keyMenuAt < 500) return; // already opened by Shift+F10 / the menu key
     const t = ev.target as HTMLElement;
-    if (t.closest('input, textarea')) return; // keep native menu for text inputs
-    const li = t.closest<HTMLElement>('li[data-f]');
-    const row = t.closest<HTMLElement>('.row');
-    const head = t.closest<HTMLElement>('[data-h]');
-    const fmt = t.closest<HTMLElement>('.fmt[data-fid]');
-    let items: MenuItem[] | null = this.sidebarItemMenu(t);
-    if (items) { /* watch, chart or state machine in the sidebar */ }
-    else if (li) items = this.facetMenu(li.dataset.f!, li.dataset.v!);
-    else if (row && this.result) {
+    if (!t || this.els.ctx.contains(t) || this.els.ctx2.contains(t)) return;
+    const m = this.menuFor(t, ev);
+    if (m?.items.length) this.openMenu(m.items, { x: ev.clientX, y: ev.clientY }, m.returnTo ?? null);
+  }
+
+  /** Shift+F10 / menu key: the menu of the focused element, below it; the table opens the menu of the selected line. */
+  private keyboardMenu() {
+    this.keyMenuAt = performance.now();
+    const a = this.shadow.activeElement as HTMLElement | null;
+    if (a && a !== this.els.scroller && a !== this.els.root && this.els.root.contains(a)) {
+      const r = a.getBoundingClientRect();
+      const pos = { target: a, clientX: r.left + Math.min(r.width / 2, 40), clientY: r.top + Math.min(r.height / 2, 12) };
+      const m = this.menuFor(a, pos);
+      if (m?.items.length) { this.openMenu(m.items, { x: pos.clientX, y: r.bottom }, m.returnTo ?? a); return; }
+    }
+    const i = this.result?.view.findIndex((x) => x.id === this.selected) ?? -1;
+    const row = i >= 0 ? this.els.spacer.querySelector<HTMLElement>(`.row[data-i="${i}"]`) : null;
+    if (row && this.result) { const r = row.getBoundingClientRect(); this.openMenu(this.rowMenu(this.result.view[i]), { x: r.left + 80, y: r.bottom }); }
+    else this.openMenu(this.actionsMenu(), this.els.actBtn);
+  }
+
+  /** The context menu of an element of the viewer (null: no menu, e.g. a dialog without text fields). */
+  private menuFor(t: HTMLElement, ev: { clientX: number; clientY: number }): { items: MenuItem[]; returnTo?: HTMLElement | null } | null {
+    const at = (sel: string) => t.closest<HTMLElement>(sel);
+    const text = this.selectedText();
+    const sel = (items: MenuItem[]) => (text ? [...this.selectionItems(text), { sep: true } as MenuItem, ...items] : items);
+
+    // dialogs: only text fields, rows that open something, and copying selected text – nothing that acts behind the dialog
+    if (this.dialogs.el.contains(t)) {
+      if (isTextField(t)) return { items: this.textMenu(t), returnTo: t };
+      const back = (this.shadow.activeElement as HTMLElement | null) ?? null;
+      const tr = at('tr[data-i], tr[data-end], tr[data-open]');
+      const items: MenuItem[] = [];
+      if (tr) items.push({ label: 'Open', hint: 'click', action: () => tr.click() }, { label: 'Copy row', action: () => this.copy(tr.innerText.replace(/\t/g, '  ').trim(), 'row') });
+      if (text) items.push({ label: 'Copy selection', hint: 'Ctrl+C', action: () => this.copy(text, 'selection') });
+      return items.length ? { items, returnTo: back } : null;
+    }
+    if (isTextField(t)) return { items: this.textMenu(t), returnTo: t };
+    if (t instanceof HTMLSelectElement) return { items: this.selectMenu(t), returnTo: t };
+
+    // table
+    const row = at('.row');
+    if (row && this.els.spacer.contains(row) && this.result) {
       const i = +row.dataset.i!;
       const e = this.result.view[i];
+      if (!e) return null;
       // the line selected before the right-click is the reference for “Align … here”
       const prev = this.selected;
       this.alignFrom = prev != null && prev !== e.id ? this.store.entries.find((x) => x.id === prev) ?? null : null;
       if (!this.selection.has(e.id)) this.clickSelect(i, {} as MouseEvent);
-      const ci = t.closest<HTMLElement>('[data-c]')?.dataset.c;
-      items = this.rowMenu(e, ci !== undefined ? this.columns()[+ci] : undefined);
-    } else if (head) items = this.columnMenu(this.columns()[+head.dataset.h!]);
-    else if (fmt) items = this.formatMenu(fmt.dataset.fid!);
-    else if (t.closest('.scroller, .status, .chips')) items = this.actionsMenu();
-    if (!items) return;
-    ev.preventDefault();
-    this.openMenu(items, { x: ev.clientX, y: ev.clientY });
+      const ci = at('[data-c]')?.dataset.c;
+      return { items: this.rowMenu(e, ci !== undefined ? this.columns()[+ci] : undefined) };
+    }
+    const head = at('[data-h]');
+    if (head) return { items: this.columnMenu(this.columns()[+head.dataset.h!]) };
+    if (this.els.hdr.contains(t)) return { items: this.columnMenu() };
+    if (this.els.scroller.contains(t)) return { items: sel(this.tableMenu()) };
+
+    // sidebar
+    const item = this.sidebarItemMenu(t);
+    if (item) return { items: item };
+    const fli = at('li[data-f]');
+    if (fli) return { items: this.facetMenu(fli.dataset.f!, fli.dataset.v!) };
+    const fmt = at('.fmt[data-fid]');
+    if (fmt) return { items: this.formatMenu(fmt.dataset.fid!) };
+    if (this.els.fmtBox.contains(t)) return { items: this.formatsBoxMenu() };
+    const bli = at('li[data-bid]');
+    if (bli) { const e = this.store.entries.find((x) => x.id === +bli.dataset.bid!); if (e) return { items: this.bookmarkMenu(e) }; }
+    if (this.els.watches.contains(t)) return { items: this.sectionMenu('watches') };
+    if (this.els.mlist.contains(t)) return { items: this.sectionMenu('charts') };
+    if (this.els.slist.contains(t)) return { items: this.sectionMenu('states') };
+    if (this.els.bmarks.contains(t)) return { items: this.sectionMenu('bookmarks') };
+    const sec = at('h4[data-sec]') ?? at('.facet')?.querySelector<HTMLElement>('h4[data-sec]');
+    if (sec && this.els.facets.contains(sec)) return { items: this.sectionMenu(sec.dataset.sec!) };
+    if (at('aside') || at('.side-rz') || at('.side-tab')) return { items: this.sidebarMenu() };
+
+    // charts area
+    if (this.timeline.el.contains(t)) return { items: this.timelineMenu(ev.clientX) };
+    const ch = this.charts.hitAt({ target: t, clientX: ev.clientX });
+    if (ch) return { items: this.chartPanelMenu(ch) };
+    const sm = this.lanes.hitAt({ target: t, clientX: ev.clientX, clientY: ev.clientY });
+    if (sm) return { items: this.machinePanelMenu(sm) };
+    if (this.els.panels.contains(t) || this.els.panelsRz.contains(t)) return { items: this.panelsMenu() };
+
+    // toolbar and filter chips
+    if (this.els.searchBox.contains(t)) return { items: this.searchMenu() };
+    if (at('.toolbar')) return { items: this.toolbarMenu(t) };
+    const chip = at('.chip[data-chipid]');
+    if (chip) return { items: this.chipMenu(chip.dataset.chipid!) };
+    if (this.els.chips.contains(t)) return { items: this.chipsMenu() };
+
+    // line details
+    if (this.els.dock.contains(t)) return { items: sel(this.dockMenu(t)) };
+
+    // status bar, banners, notifications, toast
+    if (this.els.status.contains(t)) return { items: this.statusMenu(t) };
+    if (this.els.banner.contains(t)) return { items: this.bannerMenu(t) };
+    const card = at('.notice[data-w]');
+    if (card) return { items: this.noticeMenu(card) };
+    if (this.els.toast.contains(t)) return { items: [...(this.toastUndo ? [{ label: 'Undo', hint: 'Ctrl+Z', action: () => this.runUndo() }] : []), { label: 'Dismiss', action: () => this.els.toast.classList.remove('on', 'act') }] };
+    return { items: sel(this.actionsMenu()) };
+  }
+
+  /** Cut / Copy / Paste / Select all, plus items for the search box and the facet filter fields. */
+  private textMenu(el: HTMLInputElement | HTMLTextAreaElement): MenuItem[] {
+    const items = textFieldMenu(el, (text) => { void copyText(text, this.els.root); }, (msg) => this.toast(esc(msg), { ms: 5000 }));
+    if (el === this.els.q) return [...items, { sep: true }, ...this.searchMenu()];
+    if (el.dataset.fq) {
+      const f = el.dataset.fq;
+      return [...items, { sep: true }, { label: 'Clear this filter field', disabled: !el.value, action: () => { this.facetQ[f] = ''; this.renderFacets(); } }];
+    }
+    return items;
+  }
+
+  /** The options of a select as checkable items. */
+  private selectMenu(sel: HTMLSelectElement): MenuItem[] {
+    return [...sel.options].map((o) => ({ label: o.text, checked: o.value === sel.value && o.value !== '__custom', disabled: o.disabled, action: () => { sel.value = o.value; sel.dispatchEvent(new Event('change')); } }));
+  }
+
+  private rememberQuery() {
+    const q = this.search.query.trim();
+    if (!q) return;
+    this.recentQueries = [q, ...this.recentQueries.filter((x) => x !== q)].slice(0, 8);
+  }
+
+  /** Search options: clear, toggles, recent searches, syntax help. */
+  private searchMenu(): MenuItem[] {
+    const s = this.search as unknown as Record<string, boolean>;
+    const toggle = (k: 'caseSensitive' | 'wholeWord' | 'regex', label: string): MenuItem => ({ label, checked: !!s[k], action: () => { s[k] = !s[k]; this.syncToggles(); this.refresh(); } });
+    const recent = this.recentQueries.filter((q) => q !== this.search.query);
+    return [
+      { heading: 'Search' },
+      { label: 'Clear search', disabled: !this.search.query, action: () => this.setSearch('') },
+      ...(recent.length ? [{ label: 'Recent searches', submenu: recent.map((q) => ({ label: short(q, 50), action: () => this.setSearch(q) })) }] : []),
+      { label: 'Only matches (hide other lines)', checked: this.onlyMatches, action: () => { this.onlyMatches = !this.onlyMatches; this.syncToggles(); this.refresh(); } },
+      toggle('caseSensitive', 'Match case'), toggle('wholeWord', 'Whole word'), toggle('regex', 'Regular expression'),
+      { label: 'Query syntax (level:error -"text" …)', checked: this.querySyntax, action: () => { this.querySyntax = !this.querySyntax; this.refresh(); } },
+      { label: 'Query syntax help…', action: () => this.showQueryHelp() },
+    ];
+  }
+
+  private showQueryHelp() {
+    const rows: [string, string][] = [
+      ['timeout', 'free text – highlighted, or the only lines shown with “Only matches”'], ['"queue full"', 'a phrase'], ['level:error,warn', 'field filter: one of several values'],
+      ['-module:mqtt', 'exclude a value'], ['-"queue full"', 'exclude lines with a text'], ['thread:worker-*', 'wildcards'], ['file:/client\\.c$/', 'regular expression'],
+      ['status:>=500', 'comparison of numbers'], ['level:>=warn', 'this level and worse'], ['time:>09:12:30', 'time comparison (display time zone)'], ['a OR b', 'one of both'], ['( … ) · -( … )', 'group · exclude a group'],
+    ];
+    this.dialogs.show('Query syntax', `<div class="help">${rows.map(([k, v]) => `<kbd>${esc(k)}</kbd><span>${esc(v)}</span>`).join('')}</div><p class="hint">Type into the search box; ↑ ↓ pick suggested fields and values. Right-click a value anywhere → “Filter by this value” writes no query at all.</p>`);
+    this.dialogs.el.querySelector<HTMLElement>('.foot [data-dlg-close]')?.focus();
+  }
+
+  /** Items for text selected in a line, the details or anywhere else. */
+  private selectionItems(text: string): MenuItem[] {
+    return [{ heading: `Selection "${short(text, 30)}"` },
+      { label: 'Copy selection', hint: 'Ctrl+C', action: () => this.copy(text, 'selection') },
+      { label: 'Search for selection', action: () => this.setSearch(text) },
+      { label: 'Show only lines containing selection', action: () => this.setSearch(text, { onlyMatches: true }) },
+      { label: 'Hide lines containing selection', action: () => { this.excludeText.push(text); this.refresh(); } },
+      { label: 'Watch selection (count & notify)…', action: () => this.editWatch(undefined, { name: short(text, 24), regex: text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') }) },
+      this.colorMenu('Mark lines containing it', this.marks.find((m) => !m.field && m.value === text)?.color, (c) => (c ? this.addMark(undefined, text, c) : this.removeMark(undefined, text)), 'Remove mark')];
+  }
+
+  /** Actions for one value of a line (table cell, line details). */
+  private valueItems(e: LogEntry, field: string, value: string, location = false): MenuItem[] {
+    const shown = this.store.display(e, field, value, this.modeOf(field));
+    const mark = this.marks.find((m) => m.field === field && m.value === value);
+    return [
+      { label: 'Filter by this value', hint: 'Alt+click', action: () => this.onlyValue(field, value) },
+      { label: 'Exclude this value', action: () => this.excludeValue(field, value) },
+      { label: 'Search for this value', action: () => this.setSearch(value) },
+      { label: 'Copy value', action: () => this.copy(value, 'value') },
+      ...(shown !== value ? [{ label: 'Copy shown text', action: () => this.copy(shown, 'text') }] : []),
+      this.displayMenu(field),
+      ...(field !== 'msg' && /^-?\d+(?:[.,]\d+)?\s*\S{0,3}$/.test(value) ? [{ label: `Chart ${this.fieldLabel(field)} over time…`, action: () => this.editMetric(undefined, { name: field, field, regex: '(-?\\d+(?:[.,]\\d+)?)', by: this.defaultSplit() }) }] : []),
+      { label: 'Watch this value (count & notify)…', action: () => this.editWatch(undefined, { name: `${this.fieldLabel(field)}=${short(shown, 18)}`, field, regex: `^${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$` }) },
+      this.colorMenu('Mark lines with this value', mark?.color, (c) => (c ? this.addMark(field, value, c) : this.removeMark(field, value)), 'Remove mark'),
+      ...(location && e.fields.file ? [{ label: 'Open source location', hint: 'Double-click', action: () => this.openSource(e) }] : []),
+    ];
+  }
+
+  /** Blank table area and the “no line matches” box. */
+  private tableMenu(): MenuItem[] {
+    const empty = !this.store.entries.length;
+    return [
+      { heading: empty ? 'No log loaded' : 'Table' },
+      { label: 'Open log files…', hint: 'or drop them here', action: () => this.pickFiles() },
+      ...(empty ? [] : [
+        { label: 'Clear search', disabled: !this.search.query, action: () => this.setSearch('') },
+        { label: 'Clear filters', disabled: !this.hasFilters(), action: () => this.clearFilters() },
+        { label: 'Go to end and follow', hint: 'End', action: () => { this.follow = true; this.syncFollow(); this.toEnd(); } },
+        { label: 'Select all visible lines', hint: 'Ctrl+A', action: () => { this.selection = new Set((this.result?.view ?? []).map((e) => e.id)); this.renderRows(); this.renderStatus(); } },
+      ]),
+      { sep: true },
+      ...this.actionsMenu(),
+    ];
+  }
+
+  /**
+   * Open files with a file picker (like dropping them). Hosts without file inputs (VS Code) cancel
+   * `logbuch:pick-files` and open files themselves.
+   */
+  pickFiles(): void {
+    if (!this.dispatchEvent(new CustomEvent('logbuch:pick-files', { cancelable: true, bubbles: true, composed: true }))) return;
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.addEventListener('change', () => { if (input.files?.length) { this.disconnect(); void this.loadFiles(input.files); } });
+    input.click();
+  }
+
+  /** Watch buttons in the sidebar and the same items in its context menu. */
+  private watchAction(w: WatchDefinition, action: 'bell' | 'prev' | 'next' | 'only' | 'edit' | 'del') {
+    if (this.currentWatch !== w.name) { this.currentWatch = w.name; this.renderWatches(); }
+    switch (action) {
+      case 'bell': this.watchNotify[w.name] = this.notifyOf(w) ? false : true; this.renderWatches(); this.stateChanged(); break;
+      case 'prev': this.jumpWatch(w, -1); break;
+      case 'next': this.jumpWatch(w, 1); break;
+      case 'only': this.showOnlyWatch(w); break;
+      case 'edit': this.editWatch(w); break;
+      case 'del': this.removeItemUI('watches', w.name); break;
+    }
+  }
+
+  /** Remove a watch, chart or state machine made in the UI, or hide a configured one – with Undo. */
+  private removeItemUI(kind: ConfigItemKind, name: string) {
+    const what = kind === 'watches' ? 'Watch' : kind === 'metrics' ? 'Chart' : 'State machine';
+    if (kind === 'watches') {
+      const own = this.store.runtimeWatches.find((x) => x.name === name);
+      const notify = this.watchNotify[name];
+      if (!own && this.store.isConfigWatch(name)) this.store.setWatchHidden(name, true);
+      else { this.store.removeWatch(name); delete this.watchNotify[name]; }
+      this.stateChanged();
+      this.toast(`${what} “${esc(name)}” ${own ? 'removed' : 'hidden'}`, { undo: () => { if (own) { this.addWatch(own); if (notify !== undefined) this.watchNotify[name] = notify; } else this.store.setWatchHidden(name, false); this.stateChanged(); } });
+      return;
+    }
+    const list = kind === 'metrics' ? this.runtimeMetrics : this.runtimeMachines;
+    const own = (list as { name: string }[]).find((x) => x.name === name);
+    if (kind === 'metrics') this.removeMetric(name); else this.removeMachine(name);
+    this.toast(`${what} “${esc(name)}” ${own ? 'removed' : 'hidden'}`, {
+      undo: () => {
+        if (own) { if (kind === 'metrics') this.addMetric(own as MetricDefinition); else this.addMachine(own as StateMachineDefinition); }
+        else this.showHidden(kind, [name]);
+      },
+    });
+  }
+
+  /** Show hidden configured watches, charts or state machines again (all when `names` is omitted). */
+  private showHidden(kind: ConfigItemKind, names?: string[]) {
+    if (kind === 'watches') { for (const w of this.store.hiddenConfigWatches) if (!names || names.includes(w.name)) this.store.setWatchHidden(w.name, false); this.stateChanged(); return; }
+    const set = kind === 'metrics' ? this.hiddenMetrics : this.hiddenMachines;
+    for (const n of names ?? [...set]) set.delete(n);
+    if (kind === 'metrics') this.showCharts = true; else this.showStates = true;
+    this.renderCharts(); this.stateChanged();
+  }
+
+  /** All / None / Invert of a facet. */
+  private setFacetAll(field: string, mode: 'all' | 'none' | 'inv') {
+    const all = this.facetValues(field), ex = this.excluded[field] ?? new Set<string>();
+    this.excluded[field] = mode === 'all' ? new Set() : mode === 'none' ? new Set(all) : new Set(all.filter((v) => !ex.has(v)));
+    delete this.included[field];
+    this.refresh();
+  }
+
+  /** Context menu of a sidebar section (header or empty area): add, show hidden, collapse. */
+  private sectionMenu(id: string): MenuItem[] {
+    const collapse: MenuItem = { label: this.collapsed.has(id) ? 'Expand section' : 'Collapse section', action: () => this.toggleSection(id) };
+    const items: MenuItem[] = [];
+    if (id === 'watches') {
+      const hidden = this.store.hiddenConfigWatches.length;
+      items.push({ heading: 'Watches' }, { label: 'Add watch (count & notify)…', action: () => this.editWatch() },
+        { label: `Show hidden watches${hidden ? ` (${hidden})` : ''}`, disabled: !hidden, action: () => this.showHidden('watches') });
+      const list = this.store.watchStatus();
+      if (list.length) items.push({ label: 'Notifications off for all watches', disabled: !list.some((w) => this.notifyOf(w)), action: () => { for (const w of list) this.watchNotify[w.name] = false; this.renderWatches(); this.stateChanged(); } });
+    } else if (id === 'charts') {
+      items.push({ heading: 'Charts' }, ...this.panelItems('metrics'));
+    } else if (id === 'states') {
+      items.push({ heading: 'State machines' }, ...this.panelItems('stateMachines'));
+    } else if (id === 'bookmarks') {
+      items.push({ heading: 'Bookmarks' },
+        { label: 'Next bookmark', hint: 'F2', disabled: !this.bookmarks.size, action: () => this.jumpBookmark(1) },
+        { label: 'Previous bookmark', hint: 'Shift+F2', disabled: !this.bookmarks.size, action: () => this.jumpBookmark(-1) },
+        { label: 'Report with notes and bookmarks…', action: () => this.reportDialog() });
+    } else if (id.startsWith('facet:')) {
+      const f = id.slice(6);
+      items.push({ heading: this.fieldLabel(f) },
+        { label: 'Include all', action: () => this.setFacetAll(f, 'all') },
+        { label: 'Include none', action: () => this.setFacetAll(f, 'none') },
+        { label: 'Invert', action: () => this.setFacetAll(f, 'inv') },
+        this.displayMenu(f),
+        ...(f === 'span' && this.store.spanNames.length ? [{ label: 'Span analysis…', action: () => this.showSpans() }] : []));
+    }
+    items.push(collapse, { label: 'Collapse all sections', action: () => this.collapseAll(true) }, { label: 'Expand all sections', action: () => this.collapseAll(false) });
+    if (id === 'bookmarks') items.push({ sep: true }, { label: `Clear bookmarks and notes (${fmtN(this.bookmarks.size)})`, disabled: !this.bookmarks.size, action: () => this.clearBookmarks() });
+    return items;
+  }
+
+  private collapseAll(on: boolean) {
+    for (const h of this.shadow.querySelectorAll<HTMLElement>('aside h4[data-sec]')) if (this.collapsed.has(h.dataset.sec!) !== on) { if (on) this.collapsed.add(h.dataset.sec!); else this.collapsed.delete(h.dataset.sec!); }
+    this.lastFacetHtml = '';
+    this.renderWatches(); this.renderMetricList(); this.renderMachineList(); this.renderBookmarks(); this.renderFacets();
+    this.stateChanged();
+  }
+
+  /** Sidebar head, resize handle, tab: position and visibility. */
+  private sidebarMenu(): MenuItem[] {
+    return [
+      { heading: 'Filters sidebar' },
+      { label: 'Show filters sidebar', checked: !this.sideHidden, action: () => { this.sideHidden = !this.sideHidden; this.applyLayout(); this.renderTimeline(); this.stateChanged(); } },
+      { label: this.sideRight ? 'Move sidebar to the left' : 'Move sidebar to the right', action: () => { this.sideRight = !this.sideRight; this.applyLayout(); this.stateChanged(); } },
+      { label: 'Default width', disabled: this.sideWidth === 290, action: () => { this.sideWidth = 290; this.applyLayout(); this.renderTimeline(); this.stateChanged(); } },
+      { label: 'Show unparsed lines', checked: this.showUnparsed, action: () => { this.showUnparsed = !this.showUnparsed; this.shadow.querySelector<HTMLInputElement>('[data-k="unparsed"]')!.checked = this.showUnparsed; this.refresh(); } },
+      { sep: true },
+      { label: 'Collapse all sections', action: () => this.collapseAll(true) },
+      { label: 'Expand all sections', action: () => this.collapseAll(false) },
+      { label: 'Clear filters', disabled: !this.hasFilters(), action: () => this.clearFilters() },
+    ];
+  }
+
+  private formatsBoxMenu(): MenuItem[] {
+    const box = this.els.fmtBox as HTMLDetailsElement;
+    return [
+      { heading: 'Formats' },
+      { label: 'New format (studio)…', action: () => this.formatStudio() },
+      ...(this.result?.unparsed ? [{ label: `Create a format from ${plural(this.result.unparsed, 'unparsed line')}…`, action: () => this.formatStudio(this.unparsedLines()) }] : []),
+      { label: box.open ? 'Collapse format list' : 'Expand format list', action: () => { box.open = !box.open; } },
+    ];
+  }
+
+  private bookmarkMenu(e: LogEntry): MenuItem[] {
+    const note = this.notes.get(e.id);
+    return [
+      { heading: `Bookmark · line ${fmtN(e.line + 1)}` },
+      { label: 'Go to line', hint: 'Enter', action: () => this.revealLine(e.line) },
+      { label: note ? 'Edit note…' : 'Add note…', hint: 'N', action: () => void this.editNote(e) },
+      this.colorMenu('Colour', this.bookmarks.get(e.id), (c) => this.setBookmark([e], c), 'Remove bookmark'),
+      { label: 'Copy line', action: () => this.copy(e.raw, 'line') },
+      ...(note ? [{ label: 'Copy note', action: () => this.copy(note, 'note') }] : []),
+      { label: 'Report with notes and bookmarks…', action: () => this.reportDialog() },
+      { sep: true },
+      ...(note ? [{ label: 'Remove note', action: () => this.setNote(e, null) }] : []),
+      { label: 'Remove bookmark', hint: 'M', action: () => this.setBookmark([e], null) },
+      { label: `Clear bookmarks and notes (${fmtN(this.bookmarks.size)})`, action: () => this.clearBookmarks() },
+    ];
+  }
+
+  /** Watch in the sidebar or the status bar. */
+  private watchMenu(w: WatchDefinition, def: WatchDefinition): MenuItem[] {
+    const cfg = this.store.isConfigWatch(def.name) && !this.store.runtimeWatches.some((x) => x.name === def.name);
+    return this.itemMenu('watches', def, () => this.watchAction(w, 'edit'), () => this.watchAction(w, 'del'), cfg, [
+      { label: 'Next hit', hint: 'H', action: () => this.watchAction(w, 'next') },
+      { label: 'Previous hit', hint: 'Shift+H', action: () => this.watchAction(w, 'prev') },
+      { label: 'Show only these lines', action: () => this.watchAction(w, 'only') },
+      { label: 'Notifications', checked: !!this.notifyOf(w), action: () => this.watchAction(w, 'bell') },
+      { sep: true },
+    ], [{ label: 'Add watch…', action: () => this.editWatch() }, ...(this.store.hiddenConfigWatches.length ? [{ label: `Show hidden watches (${this.store.hiddenConfigWatches.length})`, action: () => this.showHidden('watches') }] : [])]);
+  }
+
+  /** Timeline: jump, zoom, focus the time slice under the pointer. */
+  private timelineMenu(clientX: number): MenuItem[] {
+    const b = this.timeline.at(clientX);
+    const items: MenuItem[] = [{ heading: b ? `Timeline · ${this.formatKey(b.t)}` : 'Timeline' }];
+    if (b) {
+      items.push({ label: 'Jump to the first line here', hint: 'click', disabled: b.first < 0, action: () => this.jumpToId(this.result?.view[b.first]?.id ?? null) },
+        { label: 'Focus this time slice', action: () => this.setTimeRange(b.from, b.to) });
+    }
+    items.push(...this.zoomItems(b?.t), { sep: true }, { label: 'Show timeline', checked: this.showTimeline, action: () => { this.showTimeline = !this.showTimeline; this.renderTimeline(); this.stateChanged(); } });
+    return items;
+  }
+
+  /** Zoom in / out around a time, show everything, clear the time range. */
+  private zoomItems(t?: number | null): MenuItem[] {
+    const r = this.zoom ?? { from: this.fullRange.min, to: this.fullRange.max };
+    const mid = t ?? (r.from + r.to) / 2;
+    return [
+      { label: t != null ? 'Zoom in here' : 'Zoom in', hint: 'Ctrl+wheel', action: () => this.zoomBy(0.5, mid) },
+      { label: 'Zoom out', disabled: !this.zoom, action: () => this.zoomBy(2, mid) },
+      { label: 'Show everything (reset zoom)', hint: 'Dbl-click', disabled: !this.zoom, action: () => this.setZoom(null) },
+      ...(this.timeRange.from !== undefined ? [{ label: this.timeMode === 'dim' ? 'Hide lines outside the time range' : 'Show lines outside dimmed', action: () => { this.timeMode = this.timeMode === 'dim' ? 'hide' : 'dim'; this.scrollToRange = true; this.refresh(); } }] : []),
+    ];
+  }
+
+  /** Add / show hidden / show-hide all for charts or state machines. */
+  private panelItems(kind: 'metrics' | 'stateMachines'): MenuItem[] {
+    if (kind === 'metrics') {
+      return [
+        { label: 'Add chart…', action: () => this.editMetric(undefined, { by: this.defaultSplit() }) },
+        { label: `Show hidden charts${this.hiddenMetrics.size ? ` (${this.hiddenMetrics.size})` : ''}`, disabled: !this.hiddenMetrics.size, action: () => this.showHidden('metrics') },
+        { label: 'Show charts', checked: this.showCharts && this.metrics().length > 0, disabled: !this.metrics().length, action: () => { this.showCharts = !this.showCharts; this.renderCharts(); this.stateChanged(); } },
+      ];
+    }
+    return [
+      { label: 'Add state machine…', action: () => this.editMachine(undefined, { key: this.defaultSplit() }) },
+      { label: `Show hidden state machines${this.hiddenMachines.size ? ` (${this.hiddenMachines.size})` : ''}`, disabled: !this.hiddenMachines.size, action: () => this.showHidden('stateMachines') },
+      { label: 'Show state machines', checked: this.showStates && this.machines().length > 0, disabled: !this.machines().length, action: () => { this.showStates = !this.showStates; this.renderCharts(); this.stateChanged(); } },
+    ];
+  }
+
+  /** Zoom bar, the gap between charts and the resize handle below them. */
+  private panelsMenu(): MenuItem[] {
+    return [
+      { heading: 'Timeline & charts' }, ...this.zoomItems(), { sep: true },
+      ...this.panelItems('metrics'), ...this.panelItems('stateMachines'),
+      { label: 'Show timeline', checked: this.showTimeline, action: () => { this.showTimeline = !this.showTimeline; this.renderTimeline(); this.stateChanged(); } },
+      { label: 'Automatic height', disabled: this.panelsHeight === undefined, action: () => { this.panelsHeight = undefined; this.applyPanelsHeight(); this.renderCharts(); this.stateChanged(); } },
+    ];
+  }
+
+  private jumpToId(id: number | null) {
+    const e = id == null ? undefined : this.store.entries.find((x) => x.id === id);
+    if (!e) return;
+    this.follow = false; this.syncFollow();
+    if (this.result?.view.includes(e)) this.selectEntry(e); else this.showInContext(e);
+  }
+
+  private chartPanelMenu(hit: { name: string; metrics: string[]; t: number | null; nearest: number | null }): MenuItem[] {
+    const defs = hit.metrics.map((n) => this.metrics().find((m) => m.name === n)).filter(Boolean) as MetricDefinition[];
+    const own = new Set(this.runtimeMetrics.map((m) => m.name));
+    const one = defs.length === 1;
+    const file = this.getAttribute('config-save');
+    const items: MenuItem[] = [{ heading: `📈 ${hit.name}${hit.t != null ? ` · ${this.formatKey(hit.t)}` : ''}` }];
+    if (hit.t != null) items.push({ label: 'Jump to the nearest line', hint: 'click', disabled: hit.nearest == null, action: () => this.jumpToId(hit.nearest) });
+    items.push(...this.zoomItems(hit.t), { sep: true });
+    for (const d of defs) {
+      const sfx = one ? '' : ` “${short(d.name, 20)}”`;
+      items.push({ label: `${own.has(d.name) ? 'Edit' : 'Edit (as your own copy)'}${sfx}…`, action: () => this.editMetric(d) },
+        { label: `Copy${sfx} as JSON`, hint: 'metrics', action: () => void this.copyItem('metrics', d) },
+        ...(file ? [{ label: `Save${sfx} to ${file}`, hint: 'team', action: () => this.saveItemToConfig('metrics', d) }] : []));
+    }
+    items.push(...this.panelItems('metrics'), { sep: true });
+    for (const d of defs) items.push({ label: `${own.has(d.name) ? 'Remove' : 'Hide'}${one ? ' chart' : ` “${short(d.name, 20)}”`}`, action: () => this.removeItemUI('metrics', d.name) });
+    return items;
+  }
+
+  private machinePanelMenu(hit: { name: string; violations: number; t: number | null; key: string | null; state: string | null; nearest: number | null }): MenuItem[] {
+    const def = this.machines().find((m) => m.name === hit.name);
+    const own = this.runtimeMachines.some((m) => m.name === hit.name);
+    const file = this.getAttribute('config-save');
+    const where = hit.state ? ` · ${hit.key ? `${short(hit.key, 16)}: ` : ''}${short(hit.state, 16)}` : '';
+    const items: MenuItem[] = [{ heading: `🚦 ${hit.name}${where}` }];
+    if (hit.t != null) items.push({ label: 'Jump to where this state began', hint: 'click', disabled: hit.nearest == null, action: () => this.jumpToId(hit.nearest) });
+    if (hit.violations) items.push({ label: `Next unexpected transition (${fmtN(hit.violations)})`, action: () => this.lanes.nextViolation(hit.name) });
+    items.push(...this.zoomItems(hit.t), { sep: true });
+    if (def) {
+      items.push({ label: own ? 'Edit…' : 'Edit (as your own copy)…', action: () => this.editMachine(def) },
+        { label: 'Copy as JSON', hint: 'stateMachines', action: () => void this.copyItem('stateMachines', def) },
+        ...(file ? [{ label: `Save to ${file}`, hint: 'team', action: () => this.saveItemToConfig('stateMachines', def) }] : []));
+    }
+    items.push(...this.panelItems('stateMachines'), { sep: true }, { label: own ? 'Remove state machine' : 'Hide state machine', action: () => this.removeItemUI('stateMachines', hit.name) });
+    return items;
+  }
+
+  /** Toolbar controls: each its own menu; the rest of the toolbar gets the ⋯ menu. */
+  private toolbarMenu(t: HTMLElement): MenuItem[] {
+    const b = t.closest<HTMLElement>('[data-k]');
+    switch (b?.dataset.k) {
+      case 'sideBtn': return this.sidebarMenu();
+      case 'viewBtn': return this.viewsMenu();
+      case 'colBtn': return this.columnMenu();
+      case 'followBtn': return [
+        { heading: 'Follow' },
+        { label: 'Follow the end of the log', hint: 'End', checked: this.follow, action: () => { this.follow = !this.follow; this.syncFollow(); if (this.follow) this.toEnd(); } },
+        { label: 'Go to top', hint: 'Home', action: () => { this.follow = false; this.syncFollow(); this.els.scroller.scrollTop = 0; } },
+        ...(this.stopSource || this.paused ? [{ label: this.paused ? `Resume (${fmtN(this.pausedBuffer.length)} buffered)` : 'Pause incoming lines', hint: 'P', action: () => this.setPaused(!this.paused) }] : []),
+      ];
+      case 'themeBtn': return [{ heading: 'Theme' }, ...this.themeItems()];
+      default: return this.actionsMenu();
+    }
+  }
+
+  private themeItems(): MenuItem[] {
+    return [
+      { label: 'Theme: automatic', checked: this.themeMode === 'auto', action: () => { this.theme = 'auto'; } },
+      { label: 'Theme: light', checked: this.themeMode === 'light', action: () => { this.theme = 'light'; } },
+      { label: 'Theme: dark', checked: this.themeMode === 'dark', action: () => { this.theme = 'dark'; } },
+    ];
+  }
+
+  /** A filter chip: remove it, change it where it is set, clear all. */
+  private chipMenu(id: string): MenuItem[] {
+    const chip = this.filterList().find(([x]) => x === id);
+    const field = /^(inc|exc):/.test(id) ? id.slice(4) : null;
+    const items: MenuItem[] = [{ heading: short(chip?.[1] ?? 'Filter', 40) }, { label: 'Remove this filter', action: () => this.removeChip(id) }];
+    if (field && this.isFacet(field)) items.push({ label: 'Edit in the sidebar', action: () => this.revealFacet(field) }, { label: 'Invert', action: () => this.setFacetAll(field, 'inv') });
+    if (id === 'time') items.push({ label: 'Others dimmed (not hidden)', checked: this.timeMode === 'dim', action: () => { this.timeMode = this.timeMode === 'dim' ? 'hide' : 'dim'; this.scrollToRange = true; this.refresh(); } }, ...this.zoomItems().slice(0, 2));
+    if (id === 'context') items.push({ label: 'Context lines', submenu: this.selectMenu(this.els.ctxSel as HTMLSelectElement) });
+    if (id === 'only') items.push({ label: 'Edit search', hint: 'Ctrl+F', action: () => this.focusSearch() });
+    if (id.startsWith('txt:')) { const t = this.excludeText[+id.slice(4)]; if (t != null) items.push({ label: 'Search for this text instead', action: () => { this.excludeText.splice(+id.slice(4), 1); this.setSearch(t); } }); }
+    return [...items, { sep: true }, ...this.chipsMenu()];
+  }
+
+  private chipsMenu(): MenuItem[] {
+    return [
+      { label: 'Clear filters', disabled: !this.hasFilters(), action: () => this.clearFilters() },
+      { label: 'Reset filters to defaults', action: () => this.clearFilters(true) },
+      { label: 'Save as view…', action: () => this.openMenu(this.viewsMenu(), this.menuAnchor(this.els.viewBtn)) },
+    ];
+  }
+
+  /** Open the sidebar at the facet of `field`. */
+  private revealFacet(field: string) {
+    if (this.sideHidden) { this.sideHidden = false; this.applyLayout(); this.renderTimeline(); this.stateChanged(); }
+    if (this.els.root.classList.contains('narrow')) this.els.root.classList.add('side-open');
+    if (this.collapsed.has(`facet:${field}`)) this.toggleSection(`facet:${field}`);
+    requestAnimationFrame(() => {
+      const h = this.els.facets.querySelector<HTMLElement>(`h4[data-sec="facet:${CSS.escape(field)}"]`);
+      h?.scrollIntoView({ block: 'start' });
+      h?.parentElement?.querySelector<HTMLElement>('input, li[data-f] input')?.focus({ preventScroll: true });
+    });
+  }
+
+  /** Line details: fields, raw text, JSON tree, note, header. */
+  private dockMenu(t: HTMLElement): MenuItem[] {
+    const e = this.lastDetail;
+    const dockItems: MenuItem[] = [
+      { heading: 'Line details' },
+      { label: this.dockFolded() ? 'Expand' : 'Collapse', hint: 'Dbl-click header', action: () => this.toggleDock() },
+      { label: 'Default height', disabled: this.dockHeight === 220, action: () => { this.dockHeight = 220; this.applyLayout(); this.stateChanged(); } },
+      { label: 'Hide line details', action: () => { this.dockClosedByUser = true; this.detail = 'none'; this.stateChanged(); } },
+    ];
+    if (!e || !this.els.detail.contains(t) || t.closest('.empty')) {
+      return e ? [...this.lineItems(e), { sep: true }, ...dockItems] : dockItems;
+    }
+    const jp = t.closest<HTMLElement>('[data-jp]');
+    if (jp) return [...this.jsonNodeItems(e, jp), { sep: true }, ...this.lineItems(e)];
+    if (t.closest('.notebox')) {
+      const note = this.notes.get(e.id) ?? '';
+      return [{ heading: 'Note' }, { label: 'Edit note…', hint: 'N', action: () => void this.editNote(e) }, { label: 'Copy note', action: () => this.copy(note, 'note') }, { sep: true }, { label: 'Remove note', action: () => this.setNote(e, null) }];
+    }
+    const tr = t.closest<HTMLElement>('tr');
+    const f = tr?.dataset.df;
+    if (f && e.fields[f] != null) {
+      const v = e.fields[f];
+      const col = this.columnsAll().find((c) => c.field === f);
+      const hiddenCol = col && !this.columns().includes(col);
+      return [{ heading: `${this.fieldLabel(f)}: ${short(this.store.display(e, f, v), 28)}` }, ...this.valueItems(e, f, v, f === 'file'),
+        { label: 'Copy field name', action: () => this.copy(f, 'field name') },
+        ...(hiddenCol ? [{ label: `Show column “${col.label ?? f}”`, action: () => { this.takeColumns(); this.hiddenColumns.delete(this.colKey(col)); this.renderHeader(); this.renderRows(); this.stateChanged(); } }] : []),
+        { sep: true }, ...this.lineItems(e)];
+    }
+    if (tr) return [{ label: 'Copy this row', action: () => this.copy(tr.innerText.replace(/\t/g, ': ').trim(), 'row') }, { sep: true }, ...this.lineItems(e)];
+    return [...this.lineItems(e), { sep: true }, ...dockItems];
+  }
+
+  /** The line shown in the details: copy, note, show it in the table. */
+  private lineItems(e: LogEntry): MenuItem[] {
+    return [
+      { heading: `Line ${fmtN(e.line + 1)}` },
+      { label: 'Copy raw line', action: () => this.copy(e.raw, 'line') },
+      { label: 'Copy as JSON', action: () => this.copy(this.asJson([e]), 'line as JSON') },
+      { label: 'Show in the table', action: () => this.revealLine(e.line) },
+      { label: this.notes.has(e.id) ? 'Edit note…' : 'Add note…', hint: 'N', action: () => void this.editNote(e) },
+      this.colorMenu('Bookmark', this.bookmarks.get(e.id), (c) => this.setBookmark([e], c), 'Remove bookmark', 'M'),
+      ...(e.fields.file ? [{ label: 'Open source location', action: () => this.openSource(e) }] : []),
+    ];
+  }
+
+  /** A node of a JSON tree in the details: copy path or subtree, filter by the field, expand or collapse. */
+  private jsonNodeItems(e: LogEntry, node: HTMLElement): MenuItem[] {
+    const path = node.dataset.jp ?? '';
+    const box = node.closest<HTMLElement>('[data-st]');
+    const root = box ? this.structures(e)[+box.dataset.st!]?.value : undefined;
+    let v: unknown = root;
+    for (const k of path ? path.split('.') : []) v = v != null && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined;
+    const isObj = v !== null && typeof v === 'object';
+    const field = path && e.fields[path] != null && !isObj ? path : null;
+    const details = node.closest('details');
+    const items: MenuItem[] = [{ heading: path || 'JSON' },
+      { label: 'Copy path', disabled: !path, action: () => this.copy(path, 'path') },
+      ...(field ? [] : [{ label: isObj ? 'Copy subtree as JSON' : 'Copy value', action: () => this.copy(isObj ? JSON.stringify(v, null, 2) : String(v), isObj ? 'JSON' : 'value') }])];
+    if (field) items.push({ sep: true }, ...this.valueItems(e, field, e.fields[field]));
+    else if (path && !isObj) items.push({ label: 'Search for this value', action: () => this.setSearch(String(v)) });
+    if (details) {
+      items.push({ sep: true },
+        { label: 'Expand all below', action: () => { details.open = true; details.querySelectorAll('details').forEach((d) => { d.open = true; }); } },
+        { label: 'Collapse', action: () => { details.open = false; } });
+    }
+    return items;
+  }
+
+  /** Status bar items: watches, clock offsets, live status. */
+  private statusMenu(t: HTMLElement): MenuItem[] {
+    const w = t.closest<HTMLElement>('[data-wname]');
+    if (w) {
+      const st = this.store.watchStatus().find((x) => x.name === w.dataset.wname);
+      const def = st && (this.store.runtimeWatches.find((x) => x.name === st.name) ?? (this.store.config.watches ?? []).find((x) => x.name === st.name));
+      if (st && def) return this.watchMenu(st, def);
+    }
+    const off = t.closest<HTMLElement>('[data-toff]');
+    if (off) {
+      const o = off.dataset.toff!;
+      return [{ heading: `Clock of ${o || 'this log'}` },
+        { label: 'Set time offset…', action: () => { void this.askTimeOffset(o); } },
+        { label: 'Reset offset', disabled: !(o in this.store.runtimeTimeOffsets), action: () => this.applyTimeOffset(o, null) }];
+    }
+    return [
+      { heading: 'Status' },
+      ...(this.stopSource || this.paused ? [{ label: this.paused ? `Resume (${fmtN(this.pausedBuffer.length)} buffered)` : 'Pause incoming lines', hint: 'P', action: () => this.setPaused(!this.paused) }] : []),
+      { label: 'Follow the end of the log', hint: 'End', checked: this.follow, action: () => { this.follow = !this.follow; this.syncFollow(); if (this.follow) this.toEnd(); } },
+      { label: 'Show line details panel', checked: this.detailMode === 'panel', action: () => { this.dockClosedByUser = this.detailMode === 'panel'; this.detail = this.detailMode === 'panel' ? 'none' : 'panel'; if (this.lastDetail) this.renderDetail(this.lastDetail); this.stateChanged(); } },
+      ...(this.anchors.length ? [{ label: 'Clear time anchors', action: () => { this.anchors = []; this.renderRows(); this.renderStatus(); this.stateChanged(); } }] : []),
+      { label: 'Copy status text', action: () => this.copy(this.els.status.innerText.replace(/\s+/g, ' ').trim(), 'status') },
+    ];
+  }
+
+  /** Banners above the toolbar: their buttons as items, copy the text. */
+  private bannerMenu(t: HTMLElement): MenuItem[] {
+    const bn = t.closest<HTMLElement>('.info-banner, .err-banner');
+    if (!bn) return this.actionsMenu();
+    const text = bn.querySelector('span')?.innerText ?? bn.innerText;
+    const buttons = [...bn.querySelectorAll<HTMLButtonElement>('button[data-bn]')];
+    return [...buttons.map((b) => ({ label: b.dataset.bn!.startsWith('close') ? 'Hide this hint' : b.innerText.trim(), action: () => b.click() })),
+      { label: 'Copy text', action: () => this.copy(text.trim(), 'text') }];
+  }
+
+  /** Watch notification card: show the line, edit, mute, close. */
+  private noticeMenu(card: HTMLElement): MenuItem[] {
+    const name = card.dataset.w!;
+    const st = this.store.watchStatus().find((x) => x.name === name);
+    const def = st && (this.store.runtimeWatches.find((x) => x.name === name) ?? (this.store.config.watches ?? []).find((x) => x.name === name));
+    const btn = (n: string) => card.querySelector<HTMLButtonElement>(`[data-n="${n}"]`);
+    return [
+      { heading: `🔔 ${name}` },
+      { label: 'Show this line', hint: 'click', action: () => card.querySelector<HTMLElement>('.nb')?.click() },
+      ...(st ? [{ label: 'Show only these lines', action: () => this.showOnlyWatch(st) }] : []),
+      ...(def ? [{ label: 'Edit watch…', action: () => this.editWatch(def) }] : []),
+      { sep: true },
+      { label: 'Turn notifications off', action: () => btn('mute')?.click() },
+      { label: 'Close (snooze 5 minutes)', action: () => btn('close')?.click() },
+    ];
   }
 
   private selectedText(): string {
@@ -3570,37 +4186,14 @@ export class LogbuchViewer extends HTMLElement {
     const lines = n > 1 ? `${n} lines` : 'line';
     const text = this.selectedText();
 
-    if (text) {
-      items.push({ heading: `Selection "${short(text, 30)}"` },
-        { label: 'Search for selection', action: () => this.setSearch(text) },
-        { label: 'Hide lines containing selection', action: () => { this.excludeText.push(text); this.refresh(); } },
-        { label: 'Show only lines containing selection', action: () => this.setSearch(text, { onlyMatches: true }) },
-        { label: 'Copy selection', action: () => this.copy(text, 'selection') },
-        { label: 'Watch selection (count & notify)…', action: () => this.editWatch(undefined, { name: short(text, 24), regex: text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') }) },
-        this.colorMenu('Mark lines containing it', this.marks.find((m) => !m.field && m.value === text)?.color, (c) => (c ? this.addMark(undefined, text, c) : this.removeMark(undefined, text)), 'Remove mark'),
-        { sep: true });
-    }
+    if (text) items.push(...this.selectionItems(text), { sep: true });
 
     // the clicked value
     const field = col?.render === 'location' ? 'file' : col?.field;
     const value = field ? e.fields[field] : undefined;
     if (!e.unparsed && col && col.render !== 'time' && field && value != null && field !== 'msg') {
       const shown = this.store.display(e, field, value, this.modeOf(field));
-      const label = `${this.fieldLabel(field)}: ${short(shown, 28)}`;
-      items.push({ heading: label },
-        { label: 'Filter by this value', hint: 'Alt+click', action: () => this.onlyValue(field, value) },
-        { label: 'Exclude this value', action: () => this.excludeValue(field, value) },
-        { label: 'Search for this value', action: () => this.setSearch(value) },
-        { label: 'Copy value', action: () => this.copy(value, 'value') },
-        this.displayMenu(field));
-      if (shown !== value) items.push({ label: 'Copy shown text', action: () => this.copy(shown, 'text') });
-      if (field !== 'msg' && /^-?\d+(?:[.,]\d+)?\s*\S{0,3}$/.test(value)) {
-        items.push({ label: `Chart ${this.fieldLabel(field)} over time…`, action: () => this.editMetric(undefined, { name: field, field, regex: '(-?\\d+(?:[.,]\\d+)?)', by: this.defaultSplit() }) });
-      }
-      items.push({ label: 'Watch this value (count & notify)…', action: () => this.editWatch(undefined, { name: `${this.fieldLabel(field)}=${short(shown, 18)}`, field, regex: `^${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$` }) });
-      const mark = this.marks.find((m) => m.field === field && m.value === value);
-      items.push(this.colorMenu('Mark lines with this value', mark?.color, (c) => (c ? this.addMark(field, value, c) : this.removeMark(field, value)), 'Remove mark'));
-      if (col.render === 'location') items.push({ label: 'Open source location', hint: 'Double-click', action: () => this.openSource(e) });
+      items.push({ heading: `${this.fieldLabel(field)}: ${short(shown, 28)}` }, ...this.valueItems(e, field, value, col.render === 'location'));
       items.push({ sep: true });
     } else if (!e.unparsed && field === 'msg' && value) {
       items.push({ heading: 'Message' },
@@ -3709,8 +4302,14 @@ export class LogbuchViewer extends HTMLElement {
       { label: 'Copy name', disabled: label === value, action: () => this.copy(label, 'name') },
       this.displayMenu(field),
       ...(field === 'span' && this.store.spanNames.includes(value) ? [{ label: `Span analysis “${short(value, 20)}”…`, action: () => this.showSpans(value) }] : []),
+      { label: 'Watch this value (count & notify)…', action: () => this.editWatch(undefined, { name: `${this.fieldLabel(field)}=${short(label, 18)}`, field, regex: `^${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$` }) },
+      ...(/^-?\d+(?:[.,]\d+)?\s*\S{0,3}$/.test(value) ? [{ label: `Chart ${this.fieldLabel(field)} over time…`, action: () => this.editMetric(undefined, { name: field, field, regex: '(-?\\d+(?:[.,]\\d+)?)', by: this.defaultSplit() }) }] : []),
       { sep: true },
-      { label: `Show all ${this.fieldLabel(field)}`, action: () => { delete this.excluded[field]; delete this.included[field]; this.refresh(); } },
+      { heading: this.fieldLabel(field) },
+      { label: 'Include all', action: () => this.setFacetAll(field, 'all') },
+      { label: 'Include none', action: () => this.setFacetAll(field, 'none') },
+      { label: 'Invert', action: () => this.setFacetAll(field, 'inv') },
+      { label: 'Collapse section', action: () => this.toggleSection(`facet:${field}`) },
       { label: 'Clear all filters', disabled: !this.hasFilters(), action: () => this.clearFilters() },
     ];
   }
@@ -3918,7 +4517,7 @@ export class LogbuchViewer extends HTMLElement {
     if (hidden(this.els.viewBtn)) items.push({ label: 'Views', submenu: this.viewsMenu() });
     if (hidden(this.els.colBtn)) items.push({ label: 'Columns', submenu: this.columnMenu() });
     const ctxSel = this.els.ctxSel as HTMLSelectElement, tz = this.els.tz as HTMLSelectElement;
-    const fromSelect = (sel: HTMLSelectElement): MenuItem[] => [...sel.options].map((o) => ({ label: o.text, checked: o.value === sel.value && o.value !== '__custom', action: () => { sel.value = o.value; sel.dispatchEvent(new Event('change')); } }));
+    const fromSelect = (sel: HTMLSelectElement) => this.selectMenu(sel);
     if (hidden(ctxSel)) items.push({ label: `Context lines: ${ctxSel.selectedOptions[0]?.text ?? '±0'}`, submenu: fromSelect(ctxSel) });
     if (hidden(tz)) items.push({ label: tz.selectedOptions[0]?.text ?? 'Time', submenu: fromSelect(tz) });
     return items.length ? [{ heading: 'Toolbar' }, ...items, { sep: true }] : [];
@@ -3955,7 +4554,7 @@ export class LogbuchViewer extends HTMLElement {
       ...(this.lastCompare ? [{ label: `Compare results (${short(this.lastCompare.name, 24)})…`, action: () => this.showCompare() }] : []),
       { label: 'Span analysis…', hint: this.store.spanNames.length ? 'durations' : 'no spans configured', disabled: !this.store.spanNames.length, action: () => this.showSpans() },
       { label: 'Add watch (count & notify)…', action: () => this.editWatch() },
-      ...this.store.runtimeWatches.map((w) => ({ label: `Remove watch “${w.name}”`, action: () => { this.store.removeWatch(w.name); this.stateChanged(); } })),
+      ...this.store.runtimeWatches.map((w) => ({ label: `Remove watch “${w.name}”`, action: () => this.removeItemUI('watches', w.name) })),
       { sep: true },
       { heading: 'Navigate' },
       { label: 'Go to top', hint: 'Home', action: () => { this.follow = false; this.syncFollow(); this.els.scroller.scrollTop = 0; } },
@@ -3978,16 +4577,10 @@ export class LogbuchViewer extends HTMLElement {
       { sep: true },
       { heading: 'View' },
       this.displayMenu(null),
-      { label: 'Theme: automatic', checked: this.themeMode === 'auto', action: () => { this.theme = 'auto'; } },
-      { label: 'Theme: light', checked: this.themeMode === 'light', action: () => { this.theme = 'light'; } },
-      { label: 'Theme: dark', checked: this.themeMode === 'dark', action: () => { this.theme = 'dark'; } },
+      ...this.themeItems(),
       { label: 'Show timeline', checked: this.showTimeline, action: () => { this.showTimeline = !this.showTimeline; this.renderTimeline(); this.stateChanged(); } },
-      { label: 'Show charts', checked: this.showCharts && this.metrics().length > 0, disabled: !this.metrics().length, action: () => { this.showCharts = !this.showCharts; this.renderCharts(); this.stateChanged(); } },
-      { label: 'Show state machines', checked: this.showStates && this.machines().length > 0, disabled: !this.machines().length, action: () => { this.showStates = !this.showStates; this.renderCharts(); this.stateChanged(); } },
-      { label: 'Add state machine…', action: () => this.editMachine() },
-      ...(this.hiddenMachines.size ? [{ label: `Show hidden state machines (${this.hiddenMachines.size})`, action: () => { this.hiddenMachines.clear(); this.showStates = true; this.renderCharts(); this.stateChanged(); } }] : []),
-      { label: 'Add chart…', action: () => this.editMetric(undefined, { by: this.defaultSplit() }) },
-      ...(this.hiddenMetrics.size ? [{ label: `Show hidden charts (${this.hiddenMetrics.size})`, action: () => { this.hiddenMetrics.clear(); this.showCharts = true; this.renderCharts(); this.stateChanged(); } }] : []),
+      ...this.panelItems('metrics'),
+      ...this.panelItems('stateMachines'),
       { label: 'Wrap long messages (3 lines)', checked: this.wrap, action: () => { this.setWrap(!this.wrap); this.stateChanged(); } },
       { label: 'Collapse repeated lines (× n)', hint: 'same pattern', checked: this.collapseRepeats, action: () => this.setCollapseRepeats(!this.collapseRepeats) },
       { label: 'Query syntax in search box', checked: this.querySyntax, action: () => { this.querySyntax = !this.querySyntax; this.refresh(); } },
@@ -4003,7 +4596,7 @@ export class LogbuchViewer extends HTMLElement {
       ['Ctrl/⌘ F', 'search · level:error -module:mqtt -"text" /re/'], ['Query', 'status:>=500 · level:>=warn · time:>09:12 · a OR b · ( … ) · -( … )'], ['Timeline', 'click: jump · drag: time filter · dbl-click: reset'], ['Enter / ⇧ Enter', 'next / previous match'], ['↑ ↓ PgUp PgDn', 'move selection (⇧ extends)'],
       ['Ctrl/⌘ click, ⇧ click', 'multi-select'], ['Ctrl/⌘ C', 'copy selected lines'], ['Ctrl/⌘ A', 'select all visible lines'],
       ['Alt click a value', 'filter by that value'], ['Double-click time / location', 'time anchor / open source'], ['M', 'bookmark'], ['N', 'note on the line'], ['F2 / ⇧ F2', 'next / previous bookmark'], ['E / ⇧ E', 'next / previous error'], ['W / ⇧ W', 'next / previous warning'], ['H / ⇧ H', 'next / previous hit of the current watch (last used in the Watches list)'], ['Ctrl/⌘ G', 'go to line number or time'], ['P', 'pause / resume live input'],
-      ['Home / End', 'top / end and follow'], ['Esc', 'close menu, panel or selection'], ['Right-click / long press', 'context actions everywhere'], ['Shift+F10 / menu key', 'context menu for the selected line'],
+      ['Home / End', 'top / end and follow'], ['Esc', 'close menu, panel or selection'], ['Right-click / long press', 'own context menu everywhere (text fields: cut, copy, paste)'], ['Shift+F10 / menu key', 'context menu of the focused element – in the table: of the selected line'],
     ];
     this.dialogs.show('Keyboard shortcuts', `<div class="help">${keys.map(([k, v]) => `<kbd>${esc(k)}</kbd><span>${esc(v)}</span>`).join('')}</div>`);
     this.dialogs.el.querySelector<HTMLElement>('.foot [data-dlg-close]')?.focus();
@@ -4015,7 +4608,11 @@ export class LogbuchViewer extends HTMLElement {
     const path = ev.composedPath();
     const inInput = path.some((n) => n instanceof HTMLInputElement || n instanceof HTMLTextAreaElement || n instanceof HTMLSelectElement);
     const mod = ev.ctrlKey || ev.metaKey;
-    if (this.els.ctx.classList.contains('on') && !this.dialogs.open && this.menuKey(ev)) { ev.preventDefault(); ev.stopPropagation(); return; }
+    const menuOpen = this.els.ctx.classList.contains('on');
+    const inMenu = menuOpen && path.some((n) => n === this.els.ctx || n === this.els.ctx2);
+    if (menuOpen && (!this.dialogs.open || inMenu) && this.menuKey(ev)) { ev.preventDefault(); ev.stopPropagation(); return; }
+    // Shift+F10 / menu key: the context menu of the focused element (also in text fields and dialogs)
+    if (ev.key === 'ContextMenu' || (ev.shiftKey && ev.key === 'F10')) { ev.preventDefault(); ev.stopPropagation(); this.keyboardMenu(); return; }
     if (mod && !ev.shiftKey && ev.key.toLowerCase() === 'z' && !inInput && this.toastUndo) { ev.preventDefault(); this.runUndo(); return; }
     if (mod && ev.key.toLowerCase() === 'f') { ev.preventDefault(); (this.els.q as HTMLInputElement).focus(); (this.els.q as HTMLInputElement).select(); return; }
     if (mod && !ev.altKey && ev.key.toLowerCase() === 'g' && !this.dialogs.open) { ev.preventDefault(); ev.stopPropagation(); void this.goToPrompt(); return; }
@@ -4026,14 +4623,6 @@ export class LogbuchViewer extends HTMLElement {
       return;
     }
     if (inInput || this.dialogs.open) return;
-    if (ev.key === 'ContextMenu' || (ev.shiftKey && ev.key === 'F10')) {
-      ev.preventDefault();
-      const i = this.result?.view.findIndex((x) => x.id === this.selected) ?? -1;
-      const row = i >= 0 ? this.els.spacer.querySelector<HTMLElement>(`.row[data-i="${i}"]`) : null;
-      if (row && this.result) { const r = row.getBoundingClientRect(); this.openMenu(this.rowMenu(this.result.view[i]), { x: r.left + 80, y: r.bottom }); }
-      else this.openMenu(this.actionsMenu(), this.els.actBtn);
-      return;
-    }
     const view = this.result?.view ?? [];
     const page = Math.max(1, Math.floor(this.els.scroller.clientHeight / this.rowH) - 1);
     const handled = (() => {
@@ -4104,7 +4693,7 @@ export class LogbuchViewer extends HTMLElement {
         items[cur].click();
         return true;
       case 'Escape':
-        if (inSub) back(); else { this.closeMenu(); this.els.scroller.focus({ preventScroll: true }); }
+        if (inSub) back(); else this.closeMenu();
         return true;
       case 'Tab': return true;
     }
@@ -4150,7 +4739,7 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   private structuresHtml(e: LogEntry): string {
-    return this.structures(e).map((s) => `<div class="jt-box"><div class="jt-title">${esc(s.label)} <span class="muted">– structure (▸ expands)</span></div>${jsonTreeHtml(s.value)}</div>`).join('');
+    return this.structures(e).map((s, i) => `<div class="jt-box" data-st="${i}"><div class="jt-title">${esc(s.label)} <span class="muted">– structure (▸ expands)</span></div>${jsonTreeHtml(s.value)}</div>`).join('');
   }
 
   private noteHtml(e: LogEntry): string {
@@ -4174,7 +4763,7 @@ export class LogbuchViewer extends HTMLElement {
     }
     const rows = Object.entries(e.fields).map(([k, v]) => {
       const dv = this.store.display(e, k, v);
-      return `<tr><td>${esc(k)}</td><td>${esc(v)}${dv !== v ? ` <span style="color:var(--lb-accent)">→ ${esc(dv)}</span>` : ''}</td></tr>`;
+      return `<tr data-df="${esc(k)}"><td>${esc(k)}</td><td>${esc(v)}${dv !== v ? ` <span style="color:var(--lb-accent)">→ ${esc(dv)}</span>` : ''}</td></tr>`;
     }).join('');
     const off = this.store.timeOffset(e.fields.origin);
     const ts = (e.ts != null ? `<tr><td>resolved</td><td>${esc(this.store.timeText(e, 'utc'))}</td></tr>` : '')

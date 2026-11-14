@@ -98,6 +98,7 @@ All events bubble and cross the shadow root (`composed`), except `logbuch:status
 | `logbuch:state` | `ViewerState` | The UI state changed (debounced) – store it and pass it to `setState` later. |
 | `logbuch:watch` | `{ watch, line, entry, notify, ratePerMinute, absent?, silentMs? }` | A watch matched a line, or a heartbeat watch misses its line. |
 | `logbuch:pick-compare` | – cancelable | *Compare with log…* was chosen; cancel it and call `compareWith(text, name)` where file inputs do not work. |
+| `logbuch:pick-files` | – cancelable | *Open log files…* was chosen (right-click on the empty table); cancel it and open files yourself where file inputs do not work (VS Code does). |
 | `logbuch:save-view` | `{ view, views }` | A view was saved in the UI. |
 | `logbuch:save-format` | `{ format, formats }` or `{ format: null, formats, deleted }` | A format was saved in the studio, or deleted. |
 | `logbuch:save-config` | `{ kind, item }` | **Save to …** was chosen for a watch, chart or state machine (`kind`: `watches`, `metrics`, `stateMachines`). |
@@ -105,7 +106,7 @@ All events bubble and cross the shadow root (`composed`), except `logbuch:status
 | `logbuch:sync` | `{ time, from }` | On `<logbuch-split>`: the panes were synchronised to a time. |
 
 
-More API: `loadSources([{ name, text }])`, `loadFiles(files)`, `connect(source, { origin, keepOthers: true })`, `compareWith(text)`, `addWatch({ name, regex })`, `saveView(name)`, `applyView(view)`, `getState()` / `setState(state)`, `loadConfig(url)`, `export(kind, scope, { redact })`, `exportReport(kind, { redact })`, `showExportDialog()`, `showReportDialog()`, `focusSearch()`, `setFollow(on?)`, `goTo(lineOrTime)`, `jumpLevel('error' | 'warn', 1 | -1)`, `formatStudio()`, `copyItem(kind, item)`, `saveItemToConfig(kind, item)`.
+More API: `loadSources([{ name, text }])`, `loadFiles(files)`, `connect(source, { origin, keepOthers: true })`, `compareWith(text)`, `pickFiles()`, `addWatch({ name, regex })`, `saveView(name)`, `applyView(view)`, `getState()` / `setState(state)`, `loadConfig(url)`, `export(kind, scope, { redact })`, `exportReport(kind, { redact })`, `showExportDialog()`, `showReportDialog()`, `focusSearch()`, `setFollow(on?)`, `goTo(lineOrTime)`, `jumpLevel('error' | 'warn', 1 | -1)`, `formatStudio()`, `copyItem(kind, item)`, `saveItemToConfig(kind, item)`.
 
 The line details panel below the table stays folded until a line is selected (▴ Expand opens it anyway). Show line details somewhere else: set `viewer.detail = 'none'` (or `<logbuch-viewer detail="none">`) and listen to `logbuch:detail`.
 

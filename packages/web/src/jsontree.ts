@@ -18,7 +18,8 @@ function leaf(v: unknown): string {
 
 /**
  * `value` as a tree. Objects and arrays are collapsible; the first `openDepth` levels start open.
- * Every node's title is its dotted field name (`http.status`, `tags.0`) as used by filters and columns.
+ * Every node's title is its dotted field name (`http.status`, `tags.0`) as used by filters and columns; leaf rows
+ * and summaries carry it as `data-jp` too (context menus: copy path, copy subtree, filter by this field).
  */
 export function jsonTreeHtml(value: unknown, options: { openDepth?: number; path?: string } = {}): string {
   const openDepth = options.openDepth ?? 2;
@@ -26,14 +27,14 @@ export function jsonTreeHtml(value: unknown, options: { openDepth?: number; path
   const node = (key: string | null, v: unknown, path: string, depth: number): string => {
     if (--budget < 0) return budget === -1 ? '<div class="jt-row jt-more">…</div>' : '';
     const k = key == null ? '' : `<span class="jk" title="${esc(path)}">${esc(key)}</span>: `;
-    if (v === null || typeof v !== 'object') return `<div class="jt-row" title="${esc(path)}">${k}${leaf(v)}</div>`;
+    if (v === null || typeof v !== 'object') return `<div class="jt-row" title="${esc(path)}" data-jp="${esc(path)}">${k}${leaf(v)}</div>`;
     const arr = Array.isArray(v);
     const entries: [string, unknown][] = arr ? (v as unknown[]).map((x, i) => [String(i), x]) : Object.entries(v as object);
     const brace = arr ? ['[', ']'] : ['{', '}'];
     if (!entries.length) return `<div class="jt-row">${k}<span class="jv">${brace.join('')}</span></div>`;
     const sum = `${k}<span class="jt-sum">${brace[0]}${entries.length} ${arr ? (entries.length === 1 ? 'item' : 'items') : (entries.length === 1 ? 'key' : 'keys')}${brace[1]}</span>`;
     const kids = entries.map(([ck, cv]) => node(ck, cv, path ? `${path}.${ck}` : ck, depth + 1)).join('');
-    return `<details class="jt"${depth < openDepth ? ' open' : ''}><summary>${sum}</summary><div class="jt-kids">${kids}</div></details>`;
+    return `<details class="jt"${depth < openDepth ? ' open' : ''}><summary data-jp="${esc(path)}">${sum}</summary><div class="jt-kids">${kids}</div></details>`;
   };
   return `<div class="jtree">${node(null, value, options.path ?? '', 0)}</div>`;
 }

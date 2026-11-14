@@ -72,19 +72,37 @@ export class Charts {
       if ((ev.target as HTMLElement).closest('[data-ca]')) return;
       const c = this.chartAt(ev);
       if (!c || zoom.dragged()) return;
-      const key = this.timeAt(c, ev);
-      let best: { id: number; d: number } | null = null;
-      for (const s of c.series) {
-        if (!s.t.length) continue;
-        const i = at(s.t, key);
-        for (const j of [i, i + 1]) {
-          if (j >= s.t.length) continue;
-          const d = Math.abs(s.t[j] - key);
-          if (!best || d < best.d) best = { id: s.ids[j], d };
-        }
-      }
-      if (best) this.cb.onJump(best.id);
+      const id = this.nearest(c, this.timeAt(c, ev));
+      if (id != null) this.cb.onJump(id);
     });
+  }
+
+  /** Id of the data point nearest to time `key` in any series of the chart. */
+  private nearest(c: Chart, key: number): number | null {
+    let best: { id: number; d: number } | null = null;
+    for (const s of c.series) {
+      if (!s.t.length) continue;
+      const i = at(s.t, key);
+      for (const j of [i, i + 1]) {
+        if (j >= s.t.length) continue;
+        const d = Math.abs(s.t[j] - key);
+        if (!best || d < best.d) best = { id: s.ids[j], d };
+      }
+    }
+    return best?.id ?? null;
+  }
+
+  /**
+   * The chart under a pointer event (for context menus): its name, the metrics drawn in it and – on the canvas –
+   * the time there and the nearest data point.
+   */
+  hitAt(ev: { target: EventTarget | null; clientX: number }): { name: string; metrics: string[]; t: number | null; nearest: number | null } | null {
+    const box = (ev.target as HTMLElement | null)?.closest?.<HTMLElement>('[data-chart]');
+    const c = box ? this.charts.find((x) => x.box === box) : undefined;
+    if (!c) return null;
+    const onCanvas = !!(ev.target as HTMLElement).closest('canvas');
+    const t = onCanvas ? this.timeAt(c, ev as MouseEvent) : null;
+    return { name: c.name, metrics: [...new Set(c.series.map((s) => s.metric))], t, nearest: t == null ? null : this.nearest(c, t) };
   }
 
   get size() { return this.charts.length; }
