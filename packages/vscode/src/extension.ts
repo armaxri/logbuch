@@ -24,6 +24,16 @@ class LogDocument implements vscode.CustomDocument {
 
 let details: DetailsViewProvider;
 let activeUris: vscode.Uri[] | undefined;
+/** The Logbuch panel that is active (commands and keybindings act on it); `logbuch.active` mirrors it. */
+interface ActiveViewer { panel: vscode.WebviewPanel; post(msg: unknown): void; pickCompare(): Promise<void> }
+let activeViewer: ActiveViewer | undefined;
+const setActive = (v: ActiveViewer | undefined) => {
+  activeViewer = v;
+  void vscode.commands.executeCommand('setContext', 'logbuch.active', !!v);
+};
+
+/** Commands that are forwarded to the active viewer (host → webview message `command`). */
+const VIEWER_COMMANDS = ['exportVisible', 'report', 'focusSearch', 'nextError', 'previousError', 'goTo', 'toggleFollow', 'formatStudio'] as const;
 
 export function activate(context: vscode.ExtensionContext) {
   details = new DetailsViewProvider((file, line) => openSource(file, line));
@@ -64,6 +74,14 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('logbuch.reopenAsText', () => {
       const uri = activeUris?.[0];
       if (uri) vscode.commands.executeCommand('vscode.openWith', uri, 'default');
+    }),
+    ...VIEWER_COMMANDS.map((name) => vscode.commands.registerCommand(`logbuch.${name}`, (arg?: unknown) => {
+      if (!activeViewer) { vscode.window.showInformationMessage('Logbuch: open a log in Logbuch first.'); return; }
+      activeViewer.post({ type: 'command', name, ...(typeof arg === 'string' ? { text: arg } : {}) });
+    })),
+    vscode.commands.registerCommand('logbuch.compareWith', () => {
+      if (!activeViewer) { vscode.window.showInformationMessage('Logbuch: open a log in Logbuch first.'); return; }
+      return activeViewer.pickCompare();
     }),
     vscode.commands.registerCommand('logbuch.connect', (url?: string) => connectStream(context, typeof url === 'string' ? url : undefined)),
     vscode.commands.registerCommand('logbuch.setDefault', () => setDefault(true)),
@@ -278,7 +296,11 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
     return u ? `logbuch.state:${u.toString()}` : stateKey;
   };
   activeUris = uris;
-  panel.onDidChangeViewState(() => { if (panel.active) activeUris = uris; });
+  const me: ActiveViewer = { panel, post: (msg) => webview.postMessage(msg), pickCompare: (pane?: string) => pickCompare(pane) };
+  setActive(me);
+  panel.onDidChangeViewState(() => {
+    if (panel.active) { activeUris = uris; setActive(me); } else if (activeViewer === me) setActive(undefined);
+  });
 
   const disposables: vscode.Disposable[] = [];
   const watchers: FSWatcher[] = [];
@@ -296,13 +318,13 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
   };
 
   /** Read a file; compressed files, archives and own formats go through the decoders (and are not followed). */
-  const readLogs = async (uri: vscode.Uri): Promise<FileLogs> => {
+  const readLogs = async (uri: vscode.Uri, followIt = true): Promise<FileLogs> => {
     const name = path.basename(uri.fsPath);
     const buf = uri.scheme === 'file' ? await fs.readFile(uri.fsPath) : Buffer.from(await vscode.workspace.fs.readFile(uri));
     const bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
     if (needsDecoder(name, bytes.subarray(0, 512))) return { file: keyOf(uri), logs: await decodeFile(name, bytes) };
     // in rotated mode only the current file grows
-    if (mode !== 'rotated' || uri === first) tails.set(keyOf(uri), { offset: buf.length, decoder: new TailDecoder(encodingOf(bytes)) });
+    if (followIt && (mode !== 'rotated' || uri === first)) tails.set(keyOf(uri), { offset: buf.length, decoder: new TailDecoder(encodingOf(bytes)) });
     return { file: keyOf(uri), logs: [{ name, text: bytesToText(bytes) }], plain: true };
   };
   const postLines = (text: string) => {
@@ -317,7 +339,7 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
   const loadAll = async () => {
     if (!first) return;
     try {
-      const files = await Promise.all(uris.map(readLogs));
+      const files = await Promise.all(uris.map((u) => readLogs(u)));
       const merge = mergeSources(files);
       originOf = merge.originOf;
       if (split) {
@@ -361,6 +383,13 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
       const origin = merged || split || originOf.size > 1 ? originOf.get(keyOf(uri)) ?? path.basename(uri.fsPath) : undefined;
       if (lines.length) post({ type: 'append', lines, origin });
     } catch { /* file vanished – keep what we have */ }
+  };
+
+  const pickCompare = async (pane?: string) => {
+    const picked = await vscode.window.showOpenDialog({ canSelectMany: false, openLabel: 'Compare', title: 'Compare with log (A = picked file, B = this log)', defaultUri: first && vscode.Uri.joinPath(first, '..') });
+    if (!picked?.[0]) return;
+    const logs = await readLogs(picked[0], false);
+    post({ type: 'compare', pane, name: path.basename(picked[0].fsPath), text: logs.logs.map((l) => l.text.replace(/\n$/, '')).join('\n') });
   };
 
   /** Live stream: lines are batched (at most every 100 ms) before they are posted to the webview. */
@@ -416,11 +445,7 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
       case 'configError': vscode.window.showErrorMessage(`Logbuch configuration: ${m.message}`, 'Open config').then((a) => a && openWorkspaceConfig(first)); break;
       case 'saveView': if (m.view) await persistView(first, m.view); break;
       case 'saveFormat': if (m.format) await persistFormat(first, m.format); break;
-      case 'pickCompare': {
-        const picked = await vscode.window.showOpenDialog({ canSelectMany: false, openLabel: 'Compare', title: 'Compare with log (A = picked file, B = this log)', defaultUri: first && vscode.Uri.joinPath(first, '..') });
-        if (picked?.[0]) post({ type: 'compare', pane: m.pane, name: path.basename(picked[0].fsPath), text: await readText(picked[0]) });
-        break;
-      }
+      case 'pickCompare': await pickCompare(m.pane); break;
       case 'watch': {
         const always = vscode.workspace.getConfiguration('logbuch', first).get<boolean>('notifyWatches', false);
         if (!m.notify && !always) break;
@@ -438,7 +463,7 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
     WORKSPACE_CONFIG_FILES.map((rel) => vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(f, rel))));
   for (const w of cfgWatchers) { w.onDidChange(sendConfig); w.onDidCreate(sendConfig); w.onDidDelete(sendConfig); disposables.push(w); }
   disposables.push(vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration('logbuch')) sendConfig(); }));
-  panel.onDidDispose(() => { watchers.forEach((w) => w.close()); disposables.forEach((d) => d.dispose()); });
+  panel.onDidDispose(() => { if (activeViewer === me) setActive(undefined); watchers.forEach((w) => w.close()); disposables.forEach((d) => d.dispose()); });
 }
 
 function html(webview: vscode.Webview, script: vscode.Uri, split: boolean, bundle: vscode.Uri): string {

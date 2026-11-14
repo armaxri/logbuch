@@ -120,6 +120,60 @@
         "command": "logbuch.connect",
         "title": "Connect to a stream… (WebSocket, SSE, TCP, command)",
         "category": "Logbuch"
+      },
+      {
+        "command": "logbuch.exportVisible",
+        "title": "Export visible lines…",
+        "category": "Logbuch",
+        "enablement": "logbuch.active"
+      },
+      {
+        "command": "logbuch.report",
+        "title": "Report (Markdown or interactive HTML)…",
+        "category": "Logbuch",
+        "enablement": "logbuch.active"
+      },
+      {
+        "command": "logbuch.focusSearch",
+        "title": "Focus search",
+        "category": "Logbuch",
+        "enablement": "logbuch.active"
+      },
+      {
+        "command": "logbuch.compareWith",
+        "title": "Compare with file…",
+        "category": "Logbuch",
+        "enablement": "logbuch.active"
+      },
+      {
+        "command": "logbuch.nextError",
+        "title": "Next error",
+        "category": "Logbuch",
+        "enablement": "logbuch.active"
+      },
+      {
+        "command": "logbuch.previousError",
+        "title": "Previous error",
+        "category": "Logbuch",
+        "enablement": "logbuch.active"
+      },
+      {
+        "command": "logbuch.goTo",
+        "title": "Go to line or time…",
+        "category": "Logbuch",
+        "enablement": "logbuch.active"
+      },
+      {
+        "command": "logbuch.toggleFollow",
+        "title": "Toggle follow (tail)",
+        "category": "Logbuch",
+        "enablement": "logbuch.active"
+      },
+      {
+        "command": "logbuch.formatStudio",
+        "title": "Format studio…",
+        "category": "Logbuch",
+        "enablement": "logbuch.active"
       }
     ],
     "menus": {
@@ -150,6 +204,44 @@
           "command": "logbuch.openRotated",
           "when": "!explorerResourceIsFolder && resourceFilename =~ /\\.log(\\.\\d+)?(\\.gz)?$/",
           "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "logbuch.exportVisible",
+          "when": "logbuch.active"
+        },
+        {
+          "command": "logbuch.report",
+          "when": "logbuch.active"
+        },
+        {
+          "command": "logbuch.focusSearch",
+          "when": "logbuch.active"
+        },
+        {
+          "command": "logbuch.compareWith",
+          "when": "logbuch.active"
+        },
+        {
+          "command": "logbuch.nextError",
+          "when": "logbuch.active"
+        },
+        {
+          "command": "logbuch.previousError",
+          "when": "logbuch.active"
+        },
+        {
+          "command": "logbuch.goTo",
+          "when": "logbuch.active"
+        },
+        {
+          "command": "logbuch.toggleFollow",
+          "when": "logbuch.active"
+        },
+        {
+          "command": "logbuch.formatStudio",
+          "when": "logbuch.active"
         }
       ]
     },
@@ -239,7 +331,31 @@
           "name": "Line details"
         }
       ]
-    }
+    },
+    "keybindings": [
+      {
+        "command": "logbuch.focusSearch",
+        "key": "ctrl+f",
+        "mac": "cmd+f",
+        "when": "logbuch.active && !inputFocus && !panelFocus && !sideBarFocus && !auxiliaryBarFocus"
+      },
+      {
+        "command": "logbuch.goTo",
+        "key": "ctrl+g",
+        "mac": "cmd+g",
+        "when": "logbuch.active && !inputFocus && !panelFocus && !sideBarFocus && !auxiliaryBarFocus"
+      },
+      {
+        "command": "logbuch.nextError",
+        "key": "f8",
+        "when": "logbuch.active && !inputFocus && !panelFocus && !sideBarFocus && !auxiliaryBarFocus"
+      },
+      {
+        "command": "logbuch.previousError",
+        "key": "shift+f8",
+        "when": "logbuch.active && !inputFocus && !panelFocus && !sideBarFocus && !auxiliaryBarFocus"
+      }
+    ]
   },
   "scripts": {
     "build": "node build.mjs",

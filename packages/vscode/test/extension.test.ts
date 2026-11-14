@@ -119,3 +119,43 @@ describe('Connect to a stream', () => {
     expect(mock.notices.at(-1)![1]).toMatch(/trusted/);
   });
 });
+
+describe('commands for the active viewer', () => {
+  it('sets logbuch.active and forwards commands to the active panel only', async () => {
+    const file = path.join(dir, 'c.log');
+    fs.writeFileSync(file, 'x\n');
+    const a = await openEditor(file);
+    const ctx = () => mock.executed.filter((e) => e[0] === 'setContext' && e[1] === 'logbuch.active').at(-1)?.[2];
+    expect(ctx()).toBe(true);
+    await mock.commands['logbuch.nextError']();
+    await mock.commands['logbuch.goTo']('1200');
+    expect(ofType(a, 'command')).toEqual([{ type: 'command', name: 'nextError' }, { type: 'command', name: 'goTo', text: '1200' }]);
+    a.activate(false);
+    expect(ctx()).toBe(false);
+    await mock.commands['logbuch.focusSearch']();
+    expect(ofType(a, 'command').length).toBe(2);
+    expect(mock.notices.at(-1)![1]).toMatch(/open a log/);
+    a.activate(true);
+    a.dispose();
+    expect(ctx()).toBe(false);
+  });
+
+  it('declares every forwarded command with palette entries limited to an active viewer', () => {
+    const names = ['exportVisible', 'report', 'focusSearch', 'compareWith', 'nextError', 'previousError', 'goTo', 'toggleFollow', 'formatStudio'];
+    for (const n of names) {
+      expect(mock.commands[`logbuch.${n}`], n).toBeTypeOf('function');
+      expect(pkg.contributes.commands.some((c) => c.command === `logbuch.${n}`)).toBe(true);
+      expect(pkg.contributes.menus.commandPalette.find((m) => m.command === `logbuch.${n}`)!.when).toBe('logbuch.active');
+    }
+    for (const k of pkg.contributes.keybindings) expect(k.when).toMatch(/^logbuch\.active/);
+  });
+
+  it('compare with file reads the picked file (also archives) and posts it', async () => {
+    const file = path.join(dir, 'c.log'), other = path.join(dir, 'o.log');
+    fs.writeFileSync(file, 'x\n'); fs.writeFileSync(other, 'y\nz\n');
+    const a = await openEditor(file);
+    mock.openDialog.push([Uri.file(other)]);
+    await mock.commands['logbuch.compareWith']();
+    expect(ofType(a, 'compare')[0]).toMatchObject({ name: 'o.log', text: 'y\nz' });
+  });
+});

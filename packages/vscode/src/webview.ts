@@ -13,6 +13,7 @@ type HostMessage =
   | { type: 'append'; lines: string[]; origin?: string; live?: boolean }
   | { type: 'live'; status: SourceStatus; detail?: string; target: string }
   | { type: 'compare'; name: string; text: string; pane?: string }
+  | { type: 'command'; name: string; text?: string; pane?: string }
   | { type: 'error'; message: string };
 
 const vscode = acquireVsCodeApi();
@@ -20,6 +21,9 @@ const vscode = acquireVsCodeApi();
 const split = document.querySelector('logbuch-split') as LogbuchSplit | null;
 const single = document.querySelector('logbuch-viewer') as LogbuchViewer | null;
 const viewers = (): LogbuchViewer[] => (split ? split.names.map((n) => split.viewer(n)!) : single ? [single] : []);
+/** The viewer a command acts on: the single one, or the split pane that has (or last had) the focus. */
+let focusedPane: string | undefined;
+const current = (): LogbuchViewer | undefined => (split ? (focusedPane ? split.viewer(focusedPane) : undefined) ?? viewers()[0] : single ?? undefined);
 const target = (pane?: string): LogbuchViewer | undefined => (split ? (pane ? split.viewer(pane) : undefined) : single ?? undefined);
 
 let buffer: string[] = [];
@@ -53,6 +57,7 @@ function wire(viewer: LogbuchViewer, pane?: string) {
   viewer.setAttribute('notify', 'host');
   // interactive HTML reports embed the standalone viewer
   if (document.body.dataset.bundle) viewer.setAttribute('report-bundle', document.body.dataset.bundle);
+  if (pane) viewer.addEventListener('focusin', () => { focusedPane = pane; });
   const send = (msg: Record<string, unknown>) => vscode.postMessage(pane ? { ...msg, pane } : msg);
   viewer.addEventListener('logbuch:open-source', (ev) => {
     const d = (ev as CustomEvent<OpenSourceDetail>).detail;
@@ -132,10 +137,29 @@ window.addEventListener('message', (ev: MessageEvent<HostMessage>) => {
     case 'compare':
       void target(m.pane)?.compareWith(m.text, m.name);
       break;
+    case 'command': {
+      const v = m.pane ? target(m.pane) : current();
+      if (v) runCommand(v, m.name, m.text);
+      break;
+    }
     case 'error':
       void (single ?? viewers()[0])?.load([`Logbuch: ${m.message}`]);
       break;
   }
 });
+
+/** Commands from the command palette and keybindings of VS Code. */
+function runCommand(v: LogbuchViewer, name: string, text?: string) {
+  switch (name) {
+    case 'exportVisible': v.export('raw', 'visible'); break;
+    case 'report': v.showReportDialog(); break;
+    case 'focusSearch': v.focusSearch(); break;
+    case 'nextError': v.jumpLevel('error', 1); break;
+    case 'previousError': v.jumpLevel('error', -1); break;
+    case 'goTo': if (text) { const err = v.goTo(text); if (err) v.showMessage(err); } else void v.goToPrompt(); break;
+    case 'toggleFollow': v.setFollow(); v.showMessage(v.following ? 'Following the end of the log' : 'Not following'); break;
+    case 'formatStudio': v.formatStudio(); break;
+  }
+}
 
 vscode.postMessage({ type: 'ready' });

@@ -3071,6 +3071,18 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   /** Short message at the bottom. With `undo`, it carries an Undo button (also Ctrl/⌘+Z) and stays longer. */
+  /** Put the focus into the search box (and select its text). */
+  focusSearch(): void { const q = this.els.q as HTMLInputElement; q.focus(); q.select(); }
+
+  /** Whether new lines keep the end of the log in view. */
+  get following(): boolean { return this.follow; }
+
+  /** Follow the end of the log (tail) or stop following; without an argument it toggles. */
+  setFollow(on = !this.follow): void { this.follow = on; this.syncFollow(); if (on) this.toEnd(); }
+
+  /** The report dialog (Markdown or interactive HTML). */
+  showReportDialog(): void { this.reportDialog(); }
+
   /** Show a short message in the viewer (plain text). */
   showMessage(text: string, ms?: number): void { this.toast(esc(text), { ms }); }
 
