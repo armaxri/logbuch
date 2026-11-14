@@ -1,5 +1,5 @@
 import {
-  LogStore, collectMetrics, collectStates, compileMachine, type CompiledMachine, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, flattenTerms, formatOffset, levelAlias, parseDuration, parseQueryTime, type ParsedQuery, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
+  LogStore, BUILTIN_REDACTIONS, compileRedactions, type CompiledRedaction, redactJson, redactRulesFromText, redactRulesToText, type RedactRule, collectMetrics, collectStates, compileMachine, type CompiledMachine, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, flattenTerms, formatOffset, levelAlias, parseDuration, parseQueryTime, type ParsedQuery, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
   type CompiledMetric, type MetricDefinition, type StateMachineDefinition, stateOf,
   type ColumnDefinition, type FormatDefinition, type LogEntry, type LogSource, type LogSourceText, type LogbuchConfig,
   type DisplayMode, type PatternDiff, type QueryResult, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition,
@@ -35,7 +35,9 @@ const SCRIPT_URL = CURRENT_SCRIPT?.src || undefined;
 const SCRIPT_TEXT = CURRENT_SCRIPT && !CURRENT_SCRIPT.src ? CURRENT_SCRIPT.textContent ?? undefined : undefined;
 
 export interface OpenSourceDetail { file: string; line?: number; entry: LogEntry }
-export interface ExportDetail { filename: string; mime: string; content: string; lines: number }
+export interface ExportDetail { filename: string; mime: string; content: string; lines: number; /** The content was redacted. */ redacted?: boolean }
+/** `true`: the built-in and configured patterns (or the ones edited in a dialog), `false`: none, or own rules. */
+export type RedactOption = boolean | RedactRule[];
 export type ExportKind = 'raw' | 'shown' | 'json';
 export type ExportScope = 'visible' | 'selected' | 'all';
 /** Configuration keys of items that can be saved to the team configuration from the UI. */
@@ -1016,26 +1018,126 @@ export class LogbuchViewer extends HTMLElement {
     });
   }
 
-  /** Build export content. Dispatches `logbuch:export`; downloads unless the event is cancelled. */
-  export(kind: ExportKind = 'raw', scope: ExportScope = 'visible'): ExportDetail {
+  /**
+   * Build export content. Dispatches `logbuch:export`; downloads unless the event is cancelled.
+   * `redact` replaces IP addresses, e-mail addresses, tokens and the configured `redact` patterns (default: on when
+   * the configuration has `redact` rules or it was switched on in a dialog).
+   */
+  export(kind: ExportKind = 'raw', scope: ExportScope = 'visible', options: { redact?: RedactOption } = {}): ExportDetail {
     const entries = this.entriesFor(scope);
-    const content = kind === 'json' ? this.asJson(entries) : kind === 'shown' ? this.asShown(entries, true) : entries.map((e) => e.raw).join('\n') + '\n';
+    const red = this.redaction(options.redact);
+    let content: string;
+    if (kind === 'json') content = red ? JSON.stringify(redactJson(JSON.parse(this.asJson(entries)), red), null, 2) : this.asJson(entries);
+    else if (kind === 'shown') content = this.asShown(entries, true);
+    else content = entries.map((e) => e.raw).join('\n') + '\n';
+    if (red && kind !== 'json') content = red.apply(content);
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
     const detail: ExportDetail = {
       filename: `logbuch-${scope}-${stamp}.${kind === 'json' ? 'json' : kind === 'shown' ? 'tsv' : 'log'}`,
       mime: kind === 'json' ? 'application/json' : kind === 'shown' ? 'text/tab-separated-values' : 'text/plain',
-      content, lines: entries.length,
+      content, lines: entries.length, ...(red ? { redacted: true } : {}),
     };
     const ev = new CustomEvent('logbuch:export', { detail, cancelable: true, bubbles: true, composed: true });
-    if (this.dispatchEvent(ev)) { download(detail.filename, detail.content, detail.mime); this.toast(`Exported ${fmtN(detail.lines)} lines as ${esc(detail.filename)}`); }
+    if (this.dispatchEvent(ev)) { download(detail.filename, detail.content, detail.mime); this.toast(`Exported ${fmtN(detail.lines)} lines${red ? ' (redacted)' : ''} as ${esc(detail.filename)}`); }
     return detail;
+  }
+
+  /* ---------------- redaction ---------------- */
+
+  /** Redaction switched on or off and patterns edited in a dialog (for this session). */
+  private redactOn: boolean | null = null;
+  private redactEdited: RedactRule[] | null = null;
+
+  /** Patterns used for redaction: the built-ins plus `redact` from the configuration, or the ones edited in a dialog. */
+  redactRules(): RedactRule[] { return this.redactEdited ?? [...BUILTIN_REDACTIONS, ...(this.userConfig.redact ?? [])]; }
+
+  private redactDefault(): boolean { return this.redactOn ?? !!this.userConfig.redact?.length; }
+
+  private redaction(opt?: RedactOption): CompiledRedaction | null {
+    if (opt === false || (opt === undefined && !this.redactDefault())) return null;
+    const c = compileRedactions(Array.isArray(opt) ? opt : this.redactRules());
+    return c.size ? c : null;
+  }
+
+  /** The redaction part of the export and report dialogs: checkbox, editable patterns and a preview. */
+  private redactHtml(): string {
+    const rules = this.redactRules();
+    return `<div class="redact"><label class="chk"><input type="checkbox" data-red ${this.redactDefault() ? 'checked' : ''}> Redact IPs, e-mail addresses, tokens</label>
+      <details data-red-more><summary>Patterns (${rules.length}) and preview</summary>
+        <textarea data-red-rules rows="6" spellcheck="false" aria-label="Redaction patterns">${esc(redactRulesToText(rules))}</textarea>
+        <div class="fhint">One per line: <b>regular expression ⇒ replacement</b> (<b>$1</b> inserts a group); <b>(?i)</b> at the start ignores case. Teams add their own under <b>"redact"</b> in the configuration. <button class="lnk" data-red-reset>Reset</button></div>
+      </details>
+      <div class="red-prev" data-red-prev aria-live="polite"></div></div>`;
+  }
+
+  /** Wire the redaction part; `sample` gives the lines the export would contain. Returns the chosen option. */
+  private bindRedact(body: HTMLElement, sample: () => string[]): () => RedactOption {
+    const box = body.querySelector<HTMLInputElement>('[data-red]')!;
+    const ta = body.querySelector<HTMLTextAreaElement>('[data-red-rules]')!;
+    const prev = body.querySelector<HTMLElement>('[data-red-prev]')!;
+    const rules = () => redactRulesFromText(ta.value);
+    const preview = () => {
+      if (!box.checked) { prev.innerHTML = ''; return; }
+      const c = compileRedactions(rules());
+      const changed: [string, string][] = [];
+      let n = 0;
+      for (const l of sample()) {
+        const r = c.apply(l);
+        if (r !== l) { n++; if (changed.length < 4) changed.push([l, r]); }
+      }
+      prev.innerHTML = (c.errors.length ? `<div class="hint bad">${c.errors.map((e) => esc(plainError(e))).join('<br>')}</div>` : '')
+        + (n ? `<div class="fhint">${plural(n, 'line')} changed, e.g.</div>${changed.map(([a, b]) => `<div class="red-line"><s>${esc(short(a, 140))}</s><span>${esc(short(b, 140))}</span></div>`).join('')}`
+          : '<div class="fhint">No line of this export contains anything to redact.</div>');
+    };
+    let t: ReturnType<typeof setTimeout> | undefined;
+    ta.addEventListener('input', () => { clearTimeout(t); t = setTimeout(preview, 150); });
+    box.addEventListener('change', preview);
+    body.querySelector('[data-red-reset]')!.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ta.value = redactRulesToText([...BUILTIN_REDACTIONS, ...(this.userConfig.redact ?? [])]);
+      preview();
+    });
+    preview();
+    return () => {
+      this.redactOn = box.checked;
+      const r = rules();
+      const defaults = redactRulesToText([...BUILTIN_REDACTIONS, ...(this.userConfig.redact ?? [])]);
+      this.redactEdited = redactRulesToText(r) === defaults ? null : r;
+      return box.checked ? r : false;
+    };
+  }
+
+  /** Export dialog: format, lines and redaction (with a preview). */
+  showExportDialog(kind: ExportKind = 'raw', scope: ExportScope = 'visible'): void {
+    const sel = this.selection.size;
+    const body = this.dialogs.show('Export', `<div class="form">
+        <label>Format<select data-x="kind"><option value="raw">Lines as logged (.log)</option><option value="shown">As shown, tab-separated (.tsv)</option><option value="json">JSON with all fields (.json)</option></select></label>
+        <label>Lines<select data-x="scope"><option value="visible">Visible lines (${fmtN(this.result?.view.length ?? 0)})</option><option value="selected" ${sel ? '' : 'disabled'}>Selected lines (${fmtN(sel)})</option><option value="all">Whole log (${fmtN(this.store.entries.length)})</option></select></label>
+        ${this.redactHtml()}
+      </div>`, '<button class="btn" data-dlg-close>Cancel</button><button class="btn on" data-save>Export</button>');
+    const k = body.querySelector<HTMLSelectElement>('[data-x="kind"]')!, sc = body.querySelector<HTMLSelectElement>('[data-x="scope"]')!;
+    k.value = kind; sc.value = scope === 'selected' && !sel ? 'visible' : scope;
+    const sample = () => this.entriesFor(sc.value as ExportScope).slice(0, 5000).map((e) => (k.value === 'shown' ? this.asShown([e]).replace(/\n$/, '') : e.raw));
+    const option = this.bindRedact(body, sample);
+    sc.addEventListener('change', () => body.querySelector<HTMLInputElement>('[data-red]')!.dispatchEvent(new Event('change')));
+    this.dialogs.el.querySelector('[data-save]')!.addEventListener('click', () => {
+      const redact = option();
+      this.dialogs.dismiss();
+      this.export(k.value as ExportKind, sc.value as ExportScope, { redact });
+    });
   }
 
   private reportDialog() {
     const body = this.dialogs.show('Report', `<p>A report lists the bookmarks with their notes, the active filters and a summary.</p>
-      <p><b>Markdown</b> – for tickets, chats and wikis.<br><b>Interactive page</b> – one HTML file with the whole log inside: it opens in any browser and can still be filtered and searched.</p>`,
+      <p><b>Markdown</b> – for tickets, chats and wikis.<br><b>Interactive page</b> – one HTML file with the whole log inside: it opens in any browser and can still be filtered and searched.</p>
+      ${this.redactHtml()}`,
       '<button class="btn" data-dlg-close>Cancel</button><button class="btn" data-r="md">Markdown (.md)</button><button class="btn on" data-r="html">Interactive page (.html)</button>');
-    body.parentElement!.querySelectorAll<HTMLButtonElement>('[data-r]').forEach((b) => b.addEventListener('click', () => { this.dialogs.dismiss(); void this.exportReport(b.dataset.r as 'md' | 'html'); }));
+    const option = this.bindRedact(body, () => this.store.entries.slice(0, 5000).map((e) => e.raw));
+    body.parentElement!.querySelectorAll<HTMLButtonElement>('[data-r]').forEach((b) => b.addEventListener('click', () => {
+      const redact = option();
+      this.dialogs.dismiss();
+      void this.exportReport(b.dataset.r as 'md' | 'html', { redact });
+    }));
   }
 
   /** Data for a report; line numbers refer to `sources` as returned by `reportSources`. */
@@ -1093,14 +1195,19 @@ export class LogbuchViewer extends HTMLElement {
    * The viewer script is read from the `report-bundle` attribute (URL) or from the script that loaded Logbuch.
    * Dispatches `logbuch:export` like `export()`; downloads unless the event is cancelled.
    */
-  async exportReport(kind: 'md' | 'html' = 'html', options: { title?: string; bundle?: string } = {}): Promise<ExportDetail | null> {
+  async exportReport(kind: 'md' | 'html' = 'html', options: { title?: string; bundle?: string; redact?: RedactOption } = {}): Promise<ExportDetail | null> {
     const origins = [...this.store.origins];
     const title = options.title ?? `Log report${origins.length ? ` – ${origins.join(', ')}` : ''}`;
-    const { sources, lineMap } = this.reportSources();
-    const data = this.reportData(title, lineMap);
+    const red = this.redaction(options.redact);
+    const rs = this.reportSources();
+    const sources = red ? rs.sources.map((x) => ({ ...x, text: red.apply(x.text) })) : rs.sources;
+    const lineMap = rs.lineMap;
+    const plainData = this.reportData(title, lineMap);
+    // everything taken from the log is redacted: lines, messages, notes, filters (the embedded log above)
+    const data = red ? redactJson(plainData, red) : plainData;
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
     let content: string;
-    if (kind === 'md') content = markdownReport(data);
+    if (kind === 'md') content = red ? red.apply(markdownReport(data)) : markdownReport(data);
     else {
       let bundle = options.bundle ?? (this.hasAttribute('report-bundle') ? undefined : SCRIPT_TEXT);
       if (!bundle) {
@@ -1118,15 +1225,20 @@ export class LogbuchViewer extends HTMLElement {
       const state = this.getState();
       state.bookmarks = data.bookmarks.map((b) => ({ line: b.line, color: COLORS.find(([, hex]) => hex === b.color)?.[0] ?? b.color, ...(b.note ? { note: b.note } : {}) }));
       delete state.sidebar; delete state.details;
+      if (red) {
+        if (state.query) state.query = red.apply(state.query);
+        if (state.excludeText) state.excludeText = state.excludeText.map((x) => red.apply(x));
+        state.marks = state.marks?.map((m) => ({ ...m, value: red.apply(m.value) }));
+      }
       content = htmlReport(data, { config: this.userConfig, sources, state }, bundle);
     }
     const detail: ExportDetail = {
       filename: `logbuch-report-${stamp}.${kind}`,
       mime: kind === 'md' ? 'text/markdown' : 'text/html',
-      content, lines: data.bookmarks.length,
+      content, lines: data.bookmarks.length, ...(red ? { redacted: true } : {}),
     };
     const ev = new CustomEvent('logbuch:export', { detail, cancelable: true, bubbles: true, composed: true });
-    if (this.dispatchEvent(ev)) { download(detail.filename, detail.content, detail.mime); this.toast(`Report saved as ${esc(detail.filename)} (${fmtN(data.bookmarks.length)} bookmarks)`); }
+    if (this.dispatchEvent(ev)) { download(detail.filename, detail.content, detail.mime); this.toast(`Report saved as ${esc(detail.filename)} (${fmtN(data.bookmarks.length)} bookmarks${red ? ', redacted' : ''})`); }
     return detail;
   }
 
@@ -3771,6 +3883,7 @@ export class LogbuchViewer extends HTMLElement {
       { label: 'Copy visible lines as shown', action: () => this.copy(this.asShown(this.entriesFor('visible'), true), 'visible lines as shown') },
       { sep: true },
       { heading: 'Export' },
+      { label: 'Export… (format, lines, redaction)', action: () => this.showExportDialog() },
       { label: 'Export visible lines (.log)', action: () => this.export('raw', 'visible') },
       { label: 'Export visible as shown (.tsv)', action: () => this.export('shown', 'visible') },
       { label: 'Export visible as JSON', action: () => this.export('json', 'visible') },

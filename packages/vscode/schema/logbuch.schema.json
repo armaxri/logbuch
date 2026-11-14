@@ -474,8 +474,13 @@
           "description": "Clock correction per source (origin, e.g. the file name): added to its timestamps so merged or side-by-side logs with unsynchronised clocks line up. A duration like \"-1.8s\", \"+250ms\", \"2m\" or a number of milliseconds.",
           "additionalProperties": {
             "anyOf": [
-              { "type": "number" },
-              { "type": "string", "pattern": "^\\s*[+-]?\\s*(\\d+(\\.\\d+)?|\\.\\d+)\\s*(ms|s|sec|m|min|h)?\\s*$" }
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\s*[+-]?\\s*(\\d+(\\.\\d+)?|\\.\\d+)\\s*(ms|s|sec|m|min|h)?\\s*$"
+              }
             ]
           }
         }
@@ -551,8 +556,14 @@
           },
           "absentFor": {
             "anyOf": [
-              { "type": "number", "exclusiveMinimum": 0 },
-              { "type": "string", "pattern": "^\\s*\\+?\\s*(\\d+(\\.\\d+)?|\\.\\d+)\\s*(ms|s|sec|m|min|h)?\\s*$" }
+              {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              {
+                "type": "string",
+                "pattern": "^\\s*\\+?\\s*(\\d+(\\.\\d+)?|\\.\\d+)\\s*(ms|s|sec|m|min|h)?\\s*$"
+              }
             ],
             "description": "Heartbeat: notify when no matching line arrived for this long during live input, e.g. \"30s\", \"2m\" or milliseconds; the gap is marked in the table."
           }
@@ -741,6 +752,47 @@
         },
         "additionalProperties": false
       }
+    },
+    "redact": {
+      "type": "array",
+      "markdownDescription": "Redaction for exports and reports: every match is replaced – in exported lines, the Markdown report and the log embedded in the interactive HTML report. Added to the built-in patterns (IP and e-mail addresses, tokens, `password=…`); when set, redaction is on by default in the export and report dialogs.",
+      "items": {
+        "type": "object",
+        "required": [
+          "regex"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "regex": {
+            "type": "string",
+            "description": "Regular expression (JavaScript syntax)."
+          },
+          "replace": {
+            "type": "string",
+            "default": "[redacted]",
+            "markdownDescription": "Replacement; `$1`, `$<name>` and `$&` work. Default `[redacted]`."
+          },
+          "flags": {
+            "type": "string",
+            "markdownDescription": "Regex flags, e.g. `i`; `g` is always added."
+          },
+          "name": {
+            "type": "string",
+            "description": "Label of the rule."
+          }
+        }
+      },
+      "defaultSnippets": [
+        {
+          "label": "customer ids",
+          "body": [
+            {
+              "regex": "customer=(\\\\w+)",
+              "replace": "customer=[id]"
+            }
+          ]
+        }
+      ]
     }
   }
 }

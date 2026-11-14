@@ -400,6 +400,8 @@ li:hover .wb{opacity:1}
 .facet.closed{margin-bottom:8px}
 .sec-empty{font-size:11.5px;color:var(--lb-muted);line-height:1.4;padding:2px 2px 0}
 .ml li{cursor:default}.ml li.off .lbl{opacity:.5;text-decoration:line-through}
+.redact{margin-top:6px}.form .redact label.chk,.redact label.chk{flex-direction:row;color:var(--lb-fg);font-size:13px}.redact textarea{white-space:pre;overflow:auto}.redact details{margin:-4px 0 8px}.redact summary{cursor:pointer;font-size:12px;color:var(--lb-muted);margin-bottom:6px}.redact textarea{font-family:var(--lb-mono, monospace);font-size:11px}
+.red-prev{display:flex;flex-direction:column;gap:4px;max-height:160px;overflow:auto}.red-line{font:11px var(--lb-mono, monospace);display:flex;flex-direction:column;border-left:2px solid var(--lb-line2);padding-left:6px}.red-line s{opacity:.55}
 .fhint{font-size:11px;color:var(--lb-muted);opacity:.85;line-height:1.35}
 .fhint b{color:var(--lb-fg);font-weight:600}
 .form input::placeholder,.form textarea::placeholder{color:var(--lb-muted);opacity:.7}

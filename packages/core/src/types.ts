@@ -242,6 +242,11 @@ export interface TimeOptions {
 
 export interface LogbuchConfig {
   name?: string;
+  /**
+   * Redaction for exports and reports: matches are replaced (in addition to the built-in patterns for IPs,
+   * e-mail addresses and tokens). When set, redaction is on by default in the export and report dialogs.
+   */
+  redact?: import('./redact').RedactRule[];
   /** Variant for built-ins (and custom formats) without an explicit setting. Default `emoji`. */
   defaultVariant?: Variant;
   /** Ring buffer size. Oldest entries are dropped beyond this. Default 200000. */

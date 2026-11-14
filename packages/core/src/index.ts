@@ -26,3 +26,5 @@ export {
   LineSplitter, webSocketSource, eventSourceSource, readableStreamSource, customSource, connectSource,
 } from './stream';
 export type { LogSink, LogSource, SourceStatus, WebSocketSourceOptions } from './stream';
+export { BUILTIN_REDACTIONS, compileRedactions, redactText, redactJson, redactRulesToText, redactRulesFromText } from './redact';
+export type { RedactRule, CompiledRedaction } from './redact';

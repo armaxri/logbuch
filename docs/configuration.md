@@ -49,6 +49,7 @@ Any other group becomes an extra field (shown in the detail panel, usable in fac
 | `spans` | `{ name, start: {field?, regex}, end: {field?, regex}, key? }[]` | Duration between a start and an end line; the end line gets `span` and `duration` fields. **Span analysis** (⋯ → *Span analysis…*, ⏱ in the *Span* facet, right-click a span value or the Duration column) shows per span count, p50/p95/max/mean, the slowest instances and spans that started without an end line; click one to jump to it (lines hidden by filters are shown in context). In code: `viewer.showSpans(name?)`, `store.spanStats()`. |
 | `watches` | `{ name, regex, field?, flags?, color?, notify?, threshold?, absentFor? }[]` | Mark, count and report matching lines. `absentFor` (`"30s"`, `"2m"` or ms) turns a watch into a **heartbeat**: during live input it notifies when no matching line arrived for that long (once per silence; the bell controls it, on by default, and hits themselves do not notify), the list shows **⏱** and then **⚠ n s** while it is missing, and the next matching line is marked with a red line *no “heartbeat” for 42 s*. `logbuch:watch` is dispatched with `absent: true, silentMs`. `notify`: `true` (in the app / VS Code) or `"system"` (also an OS notification); `threshold`: only notify at ≥ n matches per minute. Shown in the sidebar with count, rate per minute, bell, previous/next hit, show-only and edit. Notification cards repeat as ×n; ✕ on a card closes it and snoozes new cards of that watch for 5 minutes (shown in the watch's tooltip), 🔕 turns its notifications off. |
 | `views` | `{ name, query?, exclude?, include?, excludeText?, hiddenColumns?, timeZone?, context? }[]` | Saved views shown in the *Views* menu. |
+| `redact` | `{ regex, replace?, flags?, name? }[]` | Redaction for exports and reports, see [Redaction](#redaction). |
 | `time` | `{ display?, sourceTimeZone?, year?, gapMs?, offsets? }` | `display`: `source`, `utc`, `local` or an IANA zone. `sourceTimeZone`: zone for timestamps without offset (default `UTC`). `offsets`: clock correction per source, see [Clock offsets](#clock-offsets). |
 
 ### Sharing items from the UI
@@ -155,6 +156,19 @@ Logs from machines with unsynchronised clocks do not line up when merged. `time.
 A duration (`-1.8s`, `+250ms`, `2m`, `1h`) or a number of milliseconds. The offset moves the lines of that source in the merged order, the timeline, charts, state lanes, spans and time filters (`time:>…`), and the time column shows the corrected time with a **⇄** marker (the tooltip and the details show the time as logged).
 
 **In the UI:** select a line of one source, then right-click the line of another source that happened at the same moment → **Clock of this source ▸ Align ‹origin› here (−1.8 s)**. In a split view the line selected in another pane is the reference. **Set time offset of ‹origin›…** takes a value, **Reset offset** goes back to the configuration; the status bar lists every offset (click to change it). Offsets set in the UI can be undone and are saved in the state (`timeOffsets`). In code: `viewer.store.setTimeOffset(origin, ms | null)`.
+
+## Redaction
+
+Exports (⋯ → *Export…*) and reports can replace sensitive parts before the file is written: tick **Redact IPs, e-mail addresses, tokens** in the export or report dialog. Built-in patterns cover IPv4 and IPv6 addresses, e-mail addresses, `Bearer`/`Basic` tokens, JSON web tokens, well-known API keys (`ghp_…`, `AKIA…`, `sk-…`, …) and values of keys such as `password=`, `token:` or `api_key=`. Times (`09:12:30`) and version numbers are left alone.
+
+```json
+"redact": [
+  { "regex": "customer=(\\w+)", "replace": "customer=[id]" },
+  { "regex": "serial [A-Z0-9]{10}", "flags": "i" }
+]
+```
+
+Configured rules are added to the built-ins, and with a `redact` list redaction is on by default. In the dialog, *Patterns and preview* shows every rule as `regular expression ⇒ replacement` (editable for this session, *Reset* restores them) and a preview of changed lines. Redaction applies to the exported lines (`.log`, `.tsv`, every string in `.json`), to the Markdown report, and to the interactive HTML report – its embedded log, bookmarks, notes, filters and search. In code: `viewer.export(kind, scope, { redact: true | false | rules })`, `viewer.exportReport(kind, { redact })`; `@logbuch/core` exports `BUILTIN_REDACTIONS`, `redactText` and `compileRedactions`. `logbuch:export` carries `redacted: true` then.
 
 ## Several logs side by side
 
