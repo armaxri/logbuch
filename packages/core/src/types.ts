@@ -87,6 +87,8 @@ export interface FormatDefinition {
   mappings?: VariantMappings;
   /** Example lines, used by docs and tests. */
   samples?: string[];
+  /** Columns for logs of this format; replace the global `columns` while it is the only format in the log. */
+  columns?: ColumnDefinition[];
 }
 
 export interface LevelDefinition {
@@ -235,6 +237,11 @@ export interface TimeOptions {
    * `utc`, `local` or an IANA zone such as `Europe/Berlin`.
    */
   display?: string;
+  /**
+   * Style of the time column: `logged` (default, as written), `iso`, `datetime`, `time`, `time-s`, `eu`, `uk`, `us`,
+   * `syslog`, `clf`, `epoch`, `epoch-ms`, or relative: `start` (since the first line), `previous` (since the line before).
+   */
+  format?: import('./time').TimeFormat;
   /** Zone assumed for timestamps without offset (default `UTC`). Formats can override. */
   sourceTimeZone?: string;
   /** Year for formats without a year (syslog, logcat). Default: current year. */

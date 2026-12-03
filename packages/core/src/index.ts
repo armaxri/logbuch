@@ -21,7 +21,7 @@ export { compileMachine, collectStates, stateOf } from './states';
 export type { CompiledMachine, MachineResult, MachineInstance, StateSegment, StateTransition } from './states';
 export { compileMetric, collectMetrics, parseMetricValue, suggestMetrics } from './metrics';
 export type { CompiledMetric, MetricSeries } from './metrics';
-export { resolveTimestamp, formatTimestamp, dayOf, timeOfDay, wallToEpoch, zoneOffset, isValidZone, parseDuration, formatOffset, formatTimeOfDay } from './time';
+export { resolveTimestamp, formatTimestamp, dayOf, timeOfDay, wallToEpoch, zoneOffset, isValidZone, parseDuration, formatOffset, formatTimeOfDay, formatTimeAs, formatElapsed, TIME_FORMATS, type TimeFormat } from './time';
 export {
   LineSplitter, webSocketSource, eventSourceSource, readableStreamSource, customSource, connectSource,
 } from './stream';

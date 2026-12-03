@@ -206,3 +206,48 @@ describe('editing and extra filters', () => {
     expect(msgs({ excludeText: ['0x40'] })).toEqual(['a', 'b', 'c']);
   });
 });
+
+describe('fields and formats present', () => {
+  it('records the fields with a value and the matched formats, reset by load', () => {
+    const s = new LogStore(custom);
+    s.load(['E 0x21 09:00:00 boom', 'not a demo line']);
+    expect([...s.formatsPresent]).toEqual(['demo']);
+    expect(s.fieldsPresent.has('app')).toBe(true);
+    expect(s.fieldsPresent.has('thread')).toBe(false);
+    s.load(['only unparsed']);
+    expect(s.formatsPresent.size).toBe(0);
+    expect(s.fieldsPresent.size).toBe(0);
+  });
+});
+
+describe('time formats', () => {
+  const t = Date.UTC(2026, 10, 13, 9, 14, 2, 72);
+  it('renders the common styles', async () => {
+    const { formatTimeAs, formatElapsed } = await import('../src');
+    expect(formatTimeAs(t, 'UTC', 'iso')).toBe('2026-11-13T09:14:02.072Z');
+    expect(formatTimeAs(t, 'Europe/Berlin', 'iso')).toBe('2026-11-13T10:14:02.072+01:00');
+    expect(formatTimeAs(t, 'UTC', 'datetime')).toBe('2026-11-13 09:14:02.072');
+    expect(formatTimeAs(t, 'UTC', 'time')).toBe('09:14:02.072');
+    expect(formatTimeAs(t, 'UTC', 'time-s')).toBe('09:14:02');
+    expect(formatTimeAs(t, 'UTC', 'eu')).toBe('13.11.2026 09:14:02.072');
+    expect(formatTimeAs(t, 'UTC', 'uk')).toBe('13/11/2026 09:14:02.072');
+    expect(formatTimeAs(t, 'America/New_York', 'us')).toBe('11/13/2026 4:14:02.072 AM');
+    expect(formatTimeAs(t, 'UTC', 'syslog')).toBe('Nov 13 09:14:02.072');
+    expect(formatTimeAs(t, 'UTC', 'clf')).toBe('13/Nov/2026:09:14:02 +0000');
+    expect(formatTimeAs(t, 'UTC', 'epoch')).toBe('1794561242.072');
+    expect(formatTimeAs(t, 'UTC', 'epoch-ms')).toBe('1794561242072');
+    expect(formatElapsed(12)).toBe('+0.012s');
+    expect(formatElapsed(62345)).toBe('+1:02.345');
+    expect(formatElapsed(3723456)).toBe('+1:02:03.456');
+  });
+  it('shows times relative to the first line and to the line before', () => {
+    const s = new LogStore(custom);
+    s.load(['E 0x21 09:00:00.000 a', 'I 0x21 09:00:01.500 b', 'garbage', 'I 0x21 09:01:03.000 c']);
+    const [a, b, , c] = s.entries;
+    expect(s.timeText(a, 'source', 'start')).toBe('+0.000s');
+    expect(s.timeText(c, 'source', 'start')).toBe('+1:03.000');
+    expect(s.timeText(c, 'source', 'previous')).toBe('+1:01.500');
+    expect(s.timeText(b, 'source', 'time-s')).toBe('09:00:01');
+    expect(s.timeText(b, 'source', 'logged')).toBe('09:00:01.500');
+  });
+});

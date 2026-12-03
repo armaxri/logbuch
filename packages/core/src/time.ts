@@ -173,3 +173,74 @@ export function formatTimeOfDay(ms: number): string {
   const p2 = (n: number) => String(n).padStart(2, '0');
   return `${p2(Math.floor(d / 3600000))}:${p2(Math.floor(d / 60000) % 60)}:${p2(Math.floor(d / 1000) % 60)}.${String(d % 1000).padStart(3, '0')}`;
 }
+
+/**
+ * How the time column shows timestamps. `logged`: as written in the log (or the zone's default style);
+ * `start` / `previous`: time since the first line of the log / since the line before.
+ */
+export type TimeFormat =
+  | 'logged' | 'iso' | 'datetime' | 'time' | 'time-s' | 'eu' | 'uk' | 'us' | 'syslog' | 'clf'
+  | 'epoch' | 'epoch-ms' | 'start' | 'previous';
+
+/** The time formats offered in the UI, with an example of each (13 Nov 2026, 09:14:02.072 UTC). */
+export const TIME_FORMATS: { id: TimeFormat; label: string; example: string }[] = [
+  { id: 'logged', label: 'As logged', example: '' },
+  { id: 'iso', label: 'ISO 8601', example: '2026-11-13T09:14:02.072Z' },
+  { id: 'datetime', label: 'Date and time', example: '2026-11-13 09:14:02.072' },
+  { id: 'time', label: 'Time only', example: '09:14:02.072' },
+  { id: 'time-s', label: 'Time, seconds', example: '09:14:02' },
+  { id: 'eu', label: 'European', example: '13.11.2026 09:14:02.072' },
+  { id: 'uk', label: 'British', example: '13/11/2026 09:14:02.072' },
+  { id: 'us', label: 'US', example: '11/13/2026 9:14:02.072 AM' },
+  { id: 'syslog', label: 'Syslog', example: 'Nov 13 09:14:02.072' },
+  { id: 'clf', label: 'Apache / nginx', example: '13/Nov/2026:09:14:02 +0000' },
+  { id: 'epoch', label: 'Unix seconds', example: '1794561242.072' },
+  { id: 'epoch-ms', label: 'Unix milliseconds', example: '1794561242072' },
+  { id: 'start', label: 'Since the first line', example: '+1:02.345' },
+  { id: 'previous', label: 'Since the line before', example: '+0.012s' },
+];
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Offset of `zone` (`utc`, `local` or IANA) at an instant, in ms. */
+function offsetIn(zone: string, epoch: number): number {
+  if (zone.toLowerCase() === 'local') return -new Date(epoch).getTimezoneOffset() * 60000;
+  if (zone.toUpperCase() === 'UTC') return 0;
+  return zoneOffset(zone, epoch);
+}
+
+/** Render an instant in one of the `TimeFormat`s (not `logged`, `start`, `previous`) in a zone. */
+export function formatTimeAs(epoch: number, zone: string, format: TimeFormat): string {
+  if (format === 'epoch') return (epoch / 1000).toFixed(3);
+  if (format === 'epoch-ms') return String(Math.round(epoch));
+  const off = offsetIn(zone, epoch);
+  const w = new Date(epoch + off);
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  const y = w.getUTCFullYear(), mo = w.getUTCMonth(), d = w.getUTCDate(), h = w.getUTCHours();
+  const hms = `${p2(h)}:${p2(w.getUTCMinutes())}:${p2(w.getUTCSeconds())}`;
+  const ms = String(w.getUTCMilliseconds()).padStart(3, '0');
+  const sign = off < 0 ? '-' : '+', a = Math.abs(off) / 60000;
+  const offText = (colon: boolean) => `${sign}${p2(Math.floor(a / 60))}${colon ? ':' : ''}${p2(a % 60)}`;
+  switch (format) {
+    case 'iso': return `${y}-${p2(mo + 1)}-${p2(d)}T${hms}.${ms}${zone.toUpperCase() === 'UTC' ? 'Z' : offText(true)}`;
+    case 'time': return `${hms}.${ms}`;
+    case 'time-s': return hms;
+    case 'eu': return `${p2(d)}.${p2(mo + 1)}.${y} ${hms}.${ms}`;
+    case 'uk': return `${p2(d)}/${p2(mo + 1)}/${y} ${hms}.${ms}`;
+    case 'us': return `${p2(mo + 1)}/${p2(d)}/${y} ${h % 12 || 12}:${hms.slice(3)}.${ms} ${h < 12 ? 'AM' : 'PM'}`;
+    case 'syslog': return `${MONTH_NAMES[mo]} ${p2(d)} ${hms}.${ms}`;
+    case 'clf': return `${p2(d)}/${MONTH_NAMES[mo]}/${y}:${hms} ${offText(false)}`;
+    default: return `${y}-${p2(mo + 1)}-${p2(d)} ${hms}.${ms}`;
+  }
+}
+
+/** A time difference as `+0.012s`, `+1:02.345` or `+1:02:03.456`. */
+export function formatElapsed(ms: number): string {
+  const sign = ms < 0 ? '-' : '+';
+  const a = Math.abs(Math.round(ms));
+  if (a < 60000) return `${sign}${(a / 1000).toFixed(3)}s`;
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  const s = `${p2(Math.floor(a / 1000) % 60)}.${String(a % 1000).padStart(3, '0')}`;
+  const m = Math.floor(a / 60000) % 60, h = Math.floor(a / 3600000);
+  return h ? `${sign}${h}:${p2(m)}:${s}` : `${sign}${m}:${s}`;
+}

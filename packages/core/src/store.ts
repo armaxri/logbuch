@@ -3,7 +3,7 @@ import { levelAlias } from './levels';
 import { displayValue, tryFormat, valueMeta } from './match';
 import { patternOf } from './patterns';
 import { compare, termMatches } from './query';
-import { formatTimeOfDay, formatTimestamp, parseDuration, resolveTimestamp, timeOfDay, zoneOffset } from './time';
+import { formatElapsed, formatTimeAs, formatTimeOfDay, formatTimestamp, parseDuration, resolveTimestamp, timeOfDay, zoneOffset, type TimeFormat } from './time';
 import type {
   CompiledFormat, FacetResult, FacetValue, FormatDefinition, LogbuchConfig, LogEntry,
   DisplayMode, QueryResult, QueryState, QueryTerm, Variant, WatchDefinition,
@@ -85,6 +85,9 @@ export class LogStore {
   lastLoadMs = 0;
   /** Names of all origins seen (see `loadSources` / `append(lines, origin)`). */
   origins = new Set<string>();
+  /** Fields that have a value in at least one entry since the last load, and the ids of the formats that matched. */
+  readonly fieldsPresent = new Set<string>();
+  readonly formatsPresent = new Set<string>();
 
   private builtins: FormatDefinition[];
   private now: () => number;
@@ -289,6 +292,7 @@ export class LogStore {
   private reset() {
     this.lines = []; this.lineOrigins = []; this.entries = []; this.nextId = 0; this.lineNo = 0; this.dropped = 0; this.loadDropped = 0;
     this.originState.clear(); this.openSpans.clear(); this.origins.clear(); this.epochKnown = null; this.liveSince = null;
+    this.fieldsPresent.clear(); this.formatsPresent.clear();
     for (const w of this.watches) w.count = 0;
   }
 
@@ -366,6 +370,10 @@ export class LogStore {
     }
     if (this.spans.length) this.applySpans(e);
     if (this.watches.length) this.applyWatches(e);
+    if (r) {
+      this.formatsPresent.add(r.fc.id);
+      for (const k in e.fields) if (e.fields[k] != null && e.fields[k] !== '') this.fieldsPresent.add(k);
+    }
     if (live && origin && this.origins.size > 1) this.insertByTime(e);
     else this.entries.push(e);
   }
@@ -686,7 +694,11 @@ export class LogStore {
   }
 
   /** Timestamp text according to `time.display` (or an override). */
-  timeText(entry: LogEntry, zone = this.config.time?.display ?? 'source'): string {
+  timeText(entry: LogEntry, zone = this.config.time?.display ?? 'source', format: TimeFormat = this.config.time?.format ?? 'logged'): string {
+    if (format !== 'logged') {
+      const t = this.formattedTime(entry, zone, format);
+      if (t != null) return t;
+    }
     if (zone === 'source' && entry.fields.time != null && this.timeOffset(entry.fields.origin)) {
       // shifted clock: the written time is no longer right – show the corrected one in the source zone
       if (entry.ts != null) {
@@ -699,6 +711,40 @@ export class LogStore {
     if (zone === 'source' || entry.ts == null) return entry.fields.time ?? '';
     return formatTimestamp(entry.ts, zone);
   }
+  /** Time of an entry in a `TimeFormat`; null when the entry has no usable time (the logged text is shown then). */
+  private formattedTime(entry: LogEntry, zone: string, format: TimeFormat): string | null {
+    if (format === 'start' || format === 'previous') {
+      const base = format === 'start' ? this.entries.find((e) => e.ts != null || e.tod != null) : this.timedBefore(entry);
+      if (!base) return entry.ts != null || entry.tod != null ? formatElapsed(0) : null;
+      const d = entry.ts != null && base.ts != null ? entry.ts - base.ts : entry.tod != null && base.tod != null ? entry.tod - base.tod : null;
+      return d == null ? null : formatElapsed(d);
+    }
+    if (entry.ts == null) {
+      if (entry.tod == null) return null;
+      if (format === 'time') return formatTimeOfDay(entry.tod);
+      if (format === 'time-s') return formatTimeOfDay(entry.tod).slice(0, 8);
+      return null;
+    }
+    const z = zone === 'source' ? entry.format?.timeZone ?? this.config.time?.sourceTimeZone ?? 'UTC' : zone;
+    return formatTimeAs(entry.ts, z, format);
+  }
+
+  /** The closest entry before `entry` (by position in the log) that has a time. */
+  private timedBefore(entry: LogEntry): LogEntry | undefined {
+    const list = this.entries;
+    let i = list.indexOf(entry, Math.max(0, this.idIndex(entry.id) - 2));
+    if (i < 0) i = list.indexOf(entry);
+    for (i--; i >= 0; i--) if (list[i].ts != null || list[i].tod != null) return list[i];
+    return undefined;
+  }
+
+  /** Approximate index of an entry id (entries are mostly ordered by id): binary search. */
+  private idIndex(id: number): number {
+    let lo = 0, hi = this.entries.length - 1;
+    while (lo <= hi) { const m = (lo + hi) >> 1; const v = this.entries[m].id; if (v === id) return m; if (v < id) lo = m + 1; else hi = m - 1; }
+    return lo;
+  }
+
 
   rowBackground(entry: LogEntry): string {
     for (const h of this.compiled.highlights) {
