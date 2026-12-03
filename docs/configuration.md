@@ -41,7 +41,7 @@ Any other group becomes an extra field (shown in the detail panel, usable in fac
 | `mappings` | `{ "*", "plain", "emoji" }` | Global mappings; format mappings win. |
 | `defaultFilters` | `{ [field]: { "exclude": string[] } }` | Parsed, but hidden until the user enables them. |
 | `facets` | `{ field, label?, search? }[]` | Filter lists in the sidebar. |
-| `columns` | `Column[]` | Table columns (see below). |
+| `columns` | `Column[]` | Table columns (see below). The table follows the log: columns whose fields no line has (e.g. thread and file:line for Python logging) are left out, and *Format* only shows when the log has more than one format. A column shown through the Columns menu or *Show column* stays (state `shownColumns`). |
 | `highlights` | `{ field, regex, flags?, background }[]` | Row background when a field matches. |
 | `maxLines` | number | Ring buffer size (default 200,000). A file with more lines is not cut silently: a banner says how many lines the log has and how many older ones were dropped, and **Load all n lines** loads it again with a limit large enough for all of them (for this load only; `viewer.loadAllLines()` in code). Live input keeps the ring buffer: the oldest lines are removed and the status bar shows **⚠ dropped n oldest · limit m**. |
 | `availableFormats` | `string[]` | Only these format ids exist; all others are hidden completely (also via the `formats` attribute). |
@@ -50,9 +50,11 @@ Any other group becomes an extra field (shown in the detail panel, usable in fac
 | `watches` | `{ name, regex, field?, flags?, color?, notify?, threshold?, absentFor? }[]` | Mark, count and report matching lines. `absentFor` (`"30s"`, `"2m"` or ms) turns a watch into a **heartbeat**: during live input it notifies when no matching line arrived for that long (once per silence; the bell controls it, on by default, and hits themselves do not notify), the list shows **⏱** and then **⚠ n s** while it is missing, and the next matching line is marked with a red line *no “heartbeat” for 42 s*. In loaded logs (files, and again after a re-parse such as a configuration change) the times of the lines are used: a matching line more than `absentFor` after the previous matching line gets the same mark, without a notification; silences measured during live input are kept across a re-parse. `logbuch:watch` is dispatched with `absent: true, silentMs`. `notify`: `true` (in the app / VS Code) or `"system"` (also an OS notification); `threshold`: only notify at ≥ n matches per minute. Shown in the sidebar with count, rate per minute, bell, previous/next hit, show-only and edit. Notification cards repeat as ×n; ✕ on a card closes it and snoozes new cards of that watch for 5 minutes (shown in the watch's tooltip), 🔕 turns its notifications off. |
 | `views` | `{ name, query?, exclude?, include?, excludeText?, hiddenColumns?, timeZone?, context? }[]` | Saved views shown in the *Views* menu. |
 | `redact` | `{ regex, replace?, flags?, name? }[]` | Redaction for exports and reports, see [Redaction](#redaction). |
-| `time` | `{ display?, sourceTimeZone?, year?, gapMs?, offsets? }` | `display`: `source`, `utc`, `local` or an IANA zone. `sourceTimeZone`: zone for timestamps without offset (default `UTC`). `offsets`: clock correction per source, see [Clock offsets](#clock-offsets). |
+| `time` | `{ display?, format?, sourceTimeZone?, year?, gapMs?, offsets? }` | `display`: `source`, `utc`, `local` or an IANA zone. `format`: style of the time column – `logged` (default, as written), `iso` (2026-11-13T09:14:02.072Z), `datetime` (2026-11-13 09:14:02.072), `time` (09:14:02.072), `time-s` (09:14:02), `eu` (13.11.2026 …), `uk` (13/11/2026 …), `us` (11/13/2026 9:14:02.072 AM), `syslog` (Nov 13 …), `clf` (13/Nov/2026:09:14:02 +0000), `epoch`, `epoch-ms`, `start` (since the first line), `previous` (since the line before); switchable in the toolbar and the menu of the time column, saved per log (`timeFormat`). Click a time to set a time anchor: later times show the difference to it (click again to remove it). `sourceTimeZone`: zone for timestamps without offset (default `UTC`). `offsets`: clock correction per source, see [Clock offsets](#clock-offsets). |
 
 ### Sharing items from the UI
+
+The sidebar sections **Watches**, **Charts** and **State machines** start folded (their headers show the count) so the filters get the room; click a header to unfold it. Adding an item unfolds its section, and folded sections are saved with the state (`collapsed`).
 
 Watches, charts (`metrics`) and state machines created or edited in the UI live in the UI state. To share them, use **Copy as JSON** in their editor or in the right-click menu of the item in the sidebar and paste the definition into the matching list of a configuration. With the attribute `config-save="<file name>"` the viewer also offers **Save to <file name>** and dispatches `logbuch:save-config` with `{ kind, item }` (`kind` is the configuration key: `watches`, `metrics` or `stateMachines`); VS Code sets it and writes the item to `logbuch.config.json` after asking. Views (`logbuch:save-view`) and formats (`logbuch:save-format`, `format: null` with `deleted: id` when a format was deleted) work the same way.
 
@@ -74,6 +76,7 @@ Watches, charts (`metrics`) and state machines created or edited in the UI live 
 | `variant` | `off`, `plain` or `emoji` (custom formats). |
 | `mappings` | `{ "*", "plain", "emoji" }` mapping sets. |
 | `samples` | Example lines (docs, tests). |
+| `columns` | Own columns for this format (same shape as the global `columns`); used instead of the global ones while it is the only format in the log. |
 
 ## Mapping
 
@@ -346,7 +349,7 @@ Logbuch shows its own context menu everywhere inside `<logbuch-viewer>` and `<lo
 | Charts (header and canvas) | Jump to the nearest line, zoom, Edit, Copy as JSON, Save to file, Add chart, Show hidden charts, Show charts, Remove / Hide. |
 | State lanes | Jump to where this state began, Next unexpected transition, zoom, Edit, Copy as JSON, Add, Show hidden, Remove / Hide. |
 | Zoom bar, charts area, its resize handle | Zoom, add or show charts and state machines, show timeline, automatic height. |
-| Table | Lines and cells as before (value, message, selection, line, range, remove lines); header: columns; blank area and *No line matches*: Open log files…, clear search or filters, go to end, select all, and the ⋯ menu as the submenu *More actions (⋯)*. |
+| Table | A line: the clicked value (Filter by / Exclude, *More for this value* ▸), the message (show only / hide similar messages), selected text (copy, search, *More* ▸), the line (Copy, *Copy as* ▸, Bookmark, note, *More for this line* ▸: charts, states, time anchor, clock, hide lines before/after, remove older lines) and always *Log*: Show this line in context, Clear filters, *Export / save* ▸ (dialog, whole log, visible lines, selected lines, reports), Clear log (undo); header: columns; blank area and *No line matches*: Open log files…, clear search or filters, go to end, select all, and the ⋯ menu as the submenu *More actions (⋯)*. |
 | Watches (sidebar and status bar) | Next / previous hit, Show only these lines, Notifications on/off, Edit, Copy as JSON, Save to file, Add watch, Show hidden watches, Remove / Hide. Hidden watches: Show again. Section header: Add watch, Show hidden watches, all notifications off, collapse. |
 | Charts and state machines (sidebar) | Show again (hidden), Edit, Copy as JSON, Save to file, Add, Show hidden, show/hide all, Remove / Hide. |
 | Bookmarks | Go to line, Add/Edit note, Colour, Copy line / note, Report, Remove note, Remove bookmark, Clear bookmarks and notes. Header: next / previous, report, collapse, clear. |

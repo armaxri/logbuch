@@ -131,6 +131,7 @@ main>*{flex:none}
 .row.match{box-shadow:inset 3px 0 0 var(--lb-hl)}
 .row.unparsed>div{grid-column:1/-1;color:var(--lb-unparsed);font-style:italic}
 .ct,.cl{cursor:pointer}
+.toolbar select.tfmt{max-width:150px}
 .ct:hover,.cl:hover{text-decoration:underline dotted}
 .anc{display:inline-block;background:var(--lb-anchor);color:var(--lb-anchor-fg);border-radius:3px;padding:0 4px;margin-right:4px;font-weight:700;font-size:11px}
 .rel{color:var(--lb-ok)}

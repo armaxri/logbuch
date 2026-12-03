@@ -1,5 +1,5 @@
 import {
-  LogStore, BUILTIN_REDACTIONS, compileRedactions, type CompiledRedaction, redactJson, redactRulesFromText, redactRulesToText, type RedactRule, collectMetrics, collectStates, compileMachine, type CompiledMachine, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, flattenTerms, formatOffset, formatTimestamp, dayOf, queryEffect, levelAlias, parseDuration, parseQueryTime, type ParsedQuery, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
+  LogStore, BUILTIN_REDACTIONS, compileRedactions, type CompiledRedaction, redactJson, redactRulesFromText, redactRulesToText, type RedactRule, collectMetrics, collectStates, compileMachine, type CompiledMachine, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, flattenTerms, formatOffset, formatTimestamp, TIME_FORMATS, type TimeFormat, dayOf, queryEffect, levelAlias, parseDuration, parseQueryTime, type ParsedQuery, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
   type CompiledMetric, type MetricDefinition, type StateMachineDefinition, stateOf,
   type ColumnDefinition, type FormatDefinition, type LogEntry, type LogSource, type LogSourceText, type LogbuchConfig,
   type BadgeStyle, type DisplayMode, type PatternDiff, type QueryResult, type QueryState, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition,
@@ -70,7 +70,11 @@ export interface ViewerState {
   showUnparsed?: boolean;
   context?: number;
   timeZone?: string;
+  /** Style of the time column (`time.format` of the config when not set). */
+  timeFormat?: TimeFormat;
   hiddenColumns?: string[];
+  /** Columns the user showed although the log has no values for them (they are hidden automatically otherwise). */
+  shownColumns?: string[];
   colWidths?: Record<string, number>;
   colOrder?: string[];
   wrap?: boolean;
@@ -139,6 +143,12 @@ export interface ViewerState {
  * `detail`, `formats`, `no-builtins`, `no-drop`, `no-theme-toggle`, `notify`, `report-bundle`, `compact-columns`,
  * `config-save`; `logbuch:select`, `logbuch:detail`, `logbuch:export`, `logbuch:state`, `logbuch:watch` …).
  */
+/** Sidebar sections that start folded: watches, charts and state machines take room before the filters. */
+const DEFAULT_COLLAPSED = ['watches', 'charts', 'states'];
+
+/** Fields computed from the line (not parsed), so a column of them is never empty. */
+const VIRTUAL_COLUMN_FIELDS: Record<string, true> = { pattern: true };
+
 export class LogbuchViewer extends HTMLElement {
   static get observedAttributes() { return ['src', 'ws', 'detail', 'config-src', 'formats', 'theme', 'sidebar', 'persist-key']; }
 
@@ -175,7 +185,10 @@ export class LogbuchViewer extends HTMLElement {
   private follow = true;
   private autoScroll = false;
   private timeZone = 'source';
+  private timeFormat: TimeFormat = 'logged';
   private hiddenColumns = new Set<string>();
+  /** Columns shown on request although no line has a value for them (see autoHidden). */
+  private shownColumns = new Set<string>();
   /** The user chose columns (ends the automatic compact set of narrow split panes). */
   private userColumns = false;
   private pending: ReturnType<typeof setTimeout> | undefined;
@@ -303,8 +316,8 @@ export class LogbuchViewer extends HTMLElement {
   private runtimeMachines: StateMachineDefinition[] = [];
   private hiddenMachines = new Set<string>();
   private badgeStyles: Record<string, BadgeStyle> = {};
-  /** Collapsed sidebar sections (ids like "watches", "charts", "facet:host"). */
-  private collapsed = new Set<string>();
+  /** Collapsed sidebar sections (ids like "watches", "charts", "facet:host"); see DEFAULT_COLLAPSED. */
+  private collapsed = new Set<string>(DEFAULT_COLLAPSED);
   private dialogs!: Dialogs;
 
   constructor() {
@@ -380,6 +393,21 @@ export class LogbuchViewer extends HTMLElement {
       this.loading = null; this.renderProgress();
     } else this.store.load(text, origin);
     this.afterLoad();
+  }
+
+  /**
+   * Show pasted text as the log. Dispatches `logbuch:paste` with `{ text }` first (cancel it to handle the text
+   * yourself); a viewer that already shows lines asks before replacing them.
+   */
+  pasteLog(text: string): void {
+    if (!this.dispatchEvent(new CustomEvent('logbuch:paste', { detail: { text }, cancelable: true, bubbles: true, composed: true }))) return;
+    const lines = text.replace(/\r/g, '').split('\n');
+    if (lines.length && lines[lines.length - 1] === '') lines.pop();
+    const go = () => { this.disconnect(); void this.load(lines); this.toast(`Pasted ${plural(lines.length, 'line')}`); };
+    if (!this.store.entries.length) { go(); return; }
+    this.dialogs.show('Replace the log?', `<p>Show the ${plural(lines.length, 'pasted line')} instead of the current ${plural(this.store.entries.length, 'line')}?</p>`,
+      '<button class="btn" data-dlg-close>Cancel</button><button class="btn on" data-replace>Replace</button>');
+    this.shadow.querySelector('[data-replace]')!.addEventListener('click', () => { this.dialogs.dismiss(); go(); });
   }
 
   /** Load several logs at once, merged by timestamp; each entry gets an `origin` field. */
@@ -540,8 +568,8 @@ export class LogbuchViewer extends HTMLElement {
     return {
       query: this.search.query || undefined, excluded: sets(this.excluded), included: sets(this.included),
       excludeText: this.excludeText.length ? [...this.excludeText] : undefined, onlyMatches: this.onlyMatches || undefined,
-      showUnparsed: this.showUnparsed ? undefined : false, context: this.context || undefined, timeZone: this.timeZone,
-      hiddenColumns: [...this.hiddenColumns], colWidths: { ...this.colWidths }, colOrder: [...this.colOrder],
+      showUnparsed: this.showUnparsed ? undefined : false, context: this.context || undefined, timeZone: this.timeZone, timeFormat: this.timeFormat,
+      hiddenColumns: [...this.hiddenColumns], shownColumns: this.shownColumns.size ? [...this.shownColumns] : undefined, colWidths: { ...this.colWidths }, colOrder: [...this.colOrder],
       wrap: this.wrap || undefined, collapseRepeats: this.collapseRepeats || undefined, timeline: this.showTimeline ? undefined : false, querySyntax: this.querySyntax ? undefined : false,
       bookmarks: this.store.entries.filter((e) => ids.has(e.id)).map((e) => {
         const color = ids.get(e.id)!, note = this.notes.get(e.id);
@@ -561,7 +589,7 @@ export class LogbuchViewer extends HTMLElement {
       states: this.showStates ? undefined : false,
       panelsHeight: this.panelsHeight,
       timeMode: this.timeMode === 'dim' ? undefined : 'hide',
-      collapsed: this.collapsed.size ? [...this.collapsed] : undefined,
+      collapsed: [...this.collapsed], // also when empty: no list means the default (DEFAULT_COLLAPSED)
       badgeStyles: Object.keys(this.badgeStyles).length ? { ...this.badgeStyles } : undefined,
       hiddenWatches: this.store.hiddenConfigWatches.length ? this.store.hiddenConfigWatches.map((w) => w.name) : undefined,
       stateMachines: this.runtimeMachines.length ? this.runtimeMachines.map((m) => structuredClone(m)) : undefined,
@@ -585,7 +613,9 @@ export class LogbuchViewer extends HTMLElement {
     this.showUnparsed = st.showUnparsed !== false;
     this.context = st.context ?? 0;
     if (st.timeZone) this.timeZone = st.timeZone;
+    if (st.timeFormat && TIME_FORMATS.some((f) => f.id === st.timeFormat)) this.timeFormat = st.timeFormat;
     if (st.hiddenColumns) { this.hiddenColumns = new Set(st.hiddenColumns); this.userColumns = true; }
+    this.shownColumns = new Set(st.shownColumns ?? []);
     this.colWidths = { ...(st.colWidths ?? {}) };
     this.colOrder = [...(st.colOrder ?? [])];
     this.setWrap(!!st.wrap);
@@ -612,7 +642,7 @@ export class LogbuchViewer extends HTMLElement {
     this.showStates = st.states !== false;
     this.panelsHeight = st.panelsHeight;
     this.timeMode = st.timeMode === 'hide' ? 'hide' : 'dim';
-    this.collapsed = new Set(st.collapsed ?? []);
+    this.collapsed = new Set(st.collapsed ?? DEFAULT_COLLAPSED);
     this.badgeStyles = { ...(st.badgeStyles ?? {}) };
     for (const n of st.hiddenWatches ?? []) this.store.setWatchHidden(n, true);
     this.runtimeMachines = (st.stateMachines ?? []).map((m) => structuredClone(m));
@@ -681,6 +711,7 @@ export class LogbuchViewer extends HTMLElement {
     let name = def.name, i = 2;
     while (this.store.watchStatus().some((w) => w.name === name)) name = `${def.name} (${i++})`;
     this.store.addWatch({ ...def, name, color });
+    this.collapsed.delete('watches'); // show what was just added
     this.stateChanged();
   }
 
@@ -1040,6 +1071,12 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   setTimeZone(zone: string): void { this.timeZone = zone; this.renderTimeSelect(); this.renderRows(); }
+
+  /** Style of the time column, e.g. `iso`, `time`, `eu`, `start` (see `TIME_FORMATS`); `logged` = as written. */
+  setTimeFormat(format: TimeFormat): void {
+    if (!TIME_FORMATS.some((f) => f.id === format)) return;
+    this.timeFormat = format; this.renderTimeSelect(); this.renderRows();
+  }
 
   /**
    * Show the line closest to a time key (epoch ms, or ms of day) without emitting
@@ -1422,6 +1459,7 @@ export class LogbuchViewer extends HTMLElement {
   private applyConfigDefaults() {
     this.excluded = this.store.defaultExcluded();
     this.timeZone = this.store.config.time?.display ?? 'source';
+    this.timeFormat = this.store.config.time?.format ?? 'logged';
     this.hiddenColumns = new Set(this.columnsAll().filter((c) => c.visible === false).map((c) => this.colKey(c)));
     this.renderTimeSelect();
   }
@@ -1474,7 +1512,8 @@ export class LogbuchViewer extends HTMLElement {
       <select class="tb-opt1" data-k="ctxSel" title="Context lines around every visible line (like grep -C)">
         <option value="0">±0</option><option value="2">±2</option><option value="5">±5</option><option value="10">±10</option><option value="25">±25</option>
       </select>
-      <select class="tb-opt1" data-k="tz" title="Time display"></select>
+      <select class="tb-opt1" data-k="tz" title="Time zone of the time column"></select>
+      <select class="tb-opt1 tfmt" data-k="tfmt" title="Time format of the time column"></select>
       <button class="btn tb-opt2" data-k="viewBtn" title="Saved views">Views ▾</button>
       <button class="btn tb-opt2" data-k="colBtn" title="Show or hide columns">Columns ▾</button>
       <button class="btn on" data-k="followBtn" title="Auto-scroll to the end (End)">Follow</button>
@@ -1558,6 +1597,15 @@ export class LogbuchViewer extends HTMLElement {
       this.disconnect();
       void this.loadFiles(ev.dataTransfer.files);
     });
+    // paste a log (Ctrl/⌘ V outside text fields): `logbuch:paste` (cancelable) first; an empty viewer loads it, otherwise ask
+    root.addEventListener('paste', (ev) => {
+      const t = ev.composedPath()[0] as HTMLElement;
+      if (this.hasAttribute('no-paste') || t?.closest?.('input, textarea, [contenteditable]')) return;
+      const text = ev.clipboardData?.getData('text/plain') ?? '';
+      if (!text.trim()) return;
+      ev.preventDefault();
+      this.pasteLog(text);
+    });
     const { q, scroller, spacer, facets, fmts, sideBtn, followBtn, tz, colBtn, actBtn, ctx, chips, hdr } = this.els;
     this.shadow.querySelector<HTMLInputElement>('[data-k="unparsed"]')!.addEventListener('change', (e) => { this.showUnparsed = (e.target as HTMLInputElement).checked; this.refresh(); });
 
@@ -1635,6 +1683,7 @@ export class LogbuchViewer extends HTMLElement {
       this.stateChanged();
     }, '[data-open-dock]');
     followBtn.addEventListener('click', () => { this.follow = !this.follow; this.syncFollow(); if (this.follow) this.toEnd(); });
+    this.els.tfmt.addEventListener('change', () => { this.setTimeFormat((this.els.tfmt as HTMLSelectElement).value as TimeFormat); this.stateChanged(); });
     tz.addEventListener('change', async () => {
       const v = (tz as HTMLSelectElement).value;
       if (v !== '__custom') { this.setTimeZone(v); this.stateChanged(); return; }
@@ -1747,6 +1796,8 @@ export class LogbuchViewer extends HTMLElement {
       }
       // a clicked line must not scroll away with new live lines
       if (this.follow) { this.follow = false; this.syncFollow(); }
+      // a plain click on a time sets or removes a time anchor: later times show the difference to it
+      if (target.closest('.ct') && !e.unparsed && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !this.tableTextSelected()) this.toggleAnchor(e);
       this.clickSelect(i, ev);
       scroller.focus({ preventScroll: true });
     });
@@ -1755,8 +1806,7 @@ export class LogbuchViewer extends HTMLElement {
       const row = target.closest<HTMLElement>('.row');
       if (!row || !this.result) return;
       const e = this.result.view[+row.dataset.i!];
-      if (target.closest('.ct') && !e.unparsed) this.toggleAnchor(e);
-      else if (target.closest('.cl') && e.fields.file) this.openSource(e);
+      if (target.closest('.cl') && e.fields.file) this.openSource(e);
     });
     hdr.addEventListener('dblclick', (ev) => {
       const rz = (ev.target as HTMLElement).closest<HTMLElement>('.rz');
@@ -2215,6 +2265,7 @@ export class LogbuchViewer extends HTMLElement {
     if ((this.store.config.metrics ?? []).some((m) => m.name === def.name)) this.hiddenMetrics.add(def.name);
     else this.hiddenMetrics.delete(def.name);
     this.showCharts = true;
+    this.collapsed.delete('charts');
     this.renderCharts(); this.stateChanged();
   }
 
@@ -2313,6 +2364,7 @@ export class LogbuchViewer extends HTMLElement {
     if ((this.store.config.stateMachines ?? []).some((m) => m.name === def.name)) this.hiddenMachines.add(def.name);
     else this.hiddenMachines.delete(def.name);
     this.showStates = true;
+    this.collapsed.delete('states');
     this.renderCharts(); this.stateChanged();
   }
 
@@ -2805,6 +2857,13 @@ export class LogbuchViewer extends HTMLElement {
     if (!zones.includes(this.timeZone)) zones.push(this.timeZone);
     const label = (z: string) => z === 'source' ? 'Time: as logged' : z === 'utc' ? 'Time: UTC' : z === 'local' ? 'Time: local' : `Time: ${z}`;
     tz.innerHTML = zones.map((z) => `<option value="${esc(z)}" ${z === this.timeZone ? 'selected' : ''}>${esc(label(z))}</option>`).join('') + '<option value="__custom">Other zone…</option>';
+    const tf = this.els.tfmt as HTMLSelectElement;
+    tf.innerHTML = TIME_FORMATS.map((f) => `<option value="${f.id}" ${f.id === this.timeFormat ? 'selected' : ''}>${esc(f.example ? `${f.label} · ${f.example}` : `Format: ${f.label.toLowerCase()}`)}</option>`).join('');
+  }
+
+  /** Time format choices for menus (column header, ⋯ in narrow layouts). */
+  private timeFormatMenu(): MenuItem[] {
+    return TIME_FORMATS.map((f) => ({ label: f.label, hint: f.example || undefined, checked: f.id === this.timeFormat, action: () => { this.setTimeFormat(f.id); this.stateChanged(); } }));
   }
 
   private renderFormats() {
@@ -2917,13 +2976,38 @@ export class LogbuchViewer extends HTMLElement {
     this.refresh();
   }
 
-  private columnsAll(): ColumnDefinition[] { return this.store.config.columns ?? []; }
+  /** The columns of the only format in the log (`formats[].columns`), else the global `columns`. */
+  private columnsAll(): ColumnDefinition[] {
+    const fmts = this.store.formatsPresent;
+    if (fmts.size === 1) {
+      const [id] = fmts;
+      const own = this.store.compiled.slots.find((s) => s.def.id === id)?.def.columns;
+      if (own?.length) return own;
+    }
+    return this.store.config.columns ?? [];
+  }
   private colKey(c: ColumnDefinition) { return c.field ?? c.template ?? c.label ?? ''; }
   private columns(): ColumnDefinition[] {
     const all = this.columnsAll();
     const byKey = new Map(all.map((c) => [this.colKey(c), c]));
     const compact = this.compactColumns();
-    return this.orderedKeys(all.map((c) => this.colKey(c))).map((k) => byKey.get(k)!).filter((c) => !this.hiddenColumns.has(this.colKey(c)) && (!compact || compact.has(this.colKey(c))));
+    return this.orderedKeys(all.map((c) => this.colKey(c))).map((k) => byKey.get(k)!)
+      .filter((c) => !this.hiddenColumns.has(this.colKey(c)) && !this.autoHidden(c) && (!compact || compact.has(this.colKey(c))));
+  }
+
+  /**
+   * Columns follow the log: a column whose fields no line has (thread, file:line for Python logging …) is left out,
+   * and Format only shows when the log has more than one format. The message column always stays; columns the user
+   * showed explicitly stay as well (`shownColumns`).
+   */
+  private autoHidden(c: ColumnDefinition): boolean {
+    const key = this.colKey(c);
+    if (this.shownColumns.has(key) || c.field === 'msg' || c.field === 'origin' || !this.store.entries.length) return false;
+    if (c.field === 'fmt') return this.store.formatsPresent.size <= 1;
+    const present = this.store.fieldsPresent;
+    if (c.field) return !(c.field in VIRTUAL_COLUMN_FIELDS) && !present.has(c.field);
+    const refs = [...(c.template ?? '').matchAll(/\{([^}]+)\}/g)].map((m) => m[1]);
+    return refs.length > 0 && !refs.some((f) => present.has(f));
   }
 
   /**
@@ -3019,7 +3103,7 @@ export class LogbuchViewer extends HTMLElement {
         const d = e.ts != null && a.ts != null ? e.ts - a.ts : e.tod != null && a.tod != null ? e.tod - a.tod : null;
         if (d != null) return `+${(d / 1000).toFixed(3)}s`;
       }
-      return this.store.timeText(e, this.timeZone);
+      return this.store.timeText(e, this.timeZone, this.timeFormat);
     }
     if (c.template) return fillTemplate(c.template, e.fields).replace(/^:|:$/g, '');
     if (c.mapped === false && !this.modeOf(c.field!)) return v ?? '';
@@ -3051,7 +3135,7 @@ export class LogbuchViewer extends HTMLElement {
         const inner = ai >= 0 && this.anchors[ai] === e ? `<span class="anc">${ai + 1}</span>${this.hl(txt)}` : txt.startsWith('+') && ai >= 0 ? `<span class="rel">${esc(txt)}</span>` : this.hl(txt);
         const off = this.store.timeOffset(e.fields.origin);
         const mark = off ? `<span class="toff">⇄</span>` : '';
-        const tip = off ? `Clock of ${e.fields.origin ?? 'this log'} shifted by ${formatOffset(off)} – logged: ${e.fields.time ?? ''}` : 'Double-click: set or remove a time anchor';
+        const tip = off ? `Clock of ${e.fields.origin ?? 'this log'} shifted by ${formatOffset(off)} – logged: ${e.fields.time ?? ''}` : 'Click: set or remove a time anchor (later times show the difference to it)';
         return `<div role="gridcell" class="ct" data-c="${ci}" title="${esc(tip)}">${mark}${inner}</div>`;
       }
       default: {
@@ -4267,7 +4351,7 @@ export class LogbuchViewer extends HTMLElement {
       const hiddenCol = col && !this.columns().includes(col);
       return [{ heading: `${this.fieldLabel(f)}: ${short(this.store.display(e, f, v), 28)}` }, ...this.valueItems(e, f, v, f === 'file'),
         { label: 'Copy field name', action: () => this.copy(f, 'field name') },
-        ...(hiddenCol ? [{ label: `Show column “${col.label ?? f}”`, action: () => { this.takeColumns(); this.hiddenColumns.delete(this.colKey(col)); this.renderHeader(); this.renderRows(); this.stateChanged(); } }] : []),
+        ...(hiddenCol ? [{ label: `Show column “${col.label ?? f}”`, action: () => { this.takeColumns(); this.hiddenColumns.delete(this.colKey(col)); if (this.autoHidden(col)) this.shownColumns.add(this.colKey(col)); this.renderHeader(); this.renderRows(); this.stateChanged(); } }] : []),
         { sep: true }, ...this.lineItems(e)];
     }
     if (tr) return [{ label: 'Copy this row', action: () => this.copy(tr.innerText.replace(/\t/g, ': ').trim(), 'row') }, { sep: true }, ...this.lineItems(e)];
@@ -4367,6 +4451,10 @@ export class LogbuchViewer extends HTMLElement {
     return sel?.toString().trim() ?? '';
   }
 
+  /**
+   * Right-click on a line. Kept short: the common actions at the top level, the rest in submenus, and always a
+   * “Log” group at the end (clear filters, export, clear log).
+   */
   private rowMenu(e: LogEntry, col?: ColumnDefinition): MenuItem[] {
     const items: MenuItem[] = [];
     const targets = this.targetEntries(e);
@@ -4374,57 +4462,93 @@ export class LogbuchViewer extends HTMLElement {
     const lines = n > 1 ? `${n} lines` : 'line';
     const text = this.selectedText();
 
-    if (text) items.push(...this.selectionItems(text), { sep: true });
+    if (text) {
+      const [head, copy, search, ...more] = this.selectionItems(text);
+      items.push(head, copy, search, { label: 'More for the selection', submenu: more }, { sep: true });
+    }
 
     // the clicked value
     const field = col?.render === 'location' ? 'file' : col?.field;
     const value = field ? e.fields[field] : undefined;
     if (!e.unparsed && col && col.render !== 'time' && field && value != null && field !== 'msg') {
       const shown = this.store.display(e, field, value, this.modeOf(field));
-      items.push({ heading: `${this.fieldLabel(field)}: ${short(shown, 28)}` }, ...this.valueItems(e, field, value, col.render === 'location'));
-      items.push({ sep: true });
+      const [only, exclude, ...more] = this.valueItems(e, field, value, false);
+      items.push({ heading: `${this.fieldLabel(field)}: ${short(shown, 28)}` }, only, exclude);
+      if (col.render === 'location' && e.fields.file) items.push({ label: 'Open source location', hint: 'Double-click', action: () => this.openSource(e) });
+      items.push({ label: 'More for this value', submenu: more }, { sep: true });
     } else if (!e.unparsed && field === 'msg' && value) {
       items.push({ heading: 'Message' },
-        { label: 'Hide lines with this message', action: () => { this.excludeText.push(value); this.refresh(); } },
         { label: 'Show only similar messages', hint: 'pattern', action: () => { this.included.pattern = new Set([this.store.value(e, 'pattern')!]); this.refresh(); } },
         { label: 'Hide similar messages', hint: 'pattern', action: () => this.excludeValue('pattern', this.store.value(e, 'pattern')!) },
-        { label: 'Search for this message', action: () => this.setSearch(value) },
-        { label: 'Copy message', action: () => this.copy(value, 'message') },
+        { label: 'More for this message', submenu: [
+          { label: 'Hide lines with exactly this message', action: () => { this.excludeText.push(value); this.refresh(); } },
+          { label: 'Search for this message', action: () => this.setSearch(value) },
+          { label: 'Copy message', action: () => this.copy(value, 'message') },
+        ] },
         { sep: true });
     } else if (e.unparsed) {
       items.push({ heading: 'Unparsed line' },
         { label: 'Hide lines like this', action: () => { this.excludeText.push(e.raw); this.refresh(); } },
         { label: 'Create a format from this line…', action: () => this.formatStudio(this.unparsedSamples(e)) },
         { sep: true });
-    } else if (e.format && (this.userConfig.formats ?? []).some((f) => f.id === e.format!.id && (f.kind ?? 'regex') === 'regex')) {
-      items.push({ label: `Edit format “${e.format.name}” in the studio…`, action: () => this.formatStudio([e.raw.split('\n')[0], ...this.sampleLines(e.format!.id)], this.userConfig.formats!.find((f) => f.id === e.format!.id)) }, { sep: true });
     }
 
     // line(s)
+    const more: MenuItem[] = [
+      this.chartMenu(e),
+      this.stateMenu(e),
+      { label: this.anchors.includes(e) ? 'Remove time anchor' : 'Set time anchor', hint: 'Click the time', disabled: e.unparsed, action: () => this.toggleAnchor(e) },
+      ...this.clockMenu(e),
+      ...(this.notes.has(e.id) ? [{ label: 'Remove note', action: () => this.setNote(e, null) }] : []),
+      ...(e.format && !e.unparsed && (this.userConfig.formats ?? []).some((f) => f.id === e.format!.id && (f.kind ?? 'regex') === 'regex')
+        ? [{ label: `Edit format “${e.format.name}”…`, action: () => this.formatStudio([e.raw.split('\n')[0], ...this.sampleLines(e.format!.id)], this.userConfig.formats!.find((f) => f.id === e.format!.id)) }] : []),
+      { sep: true },
+      { label: 'Hide lines before this', action: () => { this.range.from = e; this.refresh(); } },
+      { label: 'Hide lines after this', action: () => { this.range.to = e; this.follow = false; this.syncFollow(); this.refresh(); } },
+      ...this.removeMenu(e).submenu!.slice(0, 1),
+    ];
     items.push(
       { heading: n > 1 ? `${n} selected lines` : 'Line' },
       { label: `Copy ${lines}`, hint: 'Ctrl+C', action: () => this.copy(targets.map((x) => x.raw).join('\n'), lines) },
-      { label: `Copy ${lines} as shown`, action: () => this.copy(this.asShown(targets).trimEnd(), `${lines} as shown`) },
-      { label: `Copy ${lines} as JSON`, action: () => this.copy(this.asJson(targets), `${lines} as JSON`) },
+      { label: 'Copy as', submenu: [
+        { label: `Copy ${lines} as shown`, action: () => this.copy(this.asShown(targets).trimEnd(), `${lines} as shown`) },
+        { label: `Copy ${lines} as JSON`, action: () => this.copy(this.asJson(targets), `${lines} as JSON`) },
+      ] },
       this.colorMenu(n > 1 ? `Bookmark ${n} lines` : 'Bookmark', this.bookmarks.get(e.id), (c) => this.setBookmark(targets, c), 'Remove bookmark', 'M'),
       { label: this.notes.has(e.id) ? 'Edit note…' : 'Add note…', hint: 'N', action: () => this.editNote(e) },
-      this.chartMenu(e),
-      this.stateMenu(e),
-      ...this.clockMenu(e),
-      ...(this.notes.has(e.id) ? [{ label: 'Remove note', action: () => this.setNote(e, null) }] : []),
-      { label: this.anchors.includes(e) ? 'Remove time anchor' : 'Set time anchor', hint: 'Dbl-click time', disabled: e.unparsed, action: () => this.toggleAnchor(e) },
-    );
-    if (this.hasFilters()) items.push({ label: 'Show in context (clear filters)', action: () => this.showInContext(e) });
-    items.push(
+      { label: 'More for this line', submenu: more },
       { sep: true },
-      { heading: 'Range' },
-      { label: 'Hide lines before this', action: () => { this.range.from = e; this.refresh(); } },
-      { label: 'Hide lines after this', action: () => { this.range.to = e; this.follow = false; this.syncFollow(); this.refresh(); } },
-      { label: 'Clear filters', disabled: !this.hasFilters(), action: () => this.clearFilters() },
-      { sep: true },
-      this.removeMenu(e),
+      ...this.logItems(e),
     );
     return items;
+  }
+
+  /** The “Log” group of the line and table menus: filters, export, clear. */
+  private logItems(e?: LogEntry): MenuItem[] {
+    const filtered = this.hasFilters();
+    return [
+      { heading: 'Log' },
+      ...(filtered && e ? [{ label: 'Show this line in context', hint: 'clears filters', action: () => this.showInContext(e) }] : []),
+      { label: 'Clear filters', disabled: !filtered, hint: filtered ? undefined : 'none set', action: () => this.clearFilters() },
+      this.exportMenu(),
+      { label: `Clear log (${fmtN(this.store.entries.length)} lines)`, hint: 'undo', disabled: !this.store.entries.length, action: () => this.clearWithUndo() },
+    ];
+  }
+
+  /** Export submenu: the dialog, the common quick exports and the report. */
+  private exportMenu(): MenuItem {
+    const sel = this.selection.size;
+    return { label: 'Export / save', submenu: [
+      { label: 'Export… (format, lines, redaction)', action: () => this.showExportDialog() },
+      { label: 'Save whole log (.log)', action: () => this.export('raw', 'all') },
+      { label: 'Save visible lines (.log)', action: () => this.export('raw', 'visible') },
+      { label: 'Save visible as shown (.tsv)', action: () => this.export('shown', 'visible') },
+      { label: 'Save visible as JSON', action: () => this.export('json', 'visible') },
+      ...(sel ? [{ label: `Save selected lines (${fmtN(sel)})`, action: () => this.export('raw', 'selected') }] : []),
+      { sep: true },
+      { label: 'Report: notes & bookmarks (.md)', action: () => void this.exportReport('md') },
+      { label: 'Report: interactive page (.html)', action: () => void this.exportReport('html') },
+    ] };
   }
 
   /** Time key of the line to align a source with: the selected line of another source, or the time a split pane synced to. */
@@ -4554,19 +4678,23 @@ export class LogbuchViewer extends HTMLElement {
       if (col.render === 'badge' || col.render === 'tag') items.push(this.badgeMenu(col));
       if (col.field && !['time', 'level'].includes(col.render ?? '') && col.render !== 'badge' && col.render !== 'time') items.push(this.displayMenu(col.field));
       if ((col.field === 'duration' || col.field === 'span') && this.store.spanNames.length) items.push({ label: 'Span analysis…', action: () => this.showSpans() });
+      if (col.render === 'time') {
+        items.push({ label: 'Time format', submenu: this.timeFormatMenu() });
+        if (this.anchors.length) items.push({ label: `Remove time anchors (${this.anchors.length})`, action: () => { this.anchors = []; this.renderRows(); this.renderStatus(); this.stateChanged(); } });
+      }
       items.push({ sep: true });
     }
     items.push({ heading: this.compactColumns() ? 'Columns (compact for this narrow pane)' : 'Columns' });
     for (const c of this.columnsAll()) {
       const k = this.colKey(c);
       const shown = this.columns().includes(c);
-      items.push({ label: c.label ?? c.field ?? k, checked: shown, action: () => {
+      items.push({ label: `${c.label ?? c.field ?? k}${!shown && this.autoHidden(c) ? ' (no values in this log)' : ''}`, checked: shown, action: () => {
         this.takeColumns();
-        if (!shown) { this.hiddenColumns.delete(k); this.renderHeader(); this.renderRows(); this.stateChanged(); } else this.hideColumn(k);
+        if (!shown) { this.hiddenColumns.delete(k); if (this.autoHidden(c)) this.shownColumns.add(k); this.renderHeader(); this.renderRows(); this.stateChanged(); } else this.hideColumn(k);
       } });
     }
     items.push({ sep: true },
-      { label: 'Show all columns', action: () => { this.userColumns = true; this.hiddenColumns.clear(); this.renderHeader(); this.renderRows(); this.stateChanged(); } },
+      { label: 'Show all columns', action: () => { this.userColumns = true; this.hiddenColumns.clear(); for (const c of this.columnsAll()) this.shownColumns.add(this.colKey(c)); this.renderHeader(); this.renderRows(); this.stateChanged(); } },
       { label: 'Reset widths and order', disabled: !Object.keys(this.colWidths).length && !this.colOrder.length, action: () => { this.colWidths = {}; this.colOrder = []; this.renderHeader(); this.renderRows(); this.stateChanged(); } },
       { label: 'Wrap long messages (3 lines)', checked: this.wrap, action: () => { this.setWrap(!this.wrap); this.stateChanged(); } });
     return items;
@@ -4575,7 +4703,7 @@ export class LogbuchViewer extends HTMLElement {
   private hideColumn(k: string) {
     this.takeColumns();
     if (k === 'origin') this.userHiddenOrigin = true;
-    this.hiddenColumns.add(k);
+    this.hiddenColumns.add(k); this.shownColumns.delete(k);
     this.renderHeader(); this.renderRows(); this.stateChanged();
   }
 
@@ -4728,6 +4856,7 @@ export class LogbuchViewer extends HTMLElement {
     const fromSelect = (sel: HTMLSelectElement) => this.selectMenu(sel);
     if (hidden(ctxSel)) items.push({ label: `Context lines: ${ctxSel.selectedOptions[0]?.text ?? '±0'}`, submenu: fromSelect(ctxSel) });
     if (hidden(tz)) items.push({ label: tz.selectedOptions[0]?.text ?? 'Time', submenu: fromSelect(tz) });
+    if (hidden(this.els.tfmt)) items.push({ label: 'Time format', submenu: this.timeFormatMenu() });
     return items.length ? [{ heading: 'Toolbar' }, ...items, { sep: true }] : [];
   }
 
@@ -4803,7 +4932,7 @@ export class LogbuchViewer extends HTMLElement {
     const keys: [string, string][] = [
       ['Ctrl/⌘ F', 'search · level:error -module:mqtt -"text" /re/'], ['Query', 'status:>=500 · level:>=warn · time:>09:12 · a OR b · ( … ) · -( … )'], ['Timeline', 'click: jump · drag: time filter · dbl-click: reset'], ['Enter / ⇧ Enter', 'next / previous match'], ['↑ ↓ PgUp PgDn', 'move selection (⇧ extends)'],
       ['Ctrl/⌘ click, ⇧ click', 'multi-select'], ['Ctrl/⌘ C', 'copy selected lines'], ['Ctrl/⌘ A', 'select all visible lines'],
-      ['Alt click a value', 'filter by that value'], ['Double-click time / location', 'time anchor / open source'], ['M', 'bookmark'], ['N', 'note on the line'], ['F2 / ⇧ F2', 'next / previous bookmark'], ['E / ⇧ E', 'next / previous error'], ['W / ⇧ W', 'next / previous warning'], ['H / ⇧ H', 'next / previous hit of the current watch (last used in the Watches list)'], ['Ctrl/⌘ G', 'go to line number or time'], ['P', 'pause / resume live input'],
+      ['Alt click a value', 'filter by that value'], ['Click a time', 'set or remove a time anchor'], ['Double-click a location', 'open the source'], ['M', 'bookmark'], ['N', 'note on the line'], ['F2 / ⇧ F2', 'next / previous bookmark'], ['E / ⇧ E', 'next / previous error'], ['W / ⇧ W', 'next / previous warning'], ['H / ⇧ H', 'next / previous hit of the current watch (last used in the Watches list)'], ['Ctrl/⌘ G', 'go to line number or time'], ['P', 'pause / resume live input'],
       ['Home / End', 'top / end and follow'], ['Esc', 'close menu, panel or selection'], ['Right-click / long press', 'own context menu everywhere (text fields: cut, copy, paste)'], ['Shift+F10 / menu key', 'context menu of the focused element – in the table: of the selected line'],
     ];
     this.dialogs.show('Keyboard shortcuts', `<div class="help">${keys.map(([k, v]) => `<kbd>${esc(k)}</kbd><span>${esc(v)}</span>`).join('')}</div>`);
