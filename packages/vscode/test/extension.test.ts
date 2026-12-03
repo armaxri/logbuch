@@ -37,6 +37,58 @@ describe('package.json contributions', () => {
   });
 });
 
+describe('configuration', () => {
+  it('loads the log when logbuch.config is set in the settings (a read-only proxy in VS Code)', async () => {
+    mock.settings['logbuch.config'] = { mappings: { plain: { app: { values: { '0x21': 'mqtt' } } } } };
+    const file = path.join(dir, 'a.log');
+    fs.writeFileSync(file, 'one\n');
+    const panel = await openEditor(file);
+    await panel.send({ type: 'ready' });
+    expect(ofType(panel, 'config')[0].config.mappings.plain.app.values['0x21']).toBe('mqtt');
+    expect(ofType(panel, 'load')[0].lines).toEqual(['one']);
+  });
+});
+
+describe('Toggle Logbuch', () => {
+  const openWith = () => mock.executed.filter((a) => a[0] === 'vscode.openWith').at(-1)!.slice(0, 3);
+  const editorOf = (uri: Uri, text: string, isDirty = false) => { mock.textEditor = { document: { uri, isDirty, getText: () => text } }; };
+
+  it('opens any text file in Logbuch and replaces the text tab', async () => {
+    const file = path.join(dir, 'notes.md');
+    fs.writeFileSync(file, 'a\nb\n');
+    editorOf(Uri.file(file), 'a\nb\n');
+    await mock.commands['logbuch.toggle']();
+    const panel = mock.panels.at(-1)!;
+    await panel.send({ type: 'ready' });
+    expect(ofType(panel, 'load')[0].lines).toEqual(['a', 'b']);
+    expect(mock.closedTabs).toHaveLength(1);
+  });
+
+  it('uses the custom editor for claimed files and switches back to text', async () => {
+    const file = path.join(dir, 'a.log');
+    fs.writeFileSync(file, 'x\n');
+    editorOf(Uri.file(file), 'x\n');
+    await mock.commands['logbuch.toggle']();
+    expect(openWith()).toEqual(['vscode.openWith', Uri.file(file), 'logbuch.viewer']);
+    mock.textEditor = undefined;
+    const panel = await openEditor(file);
+    let disposed = false;
+    panel.onDidDispose(() => { disposed = true; });
+    await mock.commands['logbuch.toggle']();
+    expect(openWith()).toEqual(['vscode.openWith', Uri.file(file), 'default']);
+    expect(disposed).toBe(true);
+  });
+
+  it('shows an untitled buffer and keeps its tab', async () => {
+    editorOf(new Uri('untitled', 'Untitled-1'), 'pasted line\n', true);
+    await mock.commands['logbuch.toggle']();
+    const panel = mock.panels.at(-1)!;
+    await panel.send({ type: 'ready' });
+    expect(ofType(panel, 'load')[0].lines).toEqual(['pasted line']);
+    expect(mock.closedTabs).toHaveLength(0);
+  });
+});
+
 describe('following files', () => {
   it('decodes appended UTF-8 split inside a character', async () => {
     const file = path.join(dir, 'a.log');

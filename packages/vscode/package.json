@@ -27,6 +27,7 @@
   "main": "./dist/extension.js",
   "activationEvents": [
     "onCommand:logbuch.openFile",
+    "onCommand:logbuch.toggle",
     "onCommand:logbuch.openMerged",
     "onCommand:logbuch.openRotated",
     "onCommand:logbuch.openSideBySide",
@@ -68,6 +69,11 @@
       {
         "command": "logbuch.open",
         "title": "Open with Logbuch",
+        "category": "Logbuch"
+      },
+      {
+        "command": "logbuch.toggle",
+        "title": "Toggle Log View (Text ↔ Logbuch)",
         "category": "Logbuch"
       },
       {

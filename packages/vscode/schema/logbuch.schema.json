@@ -205,6 +205,10 @@
           "type": "string",
           "description": "Lines matching this regex are attached to the previous entry."
         },
+        "columns": {
+          "$ref": "#/properties/columns",
+          "description": "Columns for logs of this format; they replace the global columns while it is the only format in the log."
+        },
         "block": {
           "type": "object",
           "required": [
@@ -465,6 +469,11 @@
         "display": {
           "type": "string",
           "description": "source, utc, local or an IANA zone"
+        },
+        "format": {
+          "type": "string",
+          "enum": ["logged", "iso", "datetime", "time", "time-s", "eu", "uk", "us", "syslog", "clf", "epoch", "epoch-ms", "start", "previous"],
+          "description": "Style of the time column: logged (as written, default), ISO 8601, date and time, time only, European, British, US, syslog, Apache/nginx, Unix seconds/milliseconds, since the first line, since the line before"
         },
         "sourceTimeZone": {
           "type": "string"

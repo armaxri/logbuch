@@ -49,7 +49,11 @@ export const mock = {
   workspaceFolder: undefined as { uri: Uri; name: string; index: number } | undefined,
   trusted: true,
   remoteFiles: new Map<string, Uint8Array>(),
+  /** The active text editor (`window.activeTextEditor`) and the tabs closed through `tabGroups.close`. */
+  textEditor: undefined as { document: { uri: Uri; isDirty: boolean; getText(): string }; viewColumn?: number } | undefined,
+  closedTabs: [] as unknown[],
   reset(ws?: string) {
+    this.textEditor = undefined; this.closedTabs = [];
     this.provider = undefined; this.commands = {}; this.executed = []; this.panels = []; this.notices = [];
     this.answers = []; this.quickPicks = []; this.inputs = []; this.openDialog = []; this.settings = {}; this.trusted = true;
     this.remoteFiles = new Map();
@@ -98,12 +102,17 @@ export class Selection { constructor(readonly anchor: Position, readonly active:
 export class Range { constructor(readonly start: Position, readonly end: Position) {} }
 export class EventEmitter<T> { private l: ((e: T) => void)[] = []; event = (h: (e: T) => void) => { this.l.push(h); return disposable; }; fire(e: T) { this.l.forEach((h) => h(e)); } dispose() {} }
 
+const readOnly = (v: unknown): unknown => (v && typeof v === 'object'
+  ? new Proxy(v, { get: (t, k) => readOnly(Reflect.get(t, k)), set: () => { throw new Error('read-only setting'); } })
+  : v);
+
 export const workspace = {
   get isTrusted() { return mock.trusted; },
   get workspaceFolders() { return mock.workspaceFolder ? [mock.workspaceFolder] : undefined; },
   getWorkspaceFolder: (u: Uri) => (mock.workspaceFolder && u?.scheme === 'file' && u.fsPath.startsWith(mock.workspaceFolder.uri.fsPath) ? mock.workspaceFolder : undefined),
   getConfiguration: (section = '') => ({
-    get: (k: string, d?: unknown) => { const key = section ? `${section}.${k}` : k; return key in mock.settings ? mock.settings[key] : d; },
+    // like VS Code: object values come back as read-only proxies (structuredClone cannot copy them)
+    get: (k: string, d?: unknown) => { const key = section ? `${section}.${k}` : k; return readOnly(key in mock.settings ? mock.settings[key] : d); },
     update: async (k: string, v: unknown) => { mock.settings[section ? `${section}.${k}` : k] = v; },
   }),
   fs: {
@@ -116,6 +125,7 @@ export const workspace = {
   onDidGrantWorkspaceTrust: noop,
   asRelativePath: (u: Uri | string) => (typeof u === 'string' ? u : mock.workspaceFolder ? path.relative(mock.workspaceFolder.uri.fsPath, u.fsPath) : u.fsPath),
   findFiles: async () => [],
+  get textDocuments() { return mock.textEditor ? [mock.textEditor.document] : []; },
 };
 
 export const window = {
@@ -131,7 +141,11 @@ export const window = {
   showTextDocument: async () => ({ selection: undefined, revealRange() {} }),
   createWebviewPanel: (_t: string, title: string) => makePanel(title),
   createOutputChannel: () => ({ appendLine() {}, show() {}, dispose() {} }),
-  get activeTextEditor() { return undefined; },
+  get activeTextEditor() { return mock.textEditor; },
+  tabGroups: {
+    activeTabGroup: { get activeTab() { return mock.textEditor && { label: path.basename(mock.textEditor.document.uri.path) }; } },
+    close: async (t: unknown) => { mock.closedTabs.push(t); return true; },
+  },
 };
 
 export const commands = {

@@ -25,7 +25,7 @@ class LogDocument implements vscode.CustomDocument {
 let details: DetailsViewProvider;
 let activeUris: vscode.Uri[] | undefined;
 /** The Logbuch panel that is active (commands and keybindings act on it); `logbuch.active` mirrors it. */
-interface ActiveViewer { panel: vscode.WebviewPanel; post(msg: unknown): void; pickCompare(): Promise<void> }
+interface ActiveViewer { panel: vscode.WebviewPanel; uris: vscode.Uri[]; post(msg: unknown): void; pickCompare(): Promise<void> }
 let activeViewer: ActiveViewer | undefined;
 const setActive = (v: ActiveViewer | undefined) => {
   activeViewer = v;
@@ -71,6 +71,7 @@ export function activate(context: vscode.ExtensionContext) {
       const panel = vscode.window.createWebviewPanel(VIEW_TYPE + '.file', `⚓ ${path.basename(picked[0].fsPath)}`, vscode.ViewColumn.Active, { retainContextWhenHidden: true });
       attachViewer(context, panel, picked);
     }),
+    vscode.commands.registerCommand('logbuch.toggle', () => toggleLogbuch(context)),
     vscode.commands.registerCommand('logbuch.reopenAsText', () => {
       const uri = activeUris?.[0];
       if (uri) vscode.commands.executeCommand('vscode.openWith', uri, 'default');
@@ -127,7 +128,9 @@ async function openWorkspaceConfig(doc?: vscode.Uri) {
 async function resolveConfig(doc?: vscode.Uri): Promise<{ config: LogbuchConfig; errors: string[]; files: vscode.Uri[] }> {
   const errors: string[] = [];
   const files: vscode.Uri[] = [];
-  const settings = vscode.workspace.getConfiguration('logbuch', doc).get<LogbuchConfig>('config') ?? {};
+  // A plain copy: VS Code hands out settings as read-only proxies, which structuredClone (resolveExternalMappings)
+  // cannot copy (DataCloneError). Settings are JSON, so a JSON round trip is lossless.
+  const settings = JSON.parse(JSON.stringify(vscode.workspace.getConfiguration('logbuch', doc).get<LogbuchConfig>('config') ?? {})) as LogbuchConfig;
   const base = configFolder(doc)?.uri;
   let config = (await resolveExternalMappings(settings, (p) => readText(base ? vscode.Uri.joinPath(base, p) : vscode.Uri.file(p)))).config;
   const folder = configFolder(doc);
@@ -254,6 +257,42 @@ async function removeItem(doc: vscode.Uri | undefined, list: ConfigList, key: st
   return true;
 }
 
+/** File names the Logbuch custom editor is registered for (package.json `customEditors[0].selector`). */
+const CLAIMED = /\.(log|txt|gz|zip|tgz|tar)$|\.log\./i;
+
+/**
+ * Toggle Logbuch: switch the active text editor to Logbuch – any text file, also ones the custom editor does not claim
+ * and untitled buffers – and Logbuch back to the text editor. The tab is replaced unless it has unsaved changes.
+ */
+async function toggleLogbuch(context: vscode.ExtensionContext) {
+  const viewer = activeViewer?.panel.active ? activeViewer : undefined;
+  if (viewer) {
+    const uri = viewer.uris[0];
+    if (!uri) return;
+    const column = viewer.panel.viewColumn ?? vscode.ViewColumn.Active;
+    if (uri.scheme === 'untitled') {
+      const doc = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
+      if (doc) await vscode.window.showTextDocument(doc, { viewColumn: column, preview: false });
+    } else await vscode.commands.executeCommand('vscode.openWith', uri, 'default', column);
+    viewer.panel.dispose();
+    return;
+  }
+  const editor = vscode.window.activeTextEditor;
+  if (!editor) { vscode.window.showInformationMessage('Logbuch: open a text file first.'); return; }
+  const { document } = editor;
+  const uri = document.uri;
+  const textTab = vscode.window.tabGroups.activeTabGroup.activeTab;
+  const column = editor.viewColumn ?? vscode.ViewColumn.Active;
+  if (uri.scheme !== 'untitled' && !document.isDirty && CLAIMED.test(path.basename(uri.path))) {
+    await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE, column);
+  } else {
+    const panel = vscode.window.createWebviewPanel(VIEW_TYPE + '.file', `⚓ ${path.basename(uri.path)}`, column, { retainContextWhenHidden: true });
+    attachViewer(context, panel, [uri]);
+  }
+  // replace the text tab – but never drop unsaved changes (an untitled buffer is always unsaved)
+  if (textTab && !document.isDirty && uri.scheme !== 'untitled') await Promise.resolve(vscode.window.tabGroups.close(textTab, true)).catch(() => undefined);
+}
+
 class LogbuchEditorProvider implements vscode.CustomReadonlyEditorProvider<LogDocument> {
   constructor(private readonly context: vscode.ExtensionContext) {}
   openCustomDocument(uri: vscode.Uri): LogDocument { return new LogDocument(uri); }
@@ -324,7 +363,7 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
     return u ? `logbuch.state:${u.toString()}` : stateKey;
   };
   activeUris = uris;
-  const me: ActiveViewer = { panel, post: (msg) => webview.postMessage(msg), pickCompare: (pane?: string) => pickCompare(pane) };
+  const me: ActiveViewer = { panel, uris, post: (msg) => webview.postMessage(msg), pickCompare: (pane?: string) => pickCompare(pane) };
   setActive(me);
   panel.onDidChangeViewState(() => {
     if (panel.active) { activeUris = uris; setActive(me); } else if (activeViewer === me) setActive(undefined);
@@ -341,13 +380,19 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
 
   const sendConfig = async () => {
     const settings = vscode.workspace.getConfiguration('logbuch', first);
-    const { config, errors } = await resolveConfig(first);
+    // a broken configuration must not keep the log from loading: show it with an empty config and report the error
+    const { config, errors } = await resolveConfig(first).catch((e: Error) => ({ config: {} as LogbuchConfig, errors: [`cannot read the configuration: ${e.message}`] }));
     post({ type: 'config', config, errors, timeZone: settings.get<string>('timeZone') || undefined, details: settings.get<string>('details', 'panel') });
   };
 
   /** Read a file; compressed files, archives and own formats go through the decoders (and are not followed). */
   const readLogs = async (uri: vscode.Uri, followIt = true): Promise<FileLogs> => {
     const name = path.basename(uri.fsPath);
+    // an untitled buffer exists only in the editor: show its text (nothing to follow)
+    if (uri.scheme === 'untitled') {
+      const text = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString())?.getText() ?? '';
+      return { file: keyOf(uri), logs: [{ name, text }], plain: true };
+    }
     const buf = uri.scheme === 'file' ? await fs.readFile(uri.fsPath) : Buffer.from(await vscode.workspace.fs.readFile(uri));
     const bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
     if (needsDecoder(name, bytes.subarray(0, 512))) return { file: keyOf(uri), logs: await decodeFile(name, bytes) };
@@ -390,9 +435,12 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
    * (remote, virtual) `stat` decides whether anything changed – VS Code's FileSystem API has no ranged reads, so a
    * grown file is read once and only the new bytes are decoded.
    */
+  /** Files being read right now: the watcher and the backup poll must not read the same bytes twice. */
+  const reading = new Set<string>();
   const tail = async (uri: vscode.Uri) => {
     const t = tails.get(keyOf(uri));
-    if (!t) return;
+    if (!t || reading.has(keyOf(uri))) return;
+    reading.add(keyOf(uri));
     try {
       let chunk: Uint8Array;
       if (uri.scheme === 'file') {
@@ -415,7 +463,7 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
       const lines = t.decoder.push(chunk);
       const origin = merged || split || originOf.size > 1 ? originOf.get(keyOf(uri)) ?? path.basename(uri.fsPath) : undefined;
       if (lines.length) post({ type: 'append', lines, origin });
-    } catch { /* file vanished – keep what we have */ }
+    } catch { /* file vanished – keep what we have */ } finally { reading.delete(keyOf(uri)); }
   };
 
   const pickCompare = async (pane?: string) => {
@@ -444,19 +492,21 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
   };
   disposables.push({ dispose: () => { stopLive?.(); stopLive = undefined; } });
 
-  /** Follow the files: fs.watch for local files, polling through workspace.fs for remote ones. */
+  /** Follow the files: fs.watch for local files (backed up by a size check), polling through workspace.fs for remote ones. */
   const follow = () => {
     if (!vscode.workspace.getConfiguration('logbuch', first).get<boolean>('follow', true)) return;
-    const remote: vscode.Uri[] = [];
+    const polled: vscode.Uri[] = [];
     for (const u of uris) {
       if (!tails.has(keyOf(u))) continue;
-      if (u.scheme !== 'file') { remote.push(u); continue; }
+      if (u.scheme !== 'file') { polled.push(u); continue; }
       let timer: NodeJS.Timeout | undefined;
-      try { watchers.push(watch(u.fsPath, () => { clearTimeout(timer); timer = setTimeout(() => tail(u), 100); })); } catch { remote.push(u); }
+      try { watchers.push(watch(u.fsPath, () => { clearTimeout(timer); timer = setTimeout(() => tail(u), 100); })); } catch { /* no watcher: polled below */ }
+      // fs.watch can miss changes (macOS right after the watch starts, network drives): a size check backs it up
+      polled.push(u);
     }
-    if (!remote.length) return;
+    if (!polled.length) return;
     const ms = Math.max(500, vscode.workspace.getConfiguration('logbuch', first).get<number>('pollInterval', 2000));
-    const poll = setInterval(() => { for (const u of remote) void tail(u); }, ms);
+    const poll = setInterval(() => { for (const u of polled) void tail(u); }, ms);
     disposables.push({ dispose: () => clearInterval(poll) });
   };
 
