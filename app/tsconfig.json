@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@logbuch/web": ["../packages/web/src/index.ts"],
+      "@logbuch/core": ["../packages/core/src/index.ts"],
+      "@logbuch/formats": ["../packages/formats/src/index.ts"]
+    }
+  },
+  "include": ["src"]
+}

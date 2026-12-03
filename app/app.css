@@ -1,0 +1,80 @@
+/* Logbuch web app: the bar, the start page and dialogs. The viewer styles itself (shadow DOM). */
+:root {
+  --bg: #0e1116; --panel: #161b22; --panel2: #1c2230; --line: #2a3140; --fg: #e6edf3; --muted: #8b96a8;
+  --accent: #6cb6ff; --accent-strong: #2f6fdb; --danger: #ff7b72;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: dark;
+}
+:root[data-mode="light"] {
+  --bg: #ffffff; --panel: #f6f8fa; --panel2: #eef1f5; --line: #d0d7de; --fg: #1f2328; --muted: #59636e;
+  --accent: #0969da; --accent-strong: #0969da; --danger: #cf222e;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); }
+body { display: flex; flex-direction: column; overflow: hidden; font-size: 14px; }
+button { font: inherit; color: inherit; }
+
+.bar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); min-height: 44px; flex: none; }
+.bar > button, .bar .help, .bar .follow { background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; text-decoration: none; color: var(--fg); white-space: nowrap; }
+.bar > button:hover, .bar .help:hover { background: var(--panel2); }
+.bar .brand { font-weight: 700; border-color: transparent; }
+.bar .brand[aria-pressed="true"] { background: var(--panel2); }
+.bar .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 40vw; margin-left: 6px; }
+.bar .status { color: var(--muted); white-space: nowrap; }
+.bar .grow { flex: 1; }
+.bar .follow { display: inline-flex; align-items: center; gap: 5px; }
+.bar .follow[hidden] { display: none; }
+@media (max-width: 760px) { #sessionBtn, .bar .help, .bar .status { display: none; } .bar .title { max-width: 30vw; } }
+
+main { flex: 1; min-height: 0; position: relative; display: flex; }
+logbuch-viewer { flex: 1; min-width: 0; height: 100%; }
+logbuch-viewer[hidden] { display: none; }
+
+.start { flex: 1; overflow: auto; padding: 48px 24px; display: flex; flex-direction: column; align-items: center; gap: 28px; }
+.start[hidden] { display: none; }
+.intro { text-align: center; max-width: 640px; }
+.intro h1 { margin: 0 0 8px; font-size: 28px; }
+.intro p { margin: 0; color: var(--muted); line-height: 1.5; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; width: 100%; max-width: 900px; }
+.card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); cursor: pointer; }
+.card:hover, .card:focus-visible { border-color: var(--accent); }
+.card .ic { font-size: 22px; }
+.card span:last-child { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.recent { width: 100%; max-width: 900px; }
+.recent[hidden] { display: none; }
+.recent h2 { font-size: 15px; margin: 0 0 8px; display: flex; align-items: baseline; gap: 12px; }
+.recent ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.recent li { display: flex; border-top: 1px solid var(--line); }
+.recent li:first-child { border-top: 0; }
+.recent .rec { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 9px 12px; background: transparent; border: 0; text-align: left; cursor: pointer; }
+.recent .rec:hover, .recent .rec:focus-visible { background: var(--panel2); }
+.recent .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.recent .meta { color: var(--muted); font-size: 12px; white-space: nowrap; margin-left: auto; }
+.recent .x { background: transparent; border: 0; color: var(--muted); padding: 0 12px; cursor: pointer; }
+.recent .x:hover { color: var(--danger); }
+.examples { color: var(--muted); margin: 0; text-align: center; }
+.link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; font-size: inherit; font-weight: normal; }
+
+.menu { position: fixed; z-index: 20; min-width: 240px; max-width: 320px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+.menu[hidden] { display: none; }
+.menu button { display: flex; width: 100%; gap: 12px; justify-content: space-between; text-align: left; padding: 6px 10px; background: transparent; border: 0; border-radius: 5px; cursor: pointer; }
+.menu button:hover, .menu button:focus-visible { background: var(--accent-strong); color: #fff; outline: none; }
+.menu .hint { color: var(--muted); font-size: 12px; }
+.menu button:hover .hint, .menu button:focus-visible .hint { color: inherit; }
+.menu .sep { height: 1px; background: var(--line); margin: 4px 6px; }
+
+dialog { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 0; width: min(720px, 92vw); }
+dialog::backdrop { background: rgba(0, 0, 0, .5); }
+dialog form { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+dialog h2 { margin: 0; font-size: 16px; }
+dialog p { margin: 0; line-height: 1.5; }
+dialog label { color: var(--muted); }
+dialog input, dialog textarea { width: 100%; font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; }
+#dlgFoot { display: flex; flex-direction: row-reverse; gap: 8px; }
+#dlgFoot button { padding: 6px 14px; border-radius: 6px; border: 1px solid var(--line); background: transparent; cursor: pointer; }
+#dlgFoot button.primary { background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; }
+
+.dropzone { display: none; position: fixed; inset: 8px; z-index: 30; border: 2px dashed var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--bg) 80%, transparent); align-items: center; justify-content: center; font-size: 20px; pointer-events: none; }
+body.dropping .dropzone { display: flex; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

@@ -1,6 +1,8 @@
 node_modules/
 dist/
 out/
+# the web app built by 'npm run site' (GitHub Pages builds it in CI)
+site/
 *.vsix
 *.tsbuildinfo
 .DS_Store

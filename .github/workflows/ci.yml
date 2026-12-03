@@ -19,6 +19,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - run: pnpm site
       - run: pnpm package:vscode
       - uses: actions/upload-artifact@v4
         with:

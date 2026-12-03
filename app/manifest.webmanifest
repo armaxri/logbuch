@@ -1,0 +1,26 @@
+{
+  "name": "Logbuch – log viewer",
+  "short_name": "Logbuch",
+  "description": "Open, filter and analyse log files in your browser – nothing is uploaded.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0e1116",
+  "theme_color": "#161b22",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ],
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": {
+        "text/plain": [".log", ".txt", ".out"],
+        "application/gzip": [".gz", ".tgz"],
+        "application/zip": [".zip"],
+        "application/x-tar": [".tar"],
+        "application/json": [".logbuch.json"]
+      }
+    }
+  ]
+}
