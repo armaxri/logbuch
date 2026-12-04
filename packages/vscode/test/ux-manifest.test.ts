@@ -330,7 +330,9 @@ describe('Marketplace presentation', () => {
     expect(pkg.description.length).toBeGreaterThan(20);
     expect(pkg.license).toBe('MIT');
     expect(pkg.repository.url).toMatch(/github\.com/);
-    expect(fs.existsSync(path.join(root, 'LICENSE'))).toBe(true);
+    // LICENSE is copied from the repository root by build.mjs (and git-ignored here)
+    expect(fs.existsSync(path.join(root, '../../LICENSE'))).toBe(true);
+    expect(fs.readFileSync(path.join(root, 'build.mjs'), 'utf8')).toMatch(/copyFileSync\(src\('..\/..\/LICENSE'\)/);
   });
 
   it('uses valid Marketplace categories and at most 30 keywords', () => {

@@ -65,7 +65,9 @@ afterEach(() => { document.body.innerHTML = ''; });
 // happy-dom has no 2D canvas: a no-op context keeps chart/state rendering from throwing.
 const noop = new Proxy({}, { get: (_t, k) => (k === 'measureText' ? () => ({ width: 10 }) : k === 'canvas' ? undefined : typeof k === 'string' && /^(get|create)/.test(k) ? () => noop : () => undefined), set: () => true });
 (HTMLCanvasElement.prototype as unknown as { getContext: () => unknown }).getContext = () => noop;
-const ex = (f: string) => readFileSync(resolve(__dirname, '../../../site/examples', f), 'utf8');
+/** The web app's examples, read from their sources (site/ is a build output and not in the repository). */
+const EXAMPLES: Record<string, string> = { 'gateway.log': 'custom-format/gateway.log', 'gateway.config.json': 'custom-format/logbuch.config.json', 'mixed.log': 'builtin-formats/mixed.log' };
+const ex = (f: string) => readFileSync(resolve(__dirname, '../../../examples/workspaces', EXAMPLES[f]), 'utf8');
 
 describe('progressive disclosure: only show what is configured or relevant', () => {
   it('chart and state panels are not shown when none are configured', async () => {
