@@ -1,7 +1,22 @@
 {
   "name": "@logbuch/web",
   "version": "99.99.99",
-  "description": "<logbuch-viewer> web component: a configurable log viewer for any web app.",
+  "description": "A complete log viewer in one HTML element: <logbuch-viewer> with filters, query language, timeline, charts, live streams and exports. Framework-free web component.",
+  "keywords": [
+    "log",
+    "logs",
+    "log-viewer",
+    "web-component",
+    "custom-element",
+    "logfmt",
+    "jsonl",
+    "syslog",
+    "websocket",
+    "live",
+    "tail",
+    "timeline",
+    "framework-free"
+  ],
   "license": "MIT",
   "type": "module",
   "module": "./dist/index.js",
@@ -31,7 +46,7 @@
     "url": "git+https://github.com/armaxri/logbuch.git",
     "directory": "packages/web"
   },
-  "homepage": "https://github.com/armaxri/logbuch#readme",
+  "homepage": "https://armaxri.github.io/logbuch/",
   "bugs": {
     "url": "https://github.com/armaxri/logbuch/issues"
   },

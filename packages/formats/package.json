@@ -1,7 +1,22 @@
 {
   "name": "@logbuch/formats",
   "version": "99.99.99",
-  "description": "Built-in log format presets for Logbuch (JSON Lines, logfmt, syslog, access logs, JVM, Python, Rust, klog, logcat).",
+  "description": "Ready-made log formats for Logbuch: JSON Lines, logfmt, syslog, Apache/Nginx, JVM, Python, Rust, klog and logcat mapped onto the same fields.",
+  "keywords": [
+    "log",
+    "logs",
+    "log-format",
+    "log-parser",
+    "logfmt",
+    "jsonl",
+    "syslog",
+    "nginx",
+    "apache",
+    "log4j",
+    "logback",
+    "logcat",
+    "klog"
+  ],
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.cjs",

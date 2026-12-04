@@ -1,7 +1,22 @@
 {
   "name": "@logbuch/core",
   "version": "99.99.99",
-  "description": "Framework-free engine of Logbuch: configurable log parsing, filtering, mapping and streaming.",
+  "description": "Log parsing, filtering and streaming engine without UI: many formats, a query language, facets, mappings and live sources. Framework-free TypeScript.",
+  "keywords": [
+    "log",
+    "logs",
+    "log-parser",
+    "log-viewer",
+    "logfmt",
+    "jsonl",
+    "syslog",
+    "query-language",
+    "facets",
+    "filter",
+    "streaming",
+    "websocket",
+    "typescript"
+  ],
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -21,13 +36,6 @@
     "CHANGELOG.md"
   ],
   "sideEffects": false,
-  "keywords": [
-    "log",
-    "log-viewer",
-    "logfmt",
-    "syslog",
-    "regex"
-  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/armaxri/logbuch.git",
