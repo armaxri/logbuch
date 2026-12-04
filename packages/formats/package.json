@@ -1,6 +1,6 @@
 {
   "name": "@logbuch/formats",
-  "version": "0.2.0",
+  "version": "99.99.99",
   "description": "Built-in log format presets for Logbuch (JSON Lines, logfmt, syslog, access logs, JVM, Python, Rust, klog, logcat).",
   "license": "MIT",
   "type": "module",

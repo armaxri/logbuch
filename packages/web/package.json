@@ -1,6 +1,6 @@
 {
   "name": "@logbuch/web",
-  "version": "0.2.0",
+  "version": "99.99.99",
   "description": "<logbuch-viewer> web component: a configurable log viewer for any web app.",
   "license": "MIT",
   "type": "module",

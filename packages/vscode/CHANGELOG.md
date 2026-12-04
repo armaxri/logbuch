@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## [Unreleased]
+
+## [1.0.0]
+
 
 - Side by side: the lines not read from a large file are reported only by the pane of that file (its export and its message), not by every pane.
 - Works in Restricted Mode (untrusted folders) and virtual workspaces: logs are shown; decoders and `$ command` streams stay disabled until the folder is trusted. Trusting the folder loads decoders right away.
@@ -16,6 +19,6 @@
 - JSON schema: descriptions for all keys; unknown top-level keys are flagged.
 - Marketplace: icon, README, this changelog.
 
-## 0.1.0
+## [0.1.0]
 
 - First version: custom editor for `*.log`, `*.txt` and archives, follow, merged and side-by-side logs, live streams, exports and reports, `logbuch.config.json` with JSON schema.

@@ -1,6 +1,6 @@
 {
   "name": "@logbuch/core",
-  "version": "0.2.0",
+  "version": "99.99.99",
   "description": "Framework-free engine of Logbuch: configurable log parsing, filtering, mapping and streaming.",
   "license": "MIT",
   "type": "module",

@@ -2,7 +2,7 @@
   "name": "logbuch-vscode",
   "displayName": "Logbuch – Log Viewer",
   "description": "Log viewer for VS Code: open .log files as a filterable table, follow them live, merge logs by time, connect to streams and export – with built-in and custom formats.",
-  "version": "0.1.0",
+  "version": "99.99.99",
   "publisher": "armaxri",
   "license": "MIT",
   "private": true,

@@ -15,6 +15,10 @@ describe('npm packages', () => {
     expect(new Set(versions).size).toBe(1);
   });
 
+  it('the VS Code extension has the same version (one release for all)', () => {
+    expect(pkg('vscode').version).toBe(pkg('core').version);
+  });
+
   it.each(libs)('%s ships LICENSE and CHANGELOG.md and is published publicly', (name) => {
     const p = pkg(name);
     expect(p.files).toEqual(expect.arrayContaining(['dist', 'LICENSE', 'CHANGELOG.md']));

@@ -1,8 +1,9 @@
-// node scripts/set-version.mjs 0.3.0  (npm run version:set -- 0.3.0)
+// node scripts/set-version.mjs 1.2.0  (npm run version:set -- 1.2.0)
 //
-// Sets the version of the npm packages @logbuch/core, @logbuch/formats and @logbuch/web
-// (the VS Code extension is versioned on its own). Dependencies between them stay `workspace:*`;
-// pnpm publish replaces them with the exact version.
+// Sets the version of @logbuch/core, @logbuch/formats, @logbuch/web and the VS Code extension.
+// The repository stays at 99.99.99 (the development build); CI calls this with the version of a
+// `release/x.y.z` tag before building (docs/releasing.md). Dependencies between the packages stay
+// `workspace:*`; `pnpm pack` replaces them with the exact version.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -11,7 +12,7 @@ if (!version || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) {
   console.error('usage: node scripts/set-version.mjs <major.minor.patch>');
   process.exit(1);
 }
-for (const name of ['core', 'formats', 'web']) {
+for (const name of ['core', 'formats', 'web', 'vscode']) {
   const file = fileURLToPath(new URL(`../packages/${name}/package.json`, import.meta.url));
   const text = readFileSync(file, 'utf8');
   const pkg = JSON.parse(text);

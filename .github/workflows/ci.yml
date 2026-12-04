@@ -1,13 +1,29 @@
 name: CI
 
+# Versions as in LeuchtturmUpdater: the package.json files stay at 99.99.99 (the development build).
+# Every run sets the version (99.99.99, or x.y.z for a tag release/x.y.z), checks and builds, packs the
+# npm tarballs (`npm`) and the VS Code extension (`vsix`) and keeps them as the run's artifacts:
+# - push to main: those artifacts are the development build; the artifacts of older main builds are
+#   deleted, so only the newest exists. No tag, no release.
+# - tag release/x.y.z: exactly those tarballs are published to npm, and a GitHub release gets the
+#   .vsix and the tarballs, notes from the `## [x.y.z]` sections of CHANGELOG.md and
+#   packages/vscode/CHANGELOG.md. See docs/releasing.md.
 on:
   push:
-    branches: [main]
+    branches: ['**']
+    tags: ['release/*']
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -15,14 +31,140 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # Before the checks, so they run against the version that gets released.
+      - name: Determine version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/release/* ]]; then
+            version="${GITHUB_REF#refs/tags/release/}"
+            if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Tag '${GITHUB_REF#refs/tags/}' does not match release/x.y.z"
+              exit 1
+            fi
+          else
+            version="99.99.99"
+          fi
+          node scripts/set-version.mjs "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
       - run: pnpm check:package
       - run: pnpm site
+      # `pnpm pack` replaces the `workspace:*` dependencies with the exact version.
+      - name: Pack the npm packages
+        run: |
+          mkdir -p npm
+          for p in core formats web; do
+            (cd "packages/$p" && pnpm pack --pack-destination ../../npm)
+          done
+          ls -l npm
       - run: pnpm package:vscode
       - uses: actions/upload-artifact@v4
         with:
-          name: logbuch-vscode
+          name: npm
+          path: npm/*.tgz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vsix
           path: packages/vscode/*.vsix
+
+  # The development build is this run's `npm` and `vsix` artifacts (Actions tab). No tag, no release:
+  # only the newest main build is kept, older main builds' artifacts are deleted.
+  dev-build:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # delete artifacts
+    steps:
+      - name: Delete the artifacts of older main builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Only older runs (smaller run ID): a slower, older run must not delete a newer build.
+          for name in npm vsix logbuch-vscode; do
+            gh api --paginate "repos/$GH_REPO/actions/artifacts?name=$name&per_page=100" \
+              --jq ".artifacts[] | select(.workflow_run.head_branch == \"main\" and .workflow_run.id < $GITHUB_RUN_ID) | .id" |
+              while read -r id; do
+                echo "Deleting artifact $id ($name)"
+                gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$id"
+              done
+          done
+          echo "Development build: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID (artifacts \"npm\" and \"vsix\")" >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/release/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # gh release create
+      id-token: write # npm trusted publishing and provenance
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing (OIDC) needs npm 11.5.1 or newer.
+      - run: npm install -g npm@^11.5.1 && npm --version
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm
+          path: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: vsix
+          path: vsix
+
+      - name: Extract release notes from the CHANGELOGs
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          section() {
+            awk -v v="$VERSION" '
+              $0 ~ "^## \\[" v "\\]" { f = 1; next }
+              /^## / { f = 0 }
+              f
+            ' "$1"
+          }
+          section CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no section ## [$VERSION]"
+            exit 1
+          fi
+          section packages/vscode/CHANGELOG.md > vscode.md
+          if grep -q '[^[:space:]]' vscode.md; then
+            { echo; echo "## VS Code extension"; sed 's/^### /#### /' vscode.md; } >> notes.md
+          fi
+          cat notes.md
+
+      # The tarballs the build job tested. A version already on npm is skipped, so a failed run can be
+      # re-run. Authentication: trusted publishing (OIDC) when it is set up for the package on npmjs.com,
+      # otherwise the NPM_TOKEN secret. Provenance is attached either way.
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          for p in core formats web; do
+            tgz=$(ls npm/logbuch-$p-*.tgz)
+            if npm view "@logbuch/$p@$VERSION" version >/dev/null 2>&1; then
+              echo "@logbuch/$p@$VERSION is already on npm, skipped"
+            else
+              npm publish "$tgz" --access public --provenance
+            fi
+          done
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "${GITHUB_REF#refs/tags/}" vsix/*.vsix npm/*.tgz \
+            --verify-tag \
+            --latest \
+            --title "${{ needs.build.outputs.version }}" \
+            --notes-file notes.md

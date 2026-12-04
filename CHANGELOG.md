@@ -2,7 +2,11 @@
 
 All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. The packages share one version.
 
-## Unreleased
+## [Unreleased]
+
+## [1.0.0]
+
+The first release on npm (`@logbuch/core`, `@logbuch/formats`, `@logbuch/web`) and of the VS Code extension (the `.vsix` below). From now on all of them share one version.
 
 ### Fixes
 - Watch notifications: clicking the card body to show the line no longer closes the card and snoozes the watch for 5 minutes.
@@ -14,7 +18,7 @@ All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. T
 - A new README with screenshots (`npm run screenshots` regenerates them); the reference moved to `docs/` (web app, embedding, viewer, VS Code, development).
 - `npm run test:coverage` (V8 coverage); tests for the previously uncovered parts of the viewer, split view, timeline, zoom, charts, state lanes, format studio, streams, the VS Code webview and the web app.
 
-## 0.2.0
+## [0.2.0]
 
 Embedding in host applications: tools without a bundler, with their own design system, plain-language texts and live device streams.
 

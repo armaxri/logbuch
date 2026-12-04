@@ -117,7 +117,7 @@ No bundler? `@logbuch/web` also ships one self-contained ES module and a classic
 
 ### In VS Code
 
-Build the extension with `pnpm package:vscode` and install the `.vsix`. Then open a `.log` file with **Open With… → Logbuch** or click **Toggle Log View** in the editor title. Logs follow while they grow, several logs can be merged or shown side by side, streams connect from the extension host, and items you create in the UI can be saved to `logbuch.config.json` for your team. → [The VS Code extension](docs/vscode.md)
+Download the `.vsix` from the [releases](https://github.com/armaxri/logbuch/releases) and install it with *Extensions: Install from VSIX…* (or build it yourself with `pnpm package:vscode`). Then open a `.log` file with **Open With… → Logbuch** or click **Toggle Log View** in the editor title. Logs follow while they grow, several logs can be merged or shown side by side, streams connect from the extension host, and items you create in the UI can be saved to `logbuch.config.json` for your team. → [The VS Code extension](docs/vscode.md)
 
 ## Configuration
 
