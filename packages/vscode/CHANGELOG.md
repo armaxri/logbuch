@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [1.0.1]
+
+- README with screenshots and an overview of what the extension does.
+
 ## [1.0.0]
 
 

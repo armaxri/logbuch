@@ -4,8 +4,14 @@ All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. T
 
 ## [Unreleased]
 
+## [1.0.1]
+
 ### Fixes
 - Filter lists: on macOS (overlay scrollbars) the scrollbar no longer covers the counts of a long list such as *Message patterns*.
+
+### Documentation
+- The npm packages have READMEs with examples, links to the documentation and an overview of the Logbuch family, and better descriptions and keywords.
+- The VS Code extension's README is a front page with screenshots; the reference follows below.
 
 ## [1.0.0]
 

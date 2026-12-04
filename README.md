@@ -175,7 +175,7 @@ npm test         # vitest
 
 Example workspaces in [`examples/workspaces`](examples/workspaces) cover a team-specific format, every built-in format, a growing log, archives and nested JSON from two services. More commands, URL parameters and the checks are in **[Development](docs/development.md)**.
 
-> **Status:** early (0.2). APIs may still change.
+> **Status:** 1.x – released on npm and as a VS Code extension. Changes are listed in the [changelog](CHANGELOG.md).
 
 ## License
 
