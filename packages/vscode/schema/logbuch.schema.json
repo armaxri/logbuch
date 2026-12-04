@@ -272,6 +272,11 @@
     "name": {
       "type": "string"
     },
+    "detectFormat": {
+      "type": "boolean",
+      "default": true,
+      "description": "When most lines of a log match no format, build one from the lines and use it (the viewer offers to edit, keep or drop it)."
+    },
     "defaultVariant": {
       "$ref": "#/definitions/variant"
     },

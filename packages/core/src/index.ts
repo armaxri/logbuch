@@ -10,7 +10,7 @@ export type { ParsedQuery, ParseQueryOptions, QueryEffect } from './query';
 export { normalizePattern, patternOf, countPatterns, comparePatterns } from './patterns';
 export type { PatternCount, PatternDiff } from './patterns';
 export { parseCsvTable, resolveExternalMappings } from './external';
-export { tokenizeLine, suggestFields, buildPattern, fieldName, TIME_PATTERNS, LEVEL_WORD } from './infer';
+export { tokenizeLine, suggestFields, buildPattern, fieldName, inferFormat, TIME_PATTERNS, LEVEL_WORD } from './infer';
 export type { LineToken, TokenKind } from './infer';
 export {
   registerDecoder, unregisterDecoder, inputDecoders, needsDecoder, decodeFile, decodeFiles, groupRotated, rotationOf,

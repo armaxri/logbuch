@@ -258,6 +258,11 @@ export interface TimeOptions {
 export interface LogbuchConfig {
   name?: string;
   /**
+   * When most lines of a log match no format, build one from the lines and use it (default true). The viewer
+   * offers to edit, keep (save) or drop it.
+   */
+  detectFormat?: boolean;
+  /**
    * Redaction for exports and reports: matches are replaced (in addition to the built-in patterns for IPs,
    * e-mail addresses and tokens). When set, redaction is on by default in the export and report dialogs.
    */

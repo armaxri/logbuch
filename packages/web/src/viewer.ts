@@ -1,5 +1,5 @@
 import {
-  LogStore, BUILTIN_REDACTIONS, compileRedactions, type CompiledRedaction, redactJson, redactRulesFromText, redactRulesToText, type RedactRule, collectMetrics, collectStates, compileMachine, type CompiledMachine, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, flattenTerms, formatOffset, formatTimestamp, TIME_FORMATS, type TimeFormat, dayOf, queryEffect, levelAlias, parseDuration, parseQueryTime, type ParsedQuery, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
+  LogStore, BUILTIN_REDACTIONS, compileRedactions, type CompiledRedaction, redactJson, redactRulesFromText, redactRulesToText, type RedactRule, collectMetrics, collectStates, compileMachine, type CompiledMachine, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, flattenTerms, formatOffset, formatTimestamp, inferFormat, TIME_FORMATS, type TimeFormat, dayOf, queryEffect, levelAlias, parseDuration, parseQueryTime, type ParsedQuery, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
   type CompiledMetric, type MetricDefinition, type StateMachineDefinition, stateOf,
   type ColumnDefinition, type FormatDefinition, type LogEntry, type LogSource, type LogSourceText, type LogbuchConfig,
   type BadgeStyle, type DisplayMode, type PatternDiff, type QueryResult, type QueryState, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition,
@@ -154,6 +154,11 @@ export class LogbuchViewer extends HTMLElement {
 
   readonly store: LogStore;
   private userConfig: LogbuchConfig = {};
+  /** Format built from the lines of this log when most of them matched no format (see detectFormat). */
+  private detected: FormatDefinition | null = null;
+  private detectOff = false;
+  private detectTriedLive = false;
+  private detectBannerOff = false;
   private shadow: ShadowRoot;
   private els!: Record<string, HTMLElement>;
   private result: QueryResult | null = null;
@@ -368,10 +373,8 @@ export class LogbuchViewer extends HTMLElement {
     try {
       if (options.builtins) this.store.setBuiltins(options.builtins, false);
       const attr = this.getAttribute('formats');
-      const merged = withDefaults(config);
-      if (attr && !config.availableFormats) merged.availableFormats = attr.split(/[\s,]+/).filter(Boolean);
-      this.store.setConfig(merged);
       this.userConfig = config;
+      this.store.setConfig(this.storeConfig());
       this.configError = '';
       this.applyConfigDefaults();
     } catch (e) {
@@ -381,8 +384,62 @@ export class LogbuchViewer extends HTMLElement {
     return this.configError;
   }
 
+  /** The configuration for the store: user configuration, defaults, the `formats` attribute and a detected format. */
+  private storeConfig(): LogbuchConfig {
+    const config = this.detected ? { ...this.userConfig, formats: [...(this.userConfig.formats ?? []), this.detected] } : this.userConfig;
+    const merged = withDefaults(config);
+    const attr = this.getAttribute('formats');
+    if (attr && !config.availableFormats) merged.availableFormats = attr.split(/[\s,]+/).filter(Boolean);
+    return merged;
+  }
+
+  /** A new log: forget the format detected for the previous one (without parsing the old lines again). */
+  private forgetDetected() {
+    this.detectOff = false; this.detectBannerOff = false; this.detectTriedLive = false;
+    if (!this.detected) return;
+    this.detected = null;
+    this.store.setConfig(this.storeConfig(), false);
+  }
+
+  /**
+   * Most lines match no format: build one from the lines (time, level, host, thread, file:line, message …) and use
+   * it at once – the banner offers to edit, keep or drop it. Off with `detectFormat: false` or the `no-detect`
+   * attribute.
+   */
+  private detectFormat(): boolean {
+    if (this.detected || this.detectOff || this.hasAttribute('no-detect') || this.userConfig.detectFormat === false) return false;
+    const entries = this.store.entries;
+    if (entries.length < 3) return false;
+    const unparsed: string[] = [];
+    for (const e of entries) if (e.unparsed && unparsed.length < 5000) unparsed.push(e.raw.split('\n')[0]);
+    if (unparsed.length < entries.length * 0.5) return false;
+    const def = inferFormat(unparsed);
+    if (!def) return false;
+    this.detected = def;
+    try { this.store.setConfig(this.storeConfig()); } catch { this.detected = null; this.store.setConfig(this.storeConfig()); return false; }
+    return true;
+  }
+
+  /** Banner actions for a detected format. */
+  private detectedAction(action: 'edit' | 'keep' | 'drop') {
+    const def = this.detected;
+    if (!def) return;
+    if (action === 'drop') {
+      this.detected = null; this.detectOff = true;
+      this.store.setConfig(this.storeConfig());
+      this.refresh();
+      this.toast('Detected format not used for this log');
+      return;
+    }
+    const own = { ...def, id: `detected-${Date.now().toString(36)}`, name: 'Detected format', columns: def.columns };
+    if (action === 'edit') { this.formatStudio(def.samples, own); return; }
+    this.detected = null;
+    this.saveFormat(own);
+  }
+
   /** Replace the content. Very large logs are parsed in slices with a progress bar. */
   async load(text: string | string[], origin?: string, keepLimit = false): Promise<void> {
+    this.forgetDetected();
     this.resetMarks();
     if (!keepLimit) this.store.maxLinesOverride = null;
     this.lastLoad = { text, origin };
@@ -433,6 +490,7 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   loadSources(sources: LogSourceText[], keepLimit = false): void {
+    this.forgetDetected();
     this.resetMarks();
     if (!keepLimit) this.store.maxLinesOverride = null;
     this.lastLoad = { sources };
@@ -464,6 +522,7 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   private afterLoad() {
+    this.detectFormat();
     // keep the text only while lines were dropped (for “Load all”), not for every load
     if (!this.store.loadDropped) this.lastLoad = null;
     if (this.pendingBookmarkLines.length) {
@@ -489,6 +548,8 @@ export class LogbuchViewer extends HTMLElement {
     const lines = typeof data === 'string' ? data.replace(/\r/g, '').split('\n').filter((l, i, a) => l !== '' || i < a.length - 1) : data;
     if (this.paused) { this.pausedBuffer.push(...lines.map((l) => (origin ? `\u0000${origin}\u0000${l}` : l))); this.renderStatus(); return; }
     this.store.append(lines, origin);
+    // a live log that started empty: try to detect its format once enough lines are there
+    if (!this.detectTriedLive && this.store.entries.length >= 50) { this.detectTriedLive = true; if (this.detectFormat()) this.refresh(); }
   }
 
   /** Remove all entries. */
@@ -1757,6 +1818,10 @@ export class LogbuchViewer extends HTMLElement {
       if (b.dataset.bn === 'studio') this.formatStudio(this.unparsedLines());
       else if (b.dataset.bn === 'loadall') void this.loadAllLines();
       else if (b.dataset.bn === 'closedrop') { this.dropBannerOff = true; this.renderBanner(); }
+      else if (b.dataset.bn === 'det-edit') this.detectedAction('edit');
+      else if (b.dataset.bn === 'det-keep') this.detectedAction('keep');
+      else if (b.dataset.bn === 'det-drop') this.detectedAction('drop');
+      else if (b.dataset.bn === 'det-close') { this.detectBannerOff = true; this.renderBanner(); }
       else { this.unparsedBannerOff = true; this.renderBanner(); }
     }, '[data-bn]');
     onPress(chips, (_ev, b) => {
@@ -2038,6 +2103,15 @@ export class LogbuchViewer extends HTMLElement {
         + (this.lastLoad ? `<button class="btn on" data-bn="loadall" title="Load this log again with a limit large enough for all lines (needs more memory)">Load all ${fmtN(total)} lines</button>` : '')
         + '<button class="ib" data-bn="closedrop" title="Hide this hint for this log">✕</button></div>';
     }
+    if (this.detected && !this.detectBannerOff && this.loading == null) {
+      const fields = [...new Set([...this.detected.patterns!.join(' ').matchAll(/\(\?<(\w+)>/g)].map((m) => m[1]))];
+      const used = this.result?.formatCounts.get(this.detected.id) ?? 0;
+      html += `<div class="info-banner"><span>✨ No format matched, so one was <b>detected</b> from the lines: ${esc(fields.join(', '))} – ${plural(used, 'line')} use it.</span>`
+        + '<button class="btn" data-bn="det-edit" title="Open it in the format studio">Edit…</button>'
+        + `<button class="btn on" data-bn="det-keep" title="Save it as a format of the configuration">Keep</button>`
+        + '<button class="btn" data-bn="det-drop" title="Show the lines unparsed">Don’t use</button>'
+        + '<button class="ib" data-bn="det-close" title="Hide this hint (the format stays in use)">✕</button></div>';
+    }
     if (!this.unparsedBannerOff && r.total >= 3 && r.unparsed / r.total > 0.5 && this.loading == null) {
       html += `<div class="info-banner"><span>${plural(r.unparsed, 'line')} of ${fmtN(r.total)} not recognised – no format matches them.</span>`
         + '<button class="btn on" data-bn="studio" title="Build a format from these lines">Create a format…</button><button class="ib" data-bn="close" title="Hide this hint for this log">✕</button></div>';
@@ -2231,6 +2305,7 @@ export class LogbuchViewer extends HTMLElement {
 
   /** Add or replace a custom format (by id) and re-parse. */
   saveFormat(def: FormatDefinition): void {
+    if (def.id.startsWith('detected')) this.detected = null; // kept: it is a format of the configuration now
     const list = [...(this.userConfig.formats ?? [])];
     const i = list.findIndex((f) => f.id === def.id);
     if (i >= 0) list[i] = def; else list.unshift(def);

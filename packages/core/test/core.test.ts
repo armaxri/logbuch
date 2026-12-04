@@ -251,3 +251,27 @@ describe('time formats', () => {
     expect(s.timeText(b, 'source', 'logged')).toBe('09:00:01.500');
   });
 });
+
+describe('format detection', () => {
+  it('builds a format from unknown lines: fields, level letters, columns', async () => {
+    const { inferFormat } = await import('../src');
+    const lines = [
+      'I W gw-02 0x40 2026-11-13T09:13:56.704Z <uploader> src/sync/upload.c:52 | uploaded batch',
+      'D I gw-01 0x11 2026-11-13T09:13:56.715Z <net-io> src/net/socket.c:30 | peer reset connection',
+      'I E gw-02 0x21 2026-11-13T09:13:57.961Z <mqtt-client> src/mqtt/client.c:18 | subscribe',
+      'I D gw-01 0x20 2026-11-13T09:13:57.970Z <poller> src/sensors/poll.c:5 | i2c nack',
+      '  continuation without a format',
+    ];
+    const def = inferFormat(lines)!;
+    const s = new LogStore({ formats: [def] });
+    s.load(lines);
+    const e = s.entries[0];
+    expect(e.fields).toMatchObject({ level: 'WARN', flag: 'I', host: 'gw-02', app: '0x40', thread: 'uploader', file: 'src/sync/upload.c', line: '52', msg: 'uploaded batch' });
+    expect(s.entries[2].fields.level).toBe('ERROR');
+    expect(def.columns!.map((c) => c.label)).toEqual(['Time', 'Flag', 'Level', 'Host', 'Source', 'Thread', 'Location', 'Message']);
+  });
+  it('leaves free text alone', async () => {
+    const { inferFormat } = await import('../src');
+    expect(inferFormat(['# Readme', 'Some words here.', 'More text without times', 'and an end'])).toBeNull();
+  });
+});

@@ -1,3 +1,6 @@
+import { levelAlias } from './levels';
+import type { ColumnDefinition, FormatDefinition } from './types';
+
 /**
  * Building blocks for the format studio: split a sample line into tokens, guess which token is which
  * field, and build a regular expression with named groups from the user's choices.
@@ -147,4 +150,127 @@ export function buildPattern(tokens: LineToken[], assign: Record<number, string>
 export function fieldName(s: string): string {
   const n = s.trim().replace(/[^\w]/g, '_').replace(/^(\d)/, '_$1');
   return n || 'field';
+}
+
+/** Words and numbers in front of the message that look like a host name, a module id or a process id. */
+const HOST_LIKE = /^(?:[a-z][\w-]*\d|\d{1,3}(?:\.\d{1,3}){3}|[\w-]+(?:\.[\w-]+){2,})$/i;
+
+/**
+ * Name the tokens in front of the message that `suggestFields` left open, so they become fields (and columns):
+ * single letters → `flag`, host-like values → `host`, the next one → `app` (Source), then `field2`, `field3` …
+ */
+function nameRest(tokens: LineToken[], a: Record<number, string>): Record<number, string> {
+  const out = { ...a };
+  const msg = Object.entries(out).find(([, f]) => f === 'msg');
+  const end = msg ? +msg[0] : tokens.length;
+  const used = new Set(Object.values(out));
+  let n = 2;
+  for (let i = 0; i < end; i++) {
+    const t = tokens[i];
+    if (out[i] != null || t.kind === 'punct') continue;
+    const inner = t.kind === 'bracketed' ? t.text.slice(1, -1) : t.text;
+    const name = /^[A-Za-z]$/.test(inner) ? (used.has('flag') ? `flag${n++}` : 'flag')
+      : HOST_LIKE.test(inner) && !/^0x/i.test(inner) && !used.has('host') ? 'host'
+      : !used.has('app') ? 'app' : `field${n++}`;
+    out[i] = name;
+    used.add(name);
+  }
+  return out;
+}
+
+/** Evenly spread sample of non-empty lines. */
+function sampleLines(lines: string[], max: number): string[] {
+  const all = lines.filter((l) => l.trim());
+  if (all.length <= max) return all;
+  const step = all.length / max;
+  return Array.from({ length: max }, (_, i) => all[Math.floor(i * step)]);
+}
+
+/**
+ * Guess a format from log lines that no format matches: patterns are built from sample lines (time, level,
+ * host, app, thread, file:line, message) and kept when together they match at least half of the lines.
+ * Returns null when nothing sensible fits – e.g. free text without a time or level.
+ */
+export function inferFormat(lines: string[], options: { id?: string; name?: string; minShare?: number } = {}): FormatDefinition | null {
+  const sample = sampleLines(lines, 300);
+  if (sample.length < 3) return null;
+  const candidates = new Map<string, RegExp>();
+  for (const line of sampleLines(sample, 40)) {
+    const tokens = tokenizeLine(line);
+    const a = suggestFields(tokens);
+    const fields = new Set(Object.values(a));
+    if (!fields.has('msg') || !(fields.has('time') || fields.has('level'))) continue;
+    const src = buildPattern(tokens, nameRest(tokens, a));
+    if (candidates.has(src)) continue;
+    try { candidates.set(src, new RegExp(src)); } catch { /* skip */ }
+  }
+  // greedy: the pattern that matches most of the lines not matched yet, until 95 % are covered (at most 3)
+  const left = new Set(sample.map((_, i) => i));
+  const patterns: string[] = [];
+  while (patterns.length < 3 && left.size > sample.length * 0.05) {
+    let best: [string, number[]] | null = null;
+    for (const [src, re] of candidates) {
+      if (patterns.includes(src)) continue;
+      const hits = [...left].filter((i) => re.test(sample[i]));
+      if (!best || hits.length > best[1].length) best = [src, hits];
+    }
+    if (!best || best[1].length < Math.max(2, sample.length * 0.05)) break;
+    patterns.push(best[0]);
+    for (const i of best[1]) left.delete(i);
+  }
+  const share = 1 - left.size / sample.length;
+  if (!patterns.length || share < (options.minShare ?? 0.5)) return null;
+  // values of a field across the lines that the patterns match
+  const valuesOf = (group: string) => {
+    const res = patterns.map((p) => new RegExp(p));
+    const out = new Set<string>();
+    for (const l of sample) for (const re of res) { const v = re.exec(l)?.groups?.[group]; if (v != null) { out.add(v); break; } }
+    return out;
+  };
+  // several one-letter columns (verbosity and level …): the level is the one with the most level letters
+  const levelScore = (g: string) => [...valuesOf(g)].filter((v) => LEVEL_WORD.test(v)).length;
+  const groups = [...new Set(patterns.join(' ').match(/\(\?<(\w+)>/g)?.map((g) => g.slice(3, -1)) ?? [])];
+  for (const g of groups.filter((x) => /^flag\d*$/.test(x))) {
+    if (levelScore(g) > levelScore('level')) {
+      for (let i = 0; i < patterns.length; i++) patterns[i] = patterns[i].replace(/\(\?<level>/g, '(?<__tmp>').replace(new RegExp(`\\(\\?<${g}>`, 'g'), '(?<level>').replace(/\(\?<__tmp>/g, `(?<${g}>`);
+      break;
+    }
+  }
+  // level letters and words → the known levels (I → INFO, W → WARN …)
+  const KNOWN = new Set(['TRACE', 'DEBUG', 'INFO', 'NOTICE', 'WARN', 'ERROR', 'FATAL']);
+  const map: Record<string, string> = {};
+  for (const v of valuesOf('level')) { const l = levelAlias(v); if (l !== v && KNOWN.has(l)) map[v] = l; }
+  return {
+    ...(Object.keys(map).length ? { transform: { level: { map } } } : {}),
+    columns: columnsFor(patterns[0]),
+    id: options.id ?? 'detected',
+    name: options.name ?? 'Detected format',
+    description: `Detected automatically from ${sample.length} sample lines (${Math.round(share * 100)} % match).`,
+    patterns,
+    samples: sample.slice(0, 5),
+  };
+}
+
+const KNOWN_COLUMNS: Record<string, ColumnDefinition> = {
+  time: { field: 'time', label: 'Time', width: 190, render: 'time' },
+  level: { field: 'level', label: 'Level', width: 56, render: 'badge' },
+  app: { field: 'app', label: 'Source', width: 140, color: '#c39bff' },
+  host: { field: 'host', label: 'Host', width: 110 },
+  thread: { field: 'thread', label: 'Thread', width: 110, color: '#8fb3d9' },
+  msg: { field: 'msg', label: 'Message', width: '1fr' },
+};
+
+/** Columns in the order of the fields of a detected pattern; file and line become one Location column. */
+function columnsFor(pattern: string): ColumnDefinition[] {
+  const names = [...pattern.matchAll(/\(\?<(\w+)>/g)].map((m) => m[1]);
+  // time first, as in the built-in formats
+  if (names.includes('time')) names.splice(0, names.length, 'time', ...names.filter((n) => n !== 'time'));
+  const cols: ColumnDefinition[] = [];
+  for (const n of names) {
+    if (n === 'line') continue;
+    if (n === 'file') { cols.push({ label: 'Location', template: '{file}:{line}', width: 170, render: 'location', color: '#7fc8c2' }); continue; }
+    cols.push(KNOWN_COLUMNS[n] ?? { field: n, label: n[0].toUpperCase() + n.slice(1), width: /^flag/.test(n) ? 50 : 100 });
+  }
+  if (!names.includes('msg')) cols.push(KNOWN_COLUMNS.msg);
+  return cols;
 }

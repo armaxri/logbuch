@@ -42,6 +42,7 @@ A configurable log viewer – as a TypeScript library, a framework-free web comp
 <https://armaxri.github.io/logbuch/> runs the viewer as a tool of its own, built from `main` by [`.github/workflows/pages.yml`](.github/workflows/pages.yml). Everything happens in the browser:
 
 - **Open** files with the picker or by dropping them anywhere (also `.gz`, `.zip`, `.tar`, rotated parts – several files are merged by time), **paste** a log (Ctrl/⌘ V or *Open → Paste a log*), load one **from a URL** (the server must allow cross-origin requests) or **connect** to a WebSocket / Server-Sent Events stream. Two examples are on the start page.
+- **Unknown formats** are detected: when no format matches, one is built from the lines (time, level, host, source, thread, file:line, message); *Keep* saves it to the configuration, *Edit…* opens it in the format studio.
 - **Recent logs** are listed on the start page and reopen with their filters, bookmarks and notes. Files up to 30 MB are kept in the browser; larger ones are reopened through their file handle (Chromium browsers ask for permission once).
 - **Large files** (above 64 MB) are read as a stream and only the last `maxLines` lines are kept (default 200,000 – raise it in the configuration).
 - **Follow file:** a file opened with the picker or dropped in a Chromium browser is followed while it grows (polled every 1.5 s; a shrinking file is loaded again).
@@ -96,6 +97,7 @@ In narrow layouts (split panes, small windows) rarely used toolbar controls – 
 | `compact-columns` | Narrow viewers start with time, level, message and origin (set by `<logbuch-split>`). |
 | `no-drop` | Do not open files dropped onto the viewer. |
 | `no-paste` | Do not open pasted text as a log (Ctrl/⌘ V outside the viewer's text fields). |
+| `no-detect` | Do not detect a format when most lines match none (see `detectFormat`). |
 | `notify="host"` | Watch notifications are only dispatched (`logbuch:watch`), not shown as cards – the host shows them. |
 | `report-bundle="…/logbuch.iife.js"` | URL of the standalone script embedded into interactive HTML reports (needed with bundlers). |
 | `config-save="logbuch.config.json"` | Offer **Save to …** for watches, charts and state machines (dispatches `logbuch:save-config`). |

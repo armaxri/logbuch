@@ -36,6 +36,7 @@ Any other group becomes an extra field (shown in the detail panel, usable in fac
 | --- | --- | --- |
 | `formats` | `Format[]` | Custom formats, tried first. |
 | `builtins` | `{ [id]: "off" \| "plain" \| "emoji" }` | Variant per built-in format. |
+| `detectFormat` | boolean | When most lines of a log match no format, one is built from the lines and used at once (default `true`): time, level (also one-letter levels such as `I`/`W`/`E`, mapped to the levels), host, source, thread, file:line and message, with its own columns. A banner offers **Edit…** (format studio), **Keep** (save it like a studio format) and **Don’t use**. Also for live streams, once 50 lines are there. Off per viewer with the `no-detect` attribute. In code: `inferFormat(lines)` from `@logbuch/core`. |
 | `defaultVariant` | `"off" \| "plain" \| "emoji"` | Variant for formats without an explicit one. Default `emoji`. |
 | `extraLevels` | `Level[]` | Additional levels, e.g. `{ "id": "SUCCESS", "after": "INFO", "label": "Success", "color": "#46c37b", "plain": "OK", "emoji": "✅" }`. |
 | `mappings` | `{ "*", "plain", "emoji" }` | Global mappings; format mappings win. |
