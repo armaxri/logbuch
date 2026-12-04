@@ -150,7 +150,7 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           for p in core formats web; do
-            tgz=$(ls npm/logbuch-$p-*.tgz)
+            tgz=$(ls ./npm/logbuch-$p-*.tgz) # "./": without it npm reads npm/… as a GitHub repository
             if npm view "@logbuch/$p@$VERSION" version >/dev/null 2>&1; then
               echo "@logbuch/$p@$VERSION is already on npm, skipped"
             else
