@@ -53,4 +53,4 @@ The packages depend on each other with `workspace:*`. `pnpm publish` (and `pnpm 
 
 ## Using the release without a bundler
 
-`@logbuch/web` contains `dist/logbuch.bundle.js`, one self-contained ES module with core and formats inlined (`exports["./bundle"]`), and `dist/logbuch.iife.js` for a classic `<script>` (global `Logbuch`, `exports["./iife"]`). See *Using it without a bundler* in the README.
+`@logbuch/web` contains `dist/logbuch.bundle.js`, one self-contained ES module with core and formats inlined (`exports["./bundle"]`), and `dist/logbuch.iife.js` for a classic `<script>` (global `Logbuch`, `exports["./iife"]`). See [Using it without a bundler](embedding.md#using-it-without-a-bundler).

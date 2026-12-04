@@ -2,7 +2,7 @@
 
 <logbuch-viewer> web component: a configurable log viewer for any web app.
 
-See the [main README](../../README.md) and the [configuration reference](../../docs/configuration.md).
+See the [main README](../../README.md), [Embedding the viewer](../../docs/embedding.md) (attributes, events, API) and the [configuration reference](../../docs/configuration.md).
 
 ## Host API for live streams
 
