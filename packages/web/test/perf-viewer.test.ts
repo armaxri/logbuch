@@ -39,7 +39,8 @@ describe('viewer: re-query frequency', () => {
     const query = vi.spyOn(v.store, 'query');
     for (let b = 0; b < 25; b++) v.appendLines(gen(40, 2000 + b * 40));
     expect(query).not.toHaveBeenCalled(); // nothing synchronous per batch
-    await tick(200);
+    await v.whenIdle(); // the coalesced refresh (its delay grows with the cost of the last one)
+    await tick(30);
     expect(query.mock.calls.length).toBe(1);
     expect(v.result.view.length).toBe(3000);
   });
@@ -109,7 +110,7 @@ describe('viewer: PERF regressions', () => {
     const v = await viewer(gen(30_000));
     const value = vi.spyOn(v.store, 'value');
     v.appendLines(gen(500, 30_000));
-    await tick(400);
+    await v.whenIdle();
     expect(v.result.view.length).toBe(30_500);
     expect(v.result.facets[0].values.reduce((a: number, x: any) => a + x.count, 0)).toBe(30_500);
     expect(value.mock.calls.length).toBeLessThan(5000);

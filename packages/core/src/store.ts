@@ -1,11 +1,12 @@
 import { compileConfig, type CompiledConfig } from './compile';
 import { levelAlias } from './levels';
-import { displayValue, tryFormat, valueMeta } from './match';
+import { displayValue, tryFormat, valueMeta, type ValueResolver } from './match';
+import { cleanTerminal, splitText } from './terminal';
 import { patternOf } from './patterns';
 import { compare, termMatches } from './query';
 import { formatElapsed, formatTimeAs, formatTimeOfDay, formatTimestamp, isYearless, parseDuration, resolveTimestamp, timeOfDay, zoneOffset, type TimeFormat } from './time';
 import type {
-  CompiledFormat, FacetResult, FacetValue, FormatDefinition, LogbuchConfig, LogEntry,
+  CompiledFormat, FacetResult, FacetValue, FormatDefinition, LineRecord, LogbuchConfig, LogEntry,
   DisplayMode, QueryResult, QueryState, QueryTerm, Variant, WatchDefinition,
 } from './types';
 
@@ -28,8 +29,16 @@ export interface WatchAbsence {
 export interface LogSourceText {
   /** Shown in the `origin` field/column, e.g. a file name or processor id. */
   name: string;
-  text: string | string[];
+  text: string | (string | LineRecord)[];
 }
+
+/** Lines as text, or line records with host fields and a sequence number (see `LineRecord`). */
+export type LogInput = string | (string | LineRecord)[];
+
+/** Host data of one raw line (from a `LineRecord`). */
+interface LineMeta { seq?: number; fields?: Record<string, string> }
+/** Prepared input: lines (cleaned) and their host data (null when no line has any). */
+interface Batch { lines: string[]; meta: (LineMeta | undefined)[] | null }
 
 export interface WatchStatus extends WatchDefinition {
   count: number;
@@ -64,7 +73,7 @@ interface CompiledWatch {
 }
 interface OriginState {
   last: LogEntry | null;
-  block: { fc: CompiledFormat; lines: string[]; start: number } | null;
+  block: { fc: CompiledFormat; lines: string[]; start: number; meta?: LineMeta } | null;
   /** Years added to `time.year` for stamps without a year, after the log crossed New Year (Dec → Jan). */
   yearShift?: number;
   /** Last time resolved from a stamp without a year. */
@@ -102,6 +111,12 @@ export class LogStore {
   private liveSince: number | null = null;
   private lines: string[] = [];
   private lineOrigins: (string | undefined)[] = [];
+  /** Host data per raw line (parallel to `lines`; undefined for plain text lines). */
+  private lineMeta: (LineMeta | undefined)[] = [];
+  /** Highest `seq` appended so far (`dedupe: "seq"`). */
+  private lastSeq: number | null = null;
+  /** Names for field values from the host, asked when the mappings have none (see `refreshMappings`). */
+  resolveValue: ValueResolver | null = null;
   private lineNo = 0;
   private nextId = 0;
   private originState = new Map<string, OriginState>();
@@ -183,11 +198,12 @@ export class LogStore {
 
   /* ---------------- input ---------------- */
 
-  /** Replace all content. */
-  load(text: string | string[], origin?: string): void {
+  /** Replace all content. Accepts text, lines, or line records (`{ text, seq, fields }`). */
+  load(text: LogInput, origin?: string): void {
     const t0 = now();
     this.reset();
-    this.ingestTail(splitLines(text), origin);
+    this.lastSeq = null;
+    this.ingestTail(this.prepare(text, true), origin);
     // a multi-line block still open at the end of the text is complete (as in loadSources / loadAsync)
     this.closeBlocks();
     this.finishLoad(t0);
@@ -197,7 +213,8 @@ export class LogStore {
   loadSources(sources: LogSourceText[]): void {
     const t0 = now();
     this.reset();
-    for (const s of sources) this.ingestAll(splitLines(s.text), s.name, false);
+    this.lastSeq = null;
+    for (const s of sources) this.ingestAll(this.prepare(s.text, false), s.name, false);
     this.closeBlocks();
     this.finishLoad(t0);
   }
@@ -206,8 +223,10 @@ export class LogStore {
    * Like `load`, but parses in time slices so the UI stays responsive for very large logs.
    * Calls `onProgress(done, total)` between slices.
    */
-  async loadAsync(text: string | string[], options: { origin?: string; sliceMs?: number; onProgress?: (done: number, total: number) => void } = {}): Promise<void> {
-    const lines = splitLines(text);
+  async loadAsync(text: LogInput, options: { origin?: string; sliceMs?: number; onProgress?: (done: number, total: number) => void } = {}): Promise<void> {
+    this.lastSeq = null;
+    const batch = this.prepare(text, true);
+    const { lines, meta } = batch;
     const t0 = now();
     const slice = options.sliceMs ?? 25;
     // only the tail can survive the ring buffer: parse just that (see `ingestTail`)
@@ -221,7 +240,7 @@ export class LogStore {
         const prev = this.notifyWatches; this.notifyWatches = false;
         while (i < lines.length && now() - start < slice) {
           const end = Math.min(lines.length, i + 2000);
-          for (; i < end; i++) { this.lines.push(lines[i]); this.lineOrigins.push(options.origin); this.ingest(lines[i], this.lineNo++, options.origin); }
+          for (; i < end; i++) this.take(lines[i], meta?.[i], options.origin);
         }
         this.notifyWatches = prev;
         options.onProgress?.(i - skip, lines.length - skip);
@@ -253,13 +272,14 @@ export class LogStore {
    * entries start cleanly) instead of parsing everything and dropping most of it. Too few entries in the tail
    * (many multi-line entries): parse a longer one.
    */
-  private ingestTail(lines: string[], origin?: string) {
+  private ingestTail(batch: Batch, origin?: string) {
+    const { lines, meta } = batch;
     for (let tail = this.tailLength(); ; tail = this.longerTail(tail)) {
       const skip = this.loadSkip(lines.length, tail);
       this.reset();
-      if (!skip) { this.ingestAll(lines, origin); return; }
+      if (!skip) { this.ingestAll(batch, origin); return; }
       this.lineNo = skip;
-      for (let i = skip; i < lines.length; i++) { this.lines.push(lines[i]); this.lineOrigins.push(origin); this.ingest(lines[i], this.lineNo++, origin); }
+      for (let i = skip; i < lines.length; i++) this.take(lines[i], meta?.[i], origin);
       if (this.cutTail(skip)) return;
     }
   }
@@ -290,22 +310,76 @@ export class LogStore {
     }
   }
 
-  /** Append complete lines (a live stream). With `origin`, entries are tagged and merged by time. */
-  append(lines: string[], origin?: string): void {
-    if (!lines.length) return;
+  /**
+   * Append complete lines (a live stream). With `origin`, entries are tagged and merged by time. Line records
+   * (`{ text, seq, fields }`) keep their `seq` on the entry; with `dedupe: "seq"` records whose `seq` is not greater
+   * than the last appended one are ignored. Returns the number of lines taken.
+   */
+  append(lines: (string | LineRecord)[], origin?: string): number {
+    if (!lines.length) return 0;
+    const batch = this.prepare(lines, true);
+    if (!batch.lines.length) return 0;
     this.liveSince ??= this.now();
     this.notifyWatches = true;
-    this.ingestAll(lines, origin, true);
+    this.ingestAll(batch, origin, true);
     this.notifyWatches = false;
     this.trim(true);
     this.emit();
+    return batch.lines.length;
   }
 
-  clear(): void { this.reset(); this.emit(); }
+  /** Text as the store reads it: split into lines (terminal text only at `\n`), without cleaning. */
+  splitText(text: string): string[] { return splitText(text, !!this.config.input?.terminal); }
+
+  /**
+   * Lines as they are parsed: text split into lines, terminal text cleaned (`input.terminal`), line records taken
+   * apart; with `dedupe: "seq"` (and `dedupe` true) records at or below the last `seq` are dropped.
+   */
+  private prepare(input: LogInput, dedupe: boolean): Batch {
+    const term = !!this.config.input?.terminal;
+    if (typeof input === 'string') {
+      const lines = splitText(input, term);
+      if (term) for (let i = 0; i < lines.length; i++) lines[i] = cleanTerminal(lines[i]);
+      return { lines, meta: null };
+    }
+    const bySeq = dedupe && this.config.dedupe === 'seq';
+    const lines: string[] = [];
+    let meta: (LineMeta | undefined)[] | null = null;
+    for (const x of input) {
+      if (typeof x === 'string') { lines.push(term ? cleanTerminal(x) : x); meta?.push(undefined); continue; }
+      if (x == null || typeof x !== 'object') continue;
+      const seq = typeof x.seq === 'number' && Number.isFinite(x.seq) ? x.seq : undefined;
+      if (bySeq && seq !== undefined) {
+        if (this.lastSeq !== null && seq <= this.lastSeq) continue;
+        this.lastSeq = seq;
+      }
+      const text = String(x.text ?? '');
+      const fields = x.fields && typeof x.fields === 'object' ? Object.fromEntries(Object.entries(x.fields).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])) : undefined;
+      if (!meta) meta = lines.map(() => undefined);
+      lines.push(term ? cleanTerminal(text) : text);
+      meta.push(seq === undefined && !fields ? undefined : { ...(seq !== undefined ? { seq } : {}), ...(fields ? { fields } : {}) });
+    }
+    return { lines, meta };
+  }
+
+  /** The highest `seq` appended so far (null before the first record with one). */
+  get lastSequence(): number | null { return this.lastSeq; }
+
+  /**
+   * Show field values again after the host's names changed (`resolveValue`, or mapping tables edited in place):
+   * cached display texts and facet labels are dropped and listeners notified – without parsing the lines again.
+   */
+  refreshMappings(): void {
+    for (const fc of this.compiled.formats) fc.cache.clear();
+    for (const p of this.queryCache) p.facets = null;
+    this.emit();
+  }
+
+  clear(): void { this.reset(); this.lastSeq = null; this.emit(); }
 
   /** Re-parse the retained raw lines with the current configuration. */
   reparse(): void {
-    const lines = this.lines, origins = this.lineOrigins;
+    const lines = this.lines, origins = this.lineOrigins, metas = this.lineMeta;
     const { dropped, loadDropped, liveSince } = this;
     // silences measured during live input cannot be measured again: keep them by line (raw text and occurrence)
     const liveGaps = new Map<string, NonNullable<LogEntry['absence']>>();
@@ -315,7 +389,7 @@ export class LogStore {
     const t0 = now();
     this.reset();
     this.liveSince = liveSince;
-    for (let i = 0; i < lines.length; i++) { this.lines.push(lines[i]); this.lineOrigins.push(origins[i]); this.ingest(lines[i], this.lineNo++, origins[i]); }
+    for (let i = 0; i < lines.length; i++) this.take(lines[i], metas[i], origins[i]);
     this.closeBlocks();
     this.dropped += dropped; this.loadDropped += loadDropped;
     if (liveGaps.size) { seen.clear(); for (const e of this.entries) { const g = liveGaps.get(keyOf(e)); if (g) e.absence = g; } }
@@ -379,20 +453,31 @@ export class LogStore {
 
   private reset() {
     this.structVersion++; this.queryCache = []; this.facetIdx = null;
-    this.lines = []; this.lineOrigins = []; this.entries = []; this.nextId = 0; this.lineNo = 0; this.dropped = 0; this.loadDropped = 0;
+    this.lines = []; this.lineOrigins = []; this.lineMeta = []; this.entries = []; this.nextId = 0; this.lineNo = 0; this.dropped = 0; this.loadDropped = 0;
     this.originState.clear(); this.openSpans.clear(); this.origins.clear(); this.epochKnown = null; this.liveSince = null;
     this.fieldsPresent.clear(); this.formatsPresent.clear();
     for (const w of this.watches) w.count = 0;
   }
 
   private rebuildLines() {
-    this.lines = []; this.lineOrigins = [];
-    for (const e of this.entries) for (const l of e.raw.split('\n')) { this.lines.push(l); this.lineOrigins.push(e.fields.origin); }
+    this.lines = []; this.lineOrigins = []; this.lineMeta = [];
+    for (const e of this.entries) {
+      const parts = e.raw.split('\n');
+      const meta = e.seq !== undefined || e.hostFields ? { ...(e.seq !== undefined ? { seq: e.seq } : {}), ...(e.hostFields ? { fields: e.hostFields } : {}) } : undefined;
+      for (let i = 0; i < parts.length; i++) { this.lines.push(parts[i]); this.lineOrigins.push(e.fields.origin); this.lineMeta.push(i ? undefined : meta); }
+    }
   }
 
-  private ingestAll(lines: string[], origin?: string, live = false) {
-    for (const l of lines) { this.lines.push(l); this.lineOrigins.push(origin); this.ingest(l, this.lineNo++, origin, live); }
+  private ingestAll(batch: Batch, origin?: string, live = false) {
+    const { lines, meta } = batch;
+    for (let i = 0; i < lines.length; i++) this.take(lines[i], meta?.[i], origin, live);
     if (!live) this.trim();
+  }
+
+  /** Keep one raw line (for parsing again) and parse it. */
+  private take(line: string, meta: LineMeta | undefined, origin?: string, live = false) {
+    this.lines.push(line); this.lineOrigins.push(origin); this.lineMeta.push(meta);
+    this.ingest(line, this.lineNo++, origin, live, meta);
   }
 
   private state(origin = ''): OriginState {
@@ -401,7 +486,7 @@ export class LogStore {
     return s;
   }
 
-  private ingest(line: string, lineNo: number, origin?: string, live = false) {
+  private ingest(line: string, lineNo: number, origin?: string, live = false, meta?: LineMeta) {
     if (origin) this.origins.add(origin);
     const st = this.state(origin);
     if (st.block) {
@@ -419,19 +504,19 @@ export class LogStore {
     }
     for (const fc of this.blockFormats) {
       const b = fc.block!;
-      if (b.start.test(line) && !b.end.test(line)) { st.block = { fc, lines: [line], start: lineNo }; return; }
+      if (b.start.test(line) && !b.end.test(line)) { st.block = { fc, lines: [line], start: lineNo, meta }; return; }
     }
-    this.push(st, line, this.match(line), lineNo, origin, live);
+    this.push(st, line, this.match(line), lineNo, origin, live, meta);
   }
 
   private closeBlocks() { for (const [origin, st] of this.originState) if (st.block) this.closeBlock(st, origin || undefined, false); }
 
   private closeBlock(st: OriginState, origin: string | undefined, live: boolean) {
-    const { fc, lines, start } = st.block!;
+    const { fc, lines, start, meta } = st.block!;
     st.block = null;
     const text = lines.join(fc.block!.join);
     const f = tryFormat(fc, text);
-    this.push(st, lines.join('\n'), f ? { fc, f } : this.match(text), start, origin, live);
+    this.push(st, lines.join('\n'), f ? { fc, f } : this.match(text), start, origin, live, meta);
   }
 
   private match(line: string): { fc: CompiledFormat; f: Record<string, string> } | null {
@@ -456,9 +541,12 @@ export class LogStore {
     return ts;
   }
 
-  private push(st: OriginState, raw: string, r: { fc: CompiledFormat; f: Record<string, string> } | null, line: number, origin: string | undefined, live: boolean) {
+  private push(st: OriginState, raw: string, r: { fc: CompiledFormat; f: Record<string, string> } | null, line: number, origin: string | undefined, live: boolean, meta?: LineMeta) {
     let e: LogEntry;
+    // host fields lie under the parsed ones; `seq` is offered as a field too unless the host set one
+    const host = meta ? { ...(meta.seq !== undefined ? { seq: String(meta.seq) } : {}), ...meta.fields } : null;
     if (r) {
+      if (host) r.f = { ...host, ...r.f };
       if (origin) r.f.origin = origin;
       e = {
         id: this.nextId++, line, raw, format: r.fc, fields: r.f,
@@ -469,8 +557,12 @@ export class LogStore {
       if (off) { if (e.ts != null) e.ts += off; if (e.tod != null) e.tod += off; }
       st.last = e;
     } else {
-      e = { id: this.nextId++, line, raw, fields: origin ? { origin } : {}, ts: null, tod: null, unparsed: true };
+      e = { id: this.nextId++, line, raw, fields: { ...host, ...(origin ? { origin } : {}) }, ts: null, tod: null, unparsed: true };
       st.last = null;
+    }
+    if (meta) {
+      if (meta.seq !== undefined) e.seq = meta.seq;
+      if (meta.fields) e.hostFields = meta.fields;
     }
     if (this.spans.length) this.applySpans(e);
     if (this.watches.length) this.applyWatches(e);
@@ -809,7 +901,7 @@ export class LogStore {
 
   /** Mapped display text of a field. */
   display(entry: LogEntry, field: string, value = this.value(entry, field), mode?: DisplayMode): string {
-    return displayValue(entry, field, value, mode);
+    return displayValue(entry, field, value, mode, this.resolveValue);
   }
 
   meta(entry: LogEntry, field: string, value = entry.fields[field]) {
@@ -1002,7 +1094,7 @@ export class LogStore {
           const e = this.facetFirst(ix, i, id);
           const meta = fd.field === 'level' ? valueMeta(e, 'level', v) : null;
           return {
-            value: v, label: displayValue(e, fd.field, v, state.displayModes?.[fd.field]), count: counts[id] ?? 0,
+            value: v, label: displayValue(e, fd.field, v, state.displayModes?.[fd.field], this.resolveValue), count: counts[id] ?? 0,
             excluded: !!excluded[i]?.has(v), badge: meta?.badge, color: meta?.color,
           };
         });
@@ -1221,7 +1313,7 @@ export class LogStore {
       const known = memo?.get(raw!);
       if (known !== undefined) hit = known;
       else {
-        hit = termMatches(t, raw, raw === undefined ? undefined : displayValue(e, t.field, raw));
+        hit = termMatches(t, raw, raw === undefined ? undefined : displayValue(e, t.field, raw, undefined, this.resolveValue));
         if (memo && memo.size < 10_000) memo.set(raw!, hit);
       }
     }
@@ -1323,12 +1415,6 @@ const NUMERIC_ORDER = new Intl.Collator(undefined, { numeric: true });
 const rank = (order: string[], v: string) => { const i = order.indexOf(v); return i < 0 ? 1e6 : i; };
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
-function splitLines(text: string | string[]): string[] {
-  // a UTF-8 byte order mark is no part of the first line; CR LF, LF and old Mac CR all end a line
-  const lines = typeof text === 'string' ? text.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/) : [...text];
-  if (lines.length && lines[lines.length - 1] === '') lines.pop();
-  return lines;
-}
 
 /**
  * The search regex (global, for highlighting) and, for several words (`search.words`), one regex per word that must

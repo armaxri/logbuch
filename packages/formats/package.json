@@ -1,6 +1,6 @@
 {
   "name": "@logbuch/formats",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Built-in log format presets for Logbuch (JSON Lines, logfmt, syslog, access logs, JVM, Python, Rust, klog, logcat).",
   "license": "MIT",
   "type": "module",
@@ -12,13 +12,31 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
-    }
+    },
+    "./package.json": "./package.json"
   },
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
   "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/armaxri/logbuch.git",
+    "directory": "packages/formats"
+  },
+  "homepage": "https://github.com/armaxri/logbuch#readme",
+  "bugs": {
+    "url": "https://github.com/armaxri/logbuch/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
-    "build": "tsup src/index.ts --format esm,cjs --dts --clean --external @logbuch/core",
-    "typecheck": "tsc -p tsconfig.json"
+    "build": "tsup src/index.ts --format esm,cjs --dts --sourcemap --clean --external @logbuch/core",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "node -e \"require('fs').copyFileSync('../../LICENSE','LICENSE')\""
   },
   "dependencies": {
     "@logbuch/core": "workspace:*"

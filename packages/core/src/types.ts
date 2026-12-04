@@ -26,9 +26,26 @@ export interface PatternMapping {
 /** Built-in value decoders, applied before `values` and `patterns`. */
 export type DecoderName = 'hex2dec' | 'dec2hex' | 'hexAscii' | 'bytes' | 'durationMs' | 'epoch';
 
+/** A numeric id range with one name, e.g. `0x300`–`0x3ff` → "Storage subsystem" (see `FieldMapping.ranges`). */
+export interface MappingRange {
+  /** First value of the range (inclusive): decimal (`768`) or hex with `0x` (`0x300`). */
+  from: string | number;
+  /** Last value of the range (inclusive). */
+  to: string | number;
+  text: string;
+  mode?: MapMode;
+  badge?: string;
+  color?: string;
+}
+
 export interface FieldMapping {
   mode?: MapMode;
   values?: Record<string, string | MappingValue>;
+  /**
+   * Names for numeric ranges of values, used when `values` has no exact entry: `{ "from": "0x300", "to": "0x3ff",
+   * "text": "Storage subsystem" }`. Values are read as hex when they start with `0x`, else as decimal.
+   */
+  ranges?: MappingRange[];
   /** Load more `values` from a CSV (`key,value`) or JSON object file; resolved by `resolveExternalMappings`. */
   valuesFrom?: string;
   patterns?: PatternMapping[];
@@ -47,7 +64,27 @@ export interface VariantMappings {
 }
 
 export type TransformName = 'upper' | 'lower' | 'trim' | 'levelAlias';
-export type Transform = TransformName | { map: Record<string, string> };
+
+/**
+ * Rewrite a number as hex: `{ "hex": { "from": "dec", "pad": 3, "case": "lower", "prefix": "0x" } }` turns `673`
+ * into `0x2a1`. `from`: `dec` (default) reads decimal, `hex` reads hex (with or without `0x`), `auto` reads hex
+ * when the value starts with `0x` and decimal otherwise. Values that are no number stay as they are.
+ */
+export interface HexTransform {
+  from?: 'dec' | 'hex' | 'auto';
+  /** Minimum number of hex digits (zero padded). */
+  pad?: number;
+  /** Letter case of the digits; default `lower`. */
+  case?: 'lower' | 'upper';
+  /** Written in front of the digits; default `0x`. */
+  prefix?: string;
+}
+
+/**
+ * How a parsed field value is rewritten: a built-in or registered name (`upper`, `lower`, `trim`, `levelAlias`,
+ * or one added with `registerTransform`), a value table (`{ map }`) or a hex rewrite (`{ hex }`).
+ */
+export type Transform = TransformName | (string & {}) | { map: Record<string, string> } | { hex: HexTransform };
 
 export interface BlockDefinition {
   /** A line matching `start` (and not `end`) opens a multi-line entry. */
@@ -255,8 +292,25 @@ export interface TimeOptions {
   offsets?: Record<string, string | number>;
 }
 
+/** Options for the text that comes in, applied once when lines arrive (before parsing). */
+export interface InputOptions {
+  /**
+   * Terminal output (serial consoles, `script`, CI logs): strip ANSI escape sequences (colours, cursor moves, OSC
+   * hyperlinks), resolve carriage returns and backspaces the way a terminal shows them, and write other control
+   * characters in caret notation (`^G`). Search, export and copy see the cleaned text.
+   */
+  terminal?: boolean;
+}
+
 export interface LogbuchConfig {
   name?: string;
+  /** How incoming text is prepared before it is parsed (see `InputOptions`). */
+  input?: InputOptions;
+  /**
+   * `"seq"`: ignore appended line records (`{ text, seq }`) whose `seq` is not greater than the last one appended –
+   * the overlap a reconnecting stream sends again. Off by default.
+   */
+  dedupe?: 'seq';
   /**
    * When most lines of a log match no format, build one from the lines and use it (default true). The viewer
    * offers to edit, keep (save) or drop it.
@@ -309,6 +363,7 @@ export interface LogbuchConfig {
 export interface CompiledMapping {
   mode: MapMode;
   values: Record<string, string | MappingValue>;
+  ranges: { from: bigint; to: bigint; value: MappingValue }[];
   patterns: { re: RegExp; rep: string }[];
   decode?: (value: string) => string | null;
 }
@@ -322,7 +377,8 @@ export interface CompiledFormat {
   res: RegExp[];
   fields: Record<string, string[]>;
   compose: [string, string][];
-  transform: [string, Transform][];
+  /** Field → compiled transform (see `Transform`). */
+  transform: [string, (value: string, fields: Record<string, string>) => string][];
   derive: ((f: Record<string, string>) => void)[];
   continuation: RegExp | null;
   block: { start: RegExp; end: RegExp; maxLines: number; join: string } | null;
@@ -331,10 +387,25 @@ export interface CompiledFormat {
   cache: Map<string, string>;
 }
 
+/**
+ * A line with data from the host, for `append` / `appendLines`: the text is parsed, shown, searched and exported;
+ * `fields` are merged under the parsed fields (parsed values win) and work in columns, facets and queries; `seq` is an
+ * ordering/identity key kept on the entry (and, when `fields.seq` is not set, also offered as the field `seq`).
+ */
+export interface LineRecord {
+  text: string;
+  fields?: Record<string, string>;
+  seq?: number;
+}
+
 export interface LogEntry {
   /** Monotonic id, stable across ring-buffer trimming. */
   id: number;
   raw: string;
+  /** `seq` of the line record the entry was made from (its first line), if any. */
+  seq?: number;
+  /** Fields passed with the line record (kept so the entry can be parsed again). */
+  hostFields?: Record<string, string>;
   /** Matched format; undefined for unparsed lines. */
   format?: CompiledFormat;
   fields: Record<string, string>;

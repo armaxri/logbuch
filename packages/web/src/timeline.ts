@@ -1,4 +1,5 @@
 import type { LogEntry } from '@logbuch/core';
+import { defaultI18n, type I18n } from './i18n';
 
 export interface TimelineCallbacks {
   /** Jump to the first entry of a bucket (index into the entries passed to `update`). */
@@ -10,6 +11,8 @@ export interface TimelineCallbacks {
   onZoom?(factor: number, t: number): void;
   /** Horizontal wheel: pan by a fraction of the visible width. */
   onPan?(fraction: number): void;
+  /** Texts and numbers (the viewer's). */
+  i18n?: I18n;
 }
 
 interface Bucket { from: number; to: number; err: number; warn: number; other: number; first: number }
@@ -25,22 +28,24 @@ export class Timeline {
   private drag: { x0: number; x1: number } | null = null;
   /** Position of the zoomed range within all data (0..1), shown as a small overview bar. */
   private window: { a: number; b: number } | null = null;
-  private colors = { err: '#ff6b6b', warn: '#f5a524', other: '#5b6678', sel: 'rgba(106,167,255,.25)' };
+  private colors = { err: '#ff6b6b', warn: '#f5a524', other: '#5b6678', sel: 'rgba(106,167,255,.25)', win: '#5aa9ff' };
   /** Keyboard cursor: index of the bucket (← / →), -1: none. */
   private cur = -1;
   /** Keyboard range start (Shift+arrows extend from here). */
   private curFrom = -1;
   private curEl: HTMLDivElement;
 
+  private get i18n(): I18n { return this.cb.i18n ?? defaultI18n(); }
+
   constructor(private readonly cb: TimelineCallbacks) {
     this.el = document.createElement('div');
     this.el.className = 'timeline';
-    this.el.title = 'Click: jump · drag: filter time range · double-click: clear time range · keyboard: ← → move, Enter jumps, Shift+← → selects a time range, Esc clears it';
+    this.el.title = this.i18n.t('timeline.title');
     // keyboard: a slider over the time buckets (the value text says time and counts)
     this.el.tabIndex = 0;
     this.el.setAttribute('role', 'slider');
     this.el.setAttribute('aria-orientation', 'horizontal');
-    this.el.setAttribute('aria-label', 'Timeline of errors and warnings');
+    this.el.setAttribute('aria-label', this.i18n.t('timeline.label'));
     this.el.setAttribute('aria-valuemin', '0');
     this.canvas = document.createElement('canvas');
     this.canvas.setAttribute('aria-hidden', 'true');
@@ -94,22 +99,24 @@ export class Timeline {
     const n = this.buckets.length;
     let err = 0, warn = 0, all = 0, peak: Bucket | null = null;
     for (const b of this.buckets) { err += b.err; warn += b.warn; all += b.err + b.warn + b.other; if (b.err + b.warn && (!peak || b.err + b.warn > peak.err + peak.warn)) peak = b; }
-    const label = !n ? 'Timeline: no times in the log'
-      : `Timeline ${this.cb.formatTime(this.min)} to ${this.cb.formatTime(this.max)}: ${all} lines, ${err} errors, ${warn} warnings${peak ? `, most at ${this.cb.formatTime(peak.from)}` : ''}`;
+    const t = this.i18n;
+    const label = !n ? t.t('timeline.noTimes')
+      : t.t('timeline.summary', { from: this.cb.formatTime(this.min), to: this.cb.formatTime(this.max), lines: all, errors: err, warnings: warn, peak: peak ? this.cb.formatTime(peak.from) : '' });
+    if (this.el.title !== t.t('timeline.title')) this.el.title = t.t('timeline.title');
     if (this.el.getAttribute('aria-label') !== label) this.el.setAttribute('aria-label', label);
     this.el.setAttribute('aria-valuemax', String(Math.max(0, n - 1)));
     if (this.cur >= n) this.cur = n - 1;
     this.syncCursor();
   }
 
-  private bucketText(b: Bucket) {
-    return `${this.cb.formatTime(b.from)}: ${b.err + b.warn + b.other} lines${b.err ? `, ${b.err} errors` : ''}${b.warn ? `, ${b.warn} warnings` : ''}`;
+  private bucketText(b: Bucket, tip = false) {
+    return this.i18n.t(tip ? 'timeline.tip' : 'timeline.bucket', { time: this.cb.formatTime(b.from), lines: b.err + b.warn + b.other, errors: b.err, warnings: b.warn });
   }
 
   private syncCursor() {
     const b = this.buckets[this.cur];
     this.el.setAttribute('aria-valuenow', String(Math.max(0, this.cur)));
-    this.el.setAttribute('aria-valuetext', b ? this.bucketText(b) : 'No time selected – use the arrow keys');
+    this.el.setAttribute('aria-valuetext', b ? this.bucketText(b) : this.i18n.t('timeline.noCursor'));
     this.curEl.classList.toggle('on', !!b);
     if (b) this.curEl.style.left = `${((this.cur + 0.5) / this.buckets.length) * 100}%`;
   }
@@ -151,7 +158,8 @@ export class Timeline {
     const light = (this.el.getRootNode() as ShadowRoot).host?.getAttribute('data-mode') === 'light';
     const cs = getComputedStyle(this.el);
     const tok = (n: string, d: string) => cs.getPropertyValue(n).trim() || d;
-    this.colors.other = light ? '#a8b3c0' : '#5b6678';
+    this.colors.other = tok('--logbuch-timeline-other', light ? '#a8b3c0' : '#5b6678');
+    this.colors.win = tok('--lb-accent', '#5aa9ff');
     this.colors.err = tok('--lb-err-line', '#ff6b6b');
     this.colors.warn = tok('--lb-warn', '#f5a524');
     const c = this.canvas, dpr = window.devicePixelRatio || 1;
@@ -181,7 +189,7 @@ export class Timeline {
     if (this.window) {
       // overview: where the zoomed range lies within the whole log
       g.fillStyle = this.colors.other; g.globalAlpha = 0.35; g.fillRect(0, 0, w, 3);
-      g.globalAlpha = 1; g.fillStyle = '#5aa9ff';
+      g.globalAlpha = 1; g.fillStyle = this.colors.win;
       g.fillRect(this.window.a * w, 0, Math.max(3, (this.window.b - this.window.a) * w), 3);
     }
     if (this.drag) {
@@ -237,7 +245,7 @@ export class Timeline {
     const b = this.bucketAt(e.offsetX);
     if (!b) return;
     this.tip.style.display = 'block';
-    this.tip.textContent = `${this.cb.formatTime(b.from)} · ${b.err + b.warn + b.other} lines${b.err ? ` · ${b.err} errors` : ''}${b.warn ? ` · ${b.warn} warnings` : ''}`;
+    this.tip.textContent = this.bucketText(b, true);
     const tw = this.tip.offsetWidth;
     this.tip.style.left = `${Math.max(2, Math.min(this.el.clientWidth - tw - 2, e.offsetX + 10))}px`;
   }

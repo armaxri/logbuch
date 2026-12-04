@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 const at = (p: string) => fileURLToPath(new URL(`../../../${p}`, import.meta.url));
 const readme = readFileSync(at('README.md'), 'utf8');
-const sources = readdirSync(at('packages/web/src')).map((f) => readFileSync(at(`packages/web/src/${f}`), 'utf8')).join('\n');
+const sources = (readdirSync(at('packages/web/src'), { recursive: true }) as string[]).filter((f) => f.endsWith('.ts')).map((f) => readFileSync(at(`packages/web/src/${f}`), 'utf8')).join('\n');
 
 describe('README stays complete', () => {
   it('lists every event the web component dispatches', () => {

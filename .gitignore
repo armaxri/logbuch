@@ -14,3 +14,7 @@ private.logbuch.json
 # written while 'npm run vscode' runs
 examples/workspaces/live-tail/live.log
 packages/vscode/LICENSE
+
+packages/core/LICENSE
+packages/formats/LICENSE
+packages/web/LICENSE

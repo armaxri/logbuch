@@ -6,6 +6,7 @@ A configuration is a JSON object. In the web component set `viewer.config`; in V
 
 For every line:
 
+0. **Input** – with `"input": { "terminal": true }` terminal text is cleaned first (see below); line records from the host (`{ text, fields, seq }`) are taken apart.
 1. **Block** – if a format defines `block`, lines from `start` to `end` are joined first.
 2. **Continuation** – a line matching the previous entry's `continuation` regex is attached to it (stack traces).
 3. **Match** – formats are tried in order: custom `formats` (config order), then built-ins (catalogue order). The first match wins. Formats switched `off` are skipped.
@@ -35,6 +36,8 @@ Any other group becomes an extra field (shown in the detail panel, usable in fac
 | Key | Type | Description |
 | --- | --- | --- |
 | `formats` | `Format[]` | Custom formats, tried first. |
+| `input` | `{ "terminal": true }` | Terminal output (serial consoles, CI logs): ANSI escape sequences are removed (colours, cursor moves, OSC titles; the text of OSC 8 hyperlinks stays), `\r` and backspace are resolved the way a terminal shows them (a progress bar `10%\r100%` becomes `100%`; `ESC [ K` erases), other control characters appear in caret notation (`^G`, `^@`, `^?`). Applied once when lines arrive, so parsing, search, export and copy see the same text; with it, text ends lines only at `\n`. |
+| `dedupe` | `"seq"` | For line records with a `seq` (`appendLines([{ seq, text }])`): a record whose `seq` is not greater than the last appended one is ignored – the backlog overlap after a reconnect. Off by default; `clear()` starts again. |
 | `builtins` | `{ [id]: "off" \| "plain" \| "emoji" }` | Variant per built-in format. |
 | `detectFormat` | boolean | When most lines of a log match no format, one is built from the lines and used at once (default `true`): time, level (also one-letter levels such as `I`/`W`/`E`, mapped to the levels), host, source, thread, file:line and message, with its own columns. It is named after the log (“Detected – gateway.log”, from the `log-name` attribute or the origin; otherwise after its fields, “Detected – time · level · host”), with a number when the name is taken. A banner offers **Edit…** (format studio), **Keep** (save it like a studio format) and **Don’t use**. Also for live streams, once 50 lines are there. Off per viewer with the `no-detect` attribute. In code: `inferFormat(lines)` from `@logbuch/core`. |
 | `defaultVariant` | `"off" \| "plain" \| "emoji"` | Variant for formats without an explicit one. Default `emoji`. |
@@ -68,8 +71,8 @@ Watches, charts (`metrics`) and state machines created or edited in the UI live 
 | `patterns` | Regex sources with named groups (regex kind). Several patterns = alternatives. |
 | `flags` | Regex flags, e.g. `s` so `.` also matches newlines in blocks. |
 | `fields` | json/logfmt: `{ canonical: [candidate keys] }`. |
-| `compose` | `{ field: "template {other}" }` – fills empty fields. |
-| `transform` | `{ field: "upper" \| "lower" \| "trim" \| "levelAlias" \| { "map": {…} } }`. |
+| `compose` | `{ field: "template {other}" }` – fills only fields that are still missing or empty after matching, so one format with several `patterns` can compose a field for the dialects that do not capture it directly (e.g. `"module": "{moduleDec}"` only where no pattern captured `module`). A template whose placeholders are all empty sets nothing. |
+| `transform` | `{ field: "upper" \| "lower" \| "trim" \| "levelAlias" \| "<registered>" \| { "map": {…} } \| { "hex": {…} } }`, applied in order after `compose`. `hex` rewrites the value itself (so facets, mappings and filters see one form): `{ "hex": { "from": "dec" \| "hex" \| "auto", "pad": 3, "case": "lower" \| "upper", "prefix": "0x" } }` turns `673` into `0x2a1`; `auto` reads values starting with `0x` as hex and others as decimal; values that are no number stay. Add named transforms with `registerTransform(name, (value, fields) => newValue)` (also after the configuration was applied); an unknown name leaves the value as it is. |
 | `derive` | `["syslogPri"]`, `["httpStatusLevel"]`; register more with `registerDerive`. |
 | `continuation` | Regex for lines that belong to the previous entry. |
 | `block` | `{ start, end, maxLines?, join? }` for multi-line entries with explicit markers. |
@@ -94,6 +97,9 @@ Watches, charts (`metrics`) and state machines created or edited in the UI live 
 - `patterns` run after `values`, in order; `$1`, `$<name>` and `$&` work.
 - `decode`: `hex2dec`, `dec2hex`, `hexAscii`, `bytes`, `durationMs`, `epoch` – used when no `values` entry matches, combined like a value (`0x1F · 31`).
 - `valuesFrom`: a CSV (`key,value`) or JSON object file, relative to the config file; inline `values` win.
+- `ranges`: names for numeric ranges, used when no `values` entry matches: `[{ "from": "0x300", "to": "0x3ff", "text": "Storage subsystem" }]` (bounds decimal or `0x` hex, inclusive; `mode`, `badge`, `color` as for values).
+- A host can name values at runtime with `viewer.resolveValue = (field, value) => name` (asked when the tables have no name) and show renamed values with `viewer.refreshMappings()` – no re-parse.
+- Mapped names are for display and search (`module:Network*`); facets, filters and exports keep the value.
 - Order of precedence: format/variant → format/`*` → global/variant → global/`*`.
 
 ## Column
@@ -400,3 +406,36 @@ A log usually has one format, even if some lines carry fewer fields or span seve
 Watches, charts and state machines can come from the configuration file or be added in the UI. ✕ removes your own ones; ones from the configuration are hidden (they stay in the file), stay listed crossed out and come back with 👁 or **View ▾ → Charts and state lanes ▸ Show hidden …** (watches: the menu of the Watches section).
 
 Live example data (dev server, in-page simulation, VS Code live writer) always uses the current time, so the time axis is not stretched by older example files; the start link of `npm run dev` therefore shows live data only.
+
+## Example: controller logs in three dialects
+
+One format for three dialects of an embedded controller log: an optional shell prompt, the module id in hex (`0x2a1`) or as `major.minor` in decimal (`673.75`, `673` = `0x2a1`), severity as a letter, a number or a word, day-first or ISO dates, and a trailing hash. `compose` fills `module` / `event` / `time` only for the dialects that did not capture them; `hex` brings every module id to one form (lower case, three digits), so one facet entry, mapping key and filter covers all three.
+
+```json
+{
+  "maxLines": 200000,
+  "extraLevels": [{ "id": "SUCCESS", "after": "INFO", "label": "Success", "plain": "OK" }],
+  "formats": [{
+    "id": "ctl", "name": "Controller log",
+    "patterns": [
+      "^(?:rtos> )*(?<state>[CDIU]) (?<level>[EISW]) (?<host>N\\d+) (?<module>0x[0-9a-f]+) (?<event>0x[0-9a-f]+) (?<d>\\d{2})\\.(?<mo>\\d{2})\\.(?<y>\\d{4}) (?<clock>[\\d:.]+) # (?<task>T\\d+) (?<thread>\\S+?)(?: (?<file>\\S+\\.(?:c|cpp|h)) Line (?<line>\\d+))?: (?<msg>.*)$",
+      "^(?:rtos> )*~~~~\\d+\\|(?<moduleDec>\\d+)\\.(?<eventDec>\\d+)~(?<time>[^~]+)~~S(?<level>\\d) (?<host>N\\d+) C\\d+ (?<task>T\\d+) (?<thread>\\S+?)(?: (?<file>\\S+\\.(?:c|cpp|h)) Line (?<line>\\d+))?: (?<msg>.*?)~[0-9a-f]{64}$",
+      "^(?:rtos> )*(?<moduleDec>\\d+)\\.(?<eventDec>\\d+)~(?<time>[^~]+)~(?<level>Success|Information|Warning|Error)~~S\\d (?<host>N\\d+) C\\d+ (?<task>T\\d+) (?<thread>\\S+?)(?: (?<file>\\S+\\.(?:c|cpp|h)) Line (?<line>\\d+))?: (?<msg>.*)$"
+    ],
+    "compose": { "time": "{y}-{mo}-{d}T{clock}", "module": "{moduleDec}", "event": "{eventDec}" },
+    "transform": {
+      "module": { "hex": { "from": "auto", "pad": 3, "case": "lower", "prefix": "0x" } },
+      "event": { "hex": { "from": "auto", "pad": 5, "case": "lower", "prefix": "0x" } },
+      "level": { "map": { "0": "SUCCESS", "1": "INFO", "2": "WARN", "3": "ERROR", "S": "SUCCESS", "I": "INFO", "W": "WARN", "E": "ERROR",
+                          "Success": "SUCCESS", "Information": "INFO", "Warning": "WARN", "Error": "ERROR" } }
+    }
+  }],
+  "input": { "terminal": true },
+  "dedupe": "seq",
+  "mappings": { "*": { "module": { "values": { "0x2a1": "Network worker" }, "ranges": [{ "from": "0x300", "to": "0x3ff", "text": "Storage subsystem" }] } } },
+  "facets": [{ "field": "level" }, { "field": "host", "label": "CPU" }, { "field": "task" }, { "field": "module", "label": "Module", "search": true }],
+  "columns": [{ "field": "level", "render": "badge" }, { "field": "module" }, { "field": "time", "render": "time" }, { "field": "seq", "align": "right" }, { "field": "msg", "width": "1fr" }]
+}
+```
+
+The [core tests](../packages/core/test/embedding.test.ts) parse all three dialects with this format.

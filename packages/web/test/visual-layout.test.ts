@@ -80,7 +80,8 @@ describe('control consistency', () => {
     for (const k of ['dockFold', 'dockClose']) expect(R.querySelector(`[data-k="${k}"]`)!.textContent!.trim()).toMatch(/\S\s+\w+/);
   });
   it('the "on" state of buttons always uses the strong accent with white text', () => {
-    for (const sel of ['.btn.on', '.seg button.on', '.tg.on']) { const r = rule(RULES, sel)!; expect(r).toMatch(/var\(--lb-accent2\)/); expect(r).toMatch(/color:#fff/); }
+    for (const sel of ['.btn.on', '.seg button.on', '.tg.on']) { const r = rule(RULES, sel)!; expect(r).toMatch(/var\(--lb-accent2\)/); expect(r).toMatch(/color:var\(--lb-on-accent\)/); }
+    expect(STYLES).toMatch(/--lb-on-accent:var\(--logbuch-on-accent,#ffffff\)/);
   });
   it('menus highlight hovered items with the strong accent', () => {
     expect(RULES).toMatch(/\.mi:hover:not\(\[disabled\]\),\.mi:focus\{background:var\(--lb-accent2\)/);
@@ -176,7 +177,10 @@ describe('narrow widths', () => {
 
 describe('density and typography', () => {
   it('rows are compact (22px) and use the monospace font', () => {
-    expect(rule(RULES, '.row')).toMatch(/height:22px/);
+    // 22 px at the default 12 px table font; rows follow the font (and --logbuch-row-height)
+    expect(rule(RULES, '.row')).toMatch(/height:var\(--lb-row-h\)/);
+    expect(STYLES).toMatch(/--lb-row-h:var\(--logbuch-row-height,calc\(var\(--lb-fs-table\) \* 1\.84\)\)/);
+    expect(Math.round(12 * 1.84)).toBe(22);
     expect(rule(RULES, '.scroller')).toMatch(/font-family:var\(--lb-mono\)/);
   });
   it('numbers in counts use tabular figures', () => {

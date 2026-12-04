@@ -1,4 +1,4 @@
-import { TRANSFORMS } from './compile';
+import { parseIntValue } from './compile';
 import type { CompiledFormat, CompiledMapping, DisplayMode, LogEntry, MappingValue } from './types';
 
 const TEMPLATE_RE = /\{(\w+)\}/g;
@@ -147,7 +147,8 @@ export function tryFormat(fc: CompiledFormat, line: string): Record<string, stri
   for (const [k, t] of fc.transform) {
     const v = f[k];
     if (v == null) continue;
-    f[k] = typeof t === 'string' ? (TRANSFORMS[t] ? TRANSFORMS[t](v) : v) : (t.map[v] ?? v);
+    const out = t(v, f);
+    f[k] = out == null ? v : String(out);
   }
   for (const d of fc.derive) d(f);
   f.fmt = fc.id;
@@ -155,38 +156,63 @@ export function tryFormat(fc: CompiledFormat, line: string): Record<string, stri
 }
 
 /**
- * Apply mappings for a field value, cached per format.
- * `mode` overrides how alias and original are combined; `raw` returns the original value.
+ * A name for a field value from the host (e.g. a module registry): a string, or undefined when it has none. Asked
+ * when the mapping tables have no entry; the result is combined with the value like a mapping (`mode`).
  */
-export function displayValue(entry: LogEntry, field: string, value: string | undefined, mode?: DisplayMode): string {
+export type ValueResolver = (field: string, value: string, entry: LogEntry) => string | MappingValue | undefined | null;
+
+/** The mapping value for a raw value: exact entry, then a numeric range. */
+function lookup(m: CompiledMapping, value: string): MappingValue | string | undefined {
+  const v = m.values[value];
+  if (v != null) return v;
+  if (m.ranges.length) {
+    const n = parseIntValue(value);
+    if (n != null) for (const r of m.ranges) if (n >= r.from && n <= r.to) return r.value;
+  }
+  return undefined;
+}
+
+/**
+ * Apply mappings for a field value, cached per format.
+ * `mode` overrides how alias and original are combined; `raw` returns the original value. `resolve` is asked when
+ * the tables (values, ranges, decoder) have no name for the value.
+ */
+export function displayValue(entry: LogEntry, field: string, value: string | undefined, mode?: DisplayMode, resolve?: ValueResolver | null): string {
   if (value == null) return '';
   if (mode === 'raw') return value;
   const fc = entry.format;
-  if (!fc) return value;
+  if (!fc) {
+    if (!resolve) return value;
+    const r = resolve(field, value, entry);
+    return r == null || r === '' ? value : combine(value, typeof r === 'string' ? { text: r } : r, mode, 'append');
+  }
   const key = field + '\u0000' + value + '\u0000' + (mode ?? '');
   const hit = fc.cache.get(key);
   if (hit !== undefined) return hit;
   const m: CompiledMapping | undefined = fc.maps[field];
   let out = value;
-  if (m) {
-    const v = m.values[value];
-    const decoded = v == null && m.decode ? m.decode(value) : null;
-    if (v != null || decoded != null) {
-      const o: MappingValue = v == null ? { text: decoded! } : typeof v === 'string' ? { text: v } : v;
-      const how = mode ?? o.mode ?? m.mode;
-      out = how === 'replace' ? o.text : how === 'prefix' ? `${o.text} ${value}` : `${value} · ${o.text}`;
-    }
-    for (const p of m.patterns) { p.re.lastIndex = 0; out = out.replace(p.re, p.rep); }
-  }
+  let o: MappingValue | null = null;
+  const v = m ? lookup(m, value) : undefined;
+  if (v != null) o = typeof v === 'string' ? { text: v } : v;
+  else if (m?.decode) { const d = m.decode(value); if (d != null) o = { text: d }; }
+  if (!o && resolve) { const r = resolve(field, value, entry); if (r != null && r !== '') o = typeof r === 'string' ? { text: r } : r; }
+  if (o) out = combine(value, o, mode, m?.mode ?? 'append');
+  if (m) for (const p of m.patterns) { p.re.lastIndex = 0; out = out.replace(p.re, p.rep); }
   if (fc.cache.size > 20000) fc.cache.clear();
   fc.cache.set(key, out);
   return out;
 }
 
+function combine(value: string, o: MappingValue, mode: DisplayMode | undefined, fallback: CompiledMapping['mode']): string {
+  const how = mode ?? o.mode ?? fallback;
+  return how === 'replace' ? o.text : how === 'prefix' ? `${o.text} ${value}` : `${value} · ${o.text}`;
+}
+
 /** Mapping metadata (badge, colour) for a value, if any. */
 export function valueMeta(entry: LogEntry, field: string, value: string | undefined): MappingValue | null {
   if (value == null || !entry.format) return null;
-  const v = entry.format.maps[field]?.values[value];
+  const m = entry.format.maps[field];
+  const v = m ? lookup(m, value) : undefined;
   if (v == null) return null;
   return typeof v === 'string' ? { text: v } : v;
 }

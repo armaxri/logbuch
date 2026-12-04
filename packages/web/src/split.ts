@@ -1,6 +1,9 @@
 import type { LogEntry, LogSource, LogbuchConfig } from '@logbuch/core';
 import { LogbuchViewer } from './viewer';
 import { cleanMenu, esc, menuHtml, type MenuItem } from './util';
+import { I18n } from './i18n';
+import type { StringOverrides } from './strings';
+import type { IconOverrides } from './icons';
 
 export type SplitLayout = 'tabs' | 'columns' | 'rows';
 
@@ -72,6 +75,8 @@ logbuch-viewer{flex:1;min-height:0;height:auto}
  * split.addPane('cpu2', { source: 'wss://host/cpu2' });
  * ```
  * Attributes: `layout="tabs|columns|rows"`, `nosync`, `theme="light|dark"` (passed on to every pane).
+ * Properties `strings`, `locale` and `icons` reword the split's own chrome like the viewer's; when set they are
+ * also passed on to every pane (a pane's viewer can still be given its own afterwards).
  */
 export class LogbuchSplit extends HTMLElement {
   static get observedAttributes() { return ['layout', 'theme']; }
@@ -79,17 +84,39 @@ export class LogbuchSplit extends HTMLElement {
   private panes: { name: string; el: HTMLElement; viewer: LogbuchViewer }[] = [];
   private active = 0;
   private syncing = false;
-  private closed: { pane: { name: string; el: HTMLElement; viewer: LogbuchViewer }; timer: ReturnType<typeof setTimeout> } | null = null;
+  private closed: { pane: { name: string; el: HTMLElement; viewer: LogbuchViewer }; index: number; timer: ReturnType<typeof setTimeout> } | null = null;
+  /** Texts, number locale and icons of the split's chrome. */
+  private readonly i18n = new I18n();
+  /** Which of `strings` / `locale` / `icons` the host set (passed on to panes added later). */
+  private given: { strings?: StringOverrides; locale?: string; icons?: IconOverrides } = {};
+  /** The window listener is attached (between `connectedCallback` and the teardown). */
+  private attached = false;
+  private readonly onBlur = () => this.closeMenu();
+
+  /** Own texts by key (see the viewer's `strings`); also set on every pane. */
+  get strings(): StringOverrides { return this.i18n.strings; }
+  set strings(s: StringOverrides) { this.given.strings = s; for (const p of this.panes) p.viewer.strings = s; this.i18n.strings = s; }
+
+  /** Locale for numbers (see the viewer's `locale`); also set on every pane. */
+  get locale(): string { return this.i18n.locale; }
+  set locale(l: string) { this.given.locale = l; for (const p of this.panes) p.viewer.locale = l; this.i18n.locale = l; }
+
+  /** Icons by key (see the viewer's `icons`); also set on every pane. */
+  get icons(): IconOverrides { return this.i18n.icons; }
+  set icons(i: IconOverrides) { this.given.icons = i; for (const p of this.panes) p.viewer.icons = i; this.i18n.icons = i; }
 
   constructor() {
     super();
     this.shadow = this.attachShadow({ mode: 'open' });
     this.shadow.innerHTML = `<style>${STYLE}</style>
       <div class="bar"><div class="tabs" part="tabs"></div><span class="undo" hidden></span>
-        <span class="seg" title="Layout"><button data-l="tabs" aria-pressed="false">Tabs</button><button data-l="columns" aria-pressed="false">Side by side</button><button data-l="rows" aria-pressed="false">Stacked</button></span>
-        <label class="sync" title="Selecting a line in one log shows the same time in the others"><input type="checkbox" checked> Sync time</label></div>
+        <span class="seg"><button data-l="tabs" aria-pressed="false"></button><button data-l="columns" aria-pressed="false"></button><button data-l="rows" aria-pressed="false"></button></span>
+        <label class="sync"><input type="checkbox" checked><span class="sync-l"></span></label></div>
       <div class="body" part="body"></div><div class="ctx" role="menu"></div>`;
+    this.i18n.onChange = () => { this.closeMenu(); this.renderTexts(); this.render(); };
+    this.renderTexts();
     this.bindMenu();
+    this.shadow.querySelector('.undo')!.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('button')) this.undoClose(); });
     this.shadow.querySelector('.seg')!.addEventListener('click', (e) => {
       const l = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-l]')?.dataset.l;
       if (l) this.layout = l as SplitLayout;
@@ -113,6 +140,54 @@ export class LogbuchSplit extends HTMLElement {
       this.shadow.querySelector<HTMLElement>(`.tab[data-i="${this.active}"]`)?.focus();
     });
     this.render();
+  }
+
+  connectedCallback() { this.attachRuntime(); }
+
+  /**
+   * Moving the element (`appendChild` into another container) calls `disconnectedCallback` and right after it
+   * `connectedCallback`: the teardown waits a microtask and is skipped when the element is back in the document.
+   */
+  disconnectedCallback() {
+    queueMicrotask(() => { if (!this.isConnected) this.detachRuntime(); });
+  }
+
+  /** Window listeners (idempotent: a re-parented split attaches nothing twice). */
+  private attachRuntime() {
+    if (this.attached) return;
+    this.attached = true;
+    window.addEventListener('blur', this.onBlur);
+  }
+
+  private detachRuntime() {
+    if (!this.attached) return;
+    this.attached = false;
+    window.removeEventListener('blur', this.onBlur);
+    this.closeMenu();
+  }
+
+  /** Texts of the bar, pane headers and the Undo notice (again after `strings`, `locale` or `icons` changed). */
+  private renderTexts() {
+    const t = this.i18n;
+    const seg = this.shadow.querySelector<HTMLElement>('.seg')!;
+    seg.title = t.t('split.layout');
+    const names: Record<SplitLayout, string> = { tabs: t.t('split.tabs'), columns: t.t('split.columns'), rows: t.t('split.rows') };
+    seg.querySelectorAll<HTMLElement>('[data-l]').forEach((b) => { b.textContent = names[b.dataset.l as SplitLayout]; });
+    this.shadow.querySelector<HTMLElement>('.sync')!.title = t.t('split.syncTitle');
+    this.shadow.querySelector<HTMLElement>('.sync-l')!.textContent = ` ${t.t('split.sync')}`;
+    for (const p of this.panes) p.el.querySelector('.ph')!.innerHTML = this.paneHead(p.name);
+    if (this.closed) this.closed.pane.el.querySelector('.ph')!.innerHTML = this.paneHead(this.closed.pane.name);
+    this.renderUndo();
+  }
+
+  private paneHead(name: string) { return `${this.i18n.icon('anchor')} <b>${esc(name)}</b>`; }
+
+  private renderUndo() {
+    const undo = this.shadow.querySelector<HTMLElement>('.undo')!;
+    if (!this.closed) { undo.hidden = true; return; }
+    const t = this.i18n;
+    undo.innerHTML = `${esc(t.t('split.closed', { name: this.closed.pane.name }))} <button title="${esc(t.t('split.undoTitle'))}">${esc(t.t('common.undo'))}</button>`;
+    undo.hidden = false;
   }
 
   private menuItems: MenuItem[] = [];
@@ -149,27 +224,27 @@ export class LogbuchSplit extends HTMLElement {
       item?.action?.();
     });
     this.shadow.addEventListener('mousedown', (ev) => { if ((ev as MouseEvent).button === 0 && !menu.contains(ev.target as Node)) this.closeMenu(); });
-    window.addEventListener('blur', () => this.closeMenu());
   }
 
-  private menuFor(t: HTMLElement): MenuItem[] {
-    const tab = t.closest<HTMLElement>('.tab[data-i]');
-    const ph = t.closest<HTMLElement>('.pane');
+  private menuFor(target: HTMLElement): MenuItem[] {
+    const t = this.i18n;
+    const tab = target.closest<HTMLElement>('.tab[data-i]');
+    const ph = target.closest<HTMLElement>('.pane');
     const i = tab ? +tab.dataset.i! : ph ? this.panes.findIndex((p) => p.el === ph) : -1;
     const items: MenuItem[] = [];
     const pane = this.panes[i];
     if (pane) {
       items.push({ heading: pane.name },
-        ...(this.layout === 'tabs' ? [{ label: 'Show', disabled: i === this.active, action: () => { this.active = i; this.render(); } }] : []),
-        { label: this.layout === 'rows' ? 'Move up' : 'Move left', disabled: i === 0, action: () => this.movePane(i, -1) },
-        { label: this.layout === 'rows' ? 'Move down' : 'Move right', disabled: i === this.panes.length - 1, action: () => this.movePane(i, 1) },
+        ...(this.layout === 'tabs' ? [{ label: t.t('split.show'), disabled: i === this.active, action: () => { this.active = i; this.render(); } }] : []),
+        { label: t.t(this.layout === 'rows' ? 'split.moveUp' : 'split.moveLeft'), disabled: i === 0, action: () => this.movePane(i, -1) },
+        { label: t.t(this.layout === 'rows' ? 'split.moveDown' : 'split.moveRight'), disabled: i === this.panes.length - 1, action: () => this.movePane(i, 1) },
         { sep: true });
     }
     const layout = (l: SplitLayout, label: string): MenuItem => ({ label, checked: this.layout === l, action: () => { this.layout = l; } });
-    items.push({ heading: 'Layout' }, layout('tabs', 'Tabs'), layout('columns', 'Side by side'), layout('rows', 'Stacked'),
-      { label: 'Sync time', checked: !this.hasAttribute('nosync'), action: () => { this.toggleAttribute('nosync'); this.shadow.querySelector<HTMLInputElement>('.sync input')!.checked = !this.hasAttribute('nosync'); } });
-    if (this.closed) items.push({ sep: true }, { label: `Undo close “${this.closed.pane.name}”`, action: () => this.shadow.querySelector<HTMLButtonElement>('.undo button')?.click() });
-    if (pane) items.push({ sep: true }, { label: 'Close pane', hint: 'Undo next to the tabs', action: () => this.closePane(i) });
+    items.push({ heading: t.t('split.layout') }, layout('tabs', t.t('split.tabs')), layout('columns', t.t('split.columns')), layout('rows', t.t('split.rows')),
+      { label: t.t('split.sync'), checked: !this.hasAttribute('nosync'), action: () => { this.toggleAttribute('nosync'); this.shadow.querySelector<HTMLInputElement>('.sync input')!.checked = !this.hasAttribute('nosync'); } });
+    if (this.closed) items.push({ sep: true }, { label: t.t('split.undoClose', { name: this.closed.pane.name }), action: () => this.undoClose() });
+    if (pane) items.push({ sep: true }, { label: t.t('split.close'), hint: t.t('split.closeHint'), action: () => this.closePane(i) });
     return cleanMenu(items);
   }
 
@@ -177,7 +252,7 @@ export class LogbuchSplit extends HTMLElement {
     const menu = this.shadow.querySelector<HTMLElement>('.ctx')!;
     this.menuItems = items;
     this.menuBack = back;
-    menu.innerHTML = menuHtml(items);
+    menu.innerHTML = menuHtml(items, this.i18n);
     menu.classList.add('on');
     const host = this.getBoundingClientRect();
     const w = menu.offsetWidth, h = menu.offsetHeight;
@@ -232,8 +307,11 @@ export class LogbuchSplit extends HTMLElement {
   addPane(name: string, opts: PaneOptions = {}): LogbuchViewer {
     const el = document.createElement('div');
     el.className = 'pane';
-    el.innerHTML = `<div class="ph">⚓ <b>${esc(name)}</b></div>`;
+    el.innerHTML = `<div class="ph">${this.paneHead(name)}</div>`;
     const viewer = document.createElement('logbuch-viewer') as LogbuchViewer;
+    if (this.given.strings) viewer.strings = this.given.strings;
+    if (this.given.locale != null) viewer.locale = this.given.locale;
+    if (this.given.icons) viewer.icons = this.given.icons;
     const theme = this.getAttribute('theme');
     // narrow panes start with time, level, message and origin (the user can change the columns)
     for (const [k, v] of Object.entries({ sidebar: 'hidden', 'compact-columns': '', ...(theme ? { theme } : {}), ...opts.attributes })) viewer.setAttribute(k, v);
@@ -265,22 +343,23 @@ export class LogbuchSplit extends HTMLElement {
     if (!pane) return;
     pane.el.classList.add('closing');
     this.active = Math.max(0, Math.min(this.active, this.panes.length - 1));
-    const undo = this.shadow.querySelector<HTMLElement>('.undo')!;
-    undo.innerHTML = `“${esc(pane.name)}” closed <button title="Bring the pane back">Undo</button>`;
-    undo.hidden = false;
-    undo.querySelector('button')!.addEventListener('click', () => {
-      if (this.closed?.pane !== pane) return;
-      clearTimeout(this.closed.timer);
-      this.closed = null;
-      pane.el.classList.remove('closing');
-      const at = Math.min(i, this.panes.length);
-      this.panes.splice(at, 0, pane);
-      this.shadow.querySelector('.body')!.insertBefore(pane.el, this.panes[at + 1]?.el ?? null);
-      this.active = at;
-      undo.hidden = true;
-      this.render();
-    });
-    this.closed = { pane, timer: setTimeout(() => this.finishClose(), 10_000) };
+    this.closed = { pane, index: i, timer: setTimeout(() => this.finishClose(), 10_000) };
+    this.renderUndo();
+    this.render();
+  }
+
+  /** Bring the pane closed last back to its place. */
+  private undoClose() {
+    if (!this.closed) return;
+    const { pane, index, timer } = this.closed;
+    clearTimeout(timer);
+    this.closed = null;
+    pane.el.classList.remove('closing');
+    const at = Math.min(index, this.panes.length);
+    this.panes.splice(at, 0, pane);
+    this.shadow.querySelector('.body')!.insertBefore(pane.el, this.panes[at + 1]?.el ?? null);
+    this.active = at;
+    this.renderUndo();
     this.render();
   }
 
@@ -313,10 +392,10 @@ export class LogbuchSplit extends HTMLElement {
     // tabs layout: the ARIA tab pattern (← / → switch); other layouts: a plain list of pane buttons
     const tabs = layout === 'tabs';
     const bar = this.shadow.querySelector<HTMLElement>('.tabs')!;
-    if (tabs) { bar.setAttribute('role', 'tablist'); bar.setAttribute('aria-label', 'Logs'); } else { bar.removeAttribute('role'); bar.removeAttribute('aria-label'); }
+    if (tabs) { bar.setAttribute('role', 'tablist'); bar.setAttribute('aria-label', this.i18n.t('split.logs')); } else { bar.removeAttribute('role'); bar.removeAttribute('aria-label'); }
     bar.innerHTML = this.panes.map((p, i) => {
       const on = tabs && i === this.active;
-      return `<button class="tab ${on ? 'on' : ''}" data-i="${i}"${tabs ? ` role="tab" aria-selected="${on}" tabindex="${on ? 0 : -1}"` : ''}>${esc(p.name)}<span class="x" title="Close (Undo appears next to the tabs)" aria-hidden="true">✕</span></button>`;
+      return `<button class="tab ${on ? 'on' : ''}" data-i="${i}"${tabs ? ` role="tab" aria-selected="${on}" tabindex="${on ? 0 : -1}"` : ''}>${esc(p.name)}<span class="x" title="${esc(this.i18n.t('split.closeTab'))}" aria-hidden="true">${this.i18n.icon('close')}</span></button>`;
     }).join('');
   }
 }

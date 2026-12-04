@@ -1,10 +1,13 @@
 export * from './types';
 export { DEFAULT_LEVELS, LEVEL_ALIAS, levelAlias, mergeLevels } from './levels';
-export { compileConfig, registerDerive, DERIVE_RULES, DECODERS, TRANSFORMS, SYSLOG_FACILITY, SYSLOG_SEVERITY } from './compile';
-export type { CompiledConfig, FormatSlot } from './compile';
+export { compileConfig, registerDerive, registerTransform, unregisterTransform, hexTransform, parseIntValue, DERIVE_RULES, DECODERS, TRANSFORMS, SYSLOG_FACILITY, SYSLOG_SEVERITY } from './compile';
+export type { CompiledConfig, FormatSlot, TransformFn } from './compile';
+export { cleanTerminal, splitText } from './terminal';
+export { isSafeColor, safeColor } from './color';
 export { tryFormat, displayValue, valueMeta, fillTemplate, parseLogfmt, flattenJson } from './match';
+export type { ValueResolver } from './match';
 export { LogStore, buildSearch } from './store';
-export type { LogStoreOptions, LogSourceText, WatchStatus, SpanStats, WatchAbsence } from './store';
+export type { LogStoreOptions, LogSourceText, LogInput, WatchStatus, SpanStats, WatchAbsence } from './store';
 export { parseQuery, querySearch, termMatches, compare, flattenTerms, parseQueryTime, queryEffect } from './query';
 export type { ParsedQuery, ParseQueryOptions, QueryEffect } from './query';
 export { normalizePattern, patternOf, countPatterns, comparePatterns } from './patterns';

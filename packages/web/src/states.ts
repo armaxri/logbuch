@@ -1,5 +1,7 @@
+import { isSafeColor } from '@logbuch/core';
 import type { MachineResult, StateSegment, StateTransition } from '@logbuch/core';
 import { esc, onPress } from './util';
+import { defaultI18n, type I18n } from './i18n';
 import { attachZoom, type ZoomCallbacks } from './zoom';
 
 export interface StateLanesCallbacks extends ZoomCallbacks {
@@ -8,6 +10,8 @@ export interface StateLanesCallbacks extends ZoomCallbacks {
   onEdit(machine: string): void;
   onRemove(machine: string): void;
   formatTime(key: number): string;
+  /** Texts, numbers and icons (the viewer's). */
+  i18n?: I18n;
 }
 
 const LANE = 18;
@@ -15,7 +19,7 @@ const PALETTE = ['#5aa9ff', '#c084fc', '#7fc8c2', '#e879f9', '#a3e635', '#94a3b8
 
 /** Colour by meaning of the state name, then by palette. */
 function stateColor(state: string, i: number, colors?: Record<string, string>, tok: { good: string; warn: string; err: string } = { good: '#46c37b', warn: '#f5a524', err: '#ff6b6b' }): string {
-  if (colors?.[state]) return colors[state];
+  if (colors?.[state] && isSafeColor(colors[state])) return colors[state];
   const s = state.toLowerCase();
   if (/(^|_)(run|running|online|up|ok|ready|connected|active|idle|done|success)/.test(s)) return tok.good;
   if (/reconnect|retry|recover|resync/.test(s)) return '#c084fc';
@@ -25,7 +29,10 @@ function stateColor(state: string, i: number, colors?: Record<string, string>, t
   return PALETTE[i % PALETTE.length];
 }
 
-const dur = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : ms < 3_600_000 ? `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s` : `${(ms / 3_600_000).toFixed(1)} h`);
+const dur = (ms: number, t: I18n) => (ms < 1000 ? t.t('unit.ms', { n: Math.round(ms) })
+  : ms < 60_000 ? t.t('unit.s', { n: ms / 1000, digits: 1 })
+    : ms < 3_600_000 ? t.t('unit.minS', { min: Math.floor(ms / 60_000), s: Math.round((ms % 60_000) / 1000) })
+      : t.t('unit.h', { n: ms / 3_600_000, digits: 1 }));
 
 interface Block {
   r: MachineResult;
@@ -52,6 +59,8 @@ export class StateLanes {
   private defColors: Record<string, Record<string, string> | undefined> = {};
   /** Machines from the configuration (✕ hides them instead of removing). */
   configured = new Set<string>();
+
+  private get i18n(): I18n { return this.cb.i18n ?? defaultI18n(); }
 
   constructor(private readonly cb: StateLanesCallbacks) {
     this.el = document.createElement('div');
@@ -166,21 +175,25 @@ export class StateLanes {
 
   /** Text alternative of the lanes: the current state of every instance and the unexpected transitions. */
   private describe(b: Block) {
-    const now = b.r.instances.map((x) => `${x.key || b.r.name}: ${x.segments[x.segments.length - 1]?.state ?? 'no state'}`);
-    const label = `State machine ${b.r.name}, ${b.r.instances.length} ${b.r.instances.length === 1 ? 'instance' : 'instances'}${now.length ? ` – now ${now.slice(0, 12).join('; ')}${now.length > 12 ? ' …' : ''}` : ''}${b.r.violations ? ` – ${b.r.violations} unexpected transitions` : ''}`;
+    const t = this.i18n;
+    const now = b.r.instances.map((x) => t.t('state.instanceNow', { name: x.key || b.r.name, state: x.segments[x.segments.length - 1]?.state ?? t.t('state.noState') }));
+    let label = t.t('state.label', { name: b.r.name, count: b.r.instances.length });
+    if (now.length) label = t.t('state.labelNow', { label, now: `${now.slice(0, 12).join('; ')}${now.length > 12 ? ' …' : ''}` });
+    if (b.r.violations) label = t.t('state.labelViolations', { label, count: b.r.violations });
     if (b.canvas.getAttribute('aria-label') !== label) b.canvas.setAttribute('aria-label', label);
   }
 
   private renderHead(b: Block) {
+    const t = this.i18n;
     const h = this.hover && this.hover.b === b ? this.hover : null;
     const info = h
-      ? `<span class="when">${esc(b.r.instances[h.lane]?.key || b.r.name)} · <b>${esc(h.seg.state)}</b> · ${esc(this.cb.formatTime(h.seg.from))} → ${esc(this.cb.formatTime(h.seg.to))} (${esc(dur(h.seg.to - h.seg.from))})</span>`
-      : `${b.r.states.map((s) => `<span class="li"><i style="background:${esc(b.colors.get(s)!)}"></i>${esc(s)}</span>`).join('')}`;
-    const viol = b.r.violations ? `<button class="viol" data-viol="${esc(b.r.name)}" title="Jump to the next transition that is not allowed">⚠ ${b.r.violations} unexpected</button>` : '';
+      ? `<span class="when">${esc(b.r.instances[h.lane]?.key || b.r.name)} · <b>${esc(h.seg.state)}</b> · ${esc(this.cb.formatTime(h.seg.from))} → ${esc(this.cb.formatTime(h.seg.to))} (${esc(dur(h.seg.to - h.seg.from, t))})</span>`
+      : `${b.r.states.map((s) => `<span class="li"><i data-css="background:${esc(b.colors.get(s)!)}"></i>${esc(s)}</span>`).join('')}`;
+    const viol = b.r.violations ? `<button class="viol" data-viol="${esc(b.r.name)}" title="${esc(t.t('state.nextViolation'))}">${t.icon('warning')} ${esc(t.t('state.unexpected', { count: b.r.violations }))}</button>` : '';
     const cfg = this.configured.has(b.r.name);
-    b.head.innerHTML = `<span class="cn">${esc(b.r.name)} <span class="u">(${b.r.instances.length} ${b.r.instances.length === 1 ? 'instance' : 'instances'})</span></span>${info}<span class="sp"></span>${viol}`
-      + `<button data-sa="edit" title="${cfg ? 'Edit (saves your own copy instead of the configured one)' : 'Edit how states are read'}">✎</button>`
-      + `<button data-sa="remove" title="${cfg ? 'Hide (from configuration)' : 'Remove'}">✕</button>`;
+    b.head.innerHTML = `<span class="cn">${esc(b.r.name)} <span class="u">(${esc(t.t('state.instances', { count: b.r.instances.length }))})</span></span>${info}<span class="sp"></span>${viol}`
+      + `<button data-sa="edit" title="${esc(t.t(cfg ? 'state.editConfigured' : 'state.edit'))}">${t.icon('edit')}</button>`
+      + `<button data-sa="remove" title="${esc(t.t(cfg ? 'state.hide' : 'state.remove'))}">${t.icon('close')}</button>`;
   }
 
   private drawBase(b: Block) {
@@ -197,6 +210,7 @@ export class StateLanes {
     const cs = getComputedStyle(this.el);
     const fg = cs.getPropertyValue('--lb-fg').trim() || '#d6dde8';
     const bg = cs.getPropertyValue('--lb-panel').trim() || '#151a21';
+    const onFill = cs.getPropertyValue('--lb-badge-fg').trim() || '#0b0e12', bad = cs.getPropertyValue('--lb-violation').trim() || '#ff3b3b';
     g.font = `${11 * dpr}px ${cs.getPropertyValue('--lb-ui').trim() || 'system-ui, sans-serif'}`;
     g.textBaseline = 'middle';
     b.r.instances.forEach((inst, lane) => {
@@ -212,13 +226,13 @@ export class StateLanes {
         g.globalAlpha = 1;
         const tx = Math.max(x0, labelW) + 4 * dpr; // keep state names clear of the lane label
         if (x1 - tx > g.measureText(s.state).width + 4 * dpr) {
-          g.fillStyle = '#0b0e12';
+          g.fillStyle = onFill;
           g.fillText(s.state, tx, top + h / 2);
         }
       }
       for (const tr of inst.transitions) if (!tr.allowed) {
         const xx = x(tr.t);
-        g.fillStyle = '#ff3b3b';
+        g.fillStyle = bad;
         g.beginPath(); g.moveTo(xx - 4 * dpr, top); g.lineTo(xx + 4 * dpr, top); g.lineTo(xx, top + 6 * dpr); g.closePath(); g.fill();
         g.fillRect(xx - 0.75 * dpr, top, 1.5 * dpr, h);
       }

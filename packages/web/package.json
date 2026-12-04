@@ -1,6 +1,6 @@
 {
   "name": "@logbuch/web",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "<logbuch-viewer> web component: a configurable log viewer for any web app.",
   "license": "MIT",
   "type": "module",
@@ -12,12 +12,36 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./iife": "./dist/logbuch.iife.js"
+    "./bundle": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/logbuch.bundle.js",
+      "default": "./dist/logbuch.bundle.js"
+    },
+    "./iife": "./dist/logbuch.iife.js",
+    "./package.json": "./package.json"
   },
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "sideEffects": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/armaxri/logbuch.git",
+    "directory": "packages/web"
+  },
+  "homepage": "https://github.com/armaxri/logbuch#readme",
+  "bugs": {
+    "url": "https://github.com/armaxri/logbuch/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
-    "build": "tsup src/index.ts --format esm --dts --clean --external @logbuch/core --external @logbuch/formats && esbuild src/index.ts --bundle --format=iife --global-name=Logbuch --minify --target=es2022 --outfile=dist/logbuch.iife.js",
-    "typecheck": "tsc -p tsconfig.json"
+    "build": "tsup src/index.ts --format esm --dts --sourcemap --clean --external @logbuch/core --external @logbuch/formats && node build-bundle.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "node -e \"require('fs').copyFileSync('../../LICENSE','LICENSE')\""
   },
   "dependencies": {
     "@logbuch/core": "workspace:*",

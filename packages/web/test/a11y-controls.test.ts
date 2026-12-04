@@ -261,7 +261,7 @@ describe('styles', () => {
   });
 
   it('menu items show focus with a strong background change', () => {
-    expect(STYLES).toMatch(/\.mi:focus\{background:var\(--lb-accent2\);color:#fff/);
+    expect(STYLES).toMatch(/\.mi:focus\{background:var\(--lb-accent2\);color:var\(--lb-on-accent\)/);
   });
 
   // WCAG 1.4.3 – the hard-coded status colours were picked for the dark theme and are reused in the light one

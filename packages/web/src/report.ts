@@ -4,6 +4,7 @@
  */
 import type { LogbuchConfig } from '@logbuch/core';
 import type { ViewerState } from './viewer';
+import { defaultI18n, markup, type I18n } from './i18n';
 
 export interface ReportLine {
   /** 0-based line number in the report's own copy of the log (used to jump there). */
@@ -41,22 +42,24 @@ const mdEsc = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 const htmlEsc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const fence = (s: string) => { const n = Math.max(3, ...(s.match(/`+/g) ?? []).map((m) => m.length + 1)); return '`'.repeat(n); };
 
-export function markdownReport(d: ReportData): string {
+export function markdownReport(d: ReportData, i18n: I18n = defaultI18n()): string {
+  const t = i18n;
   const out: string[] = [`# ${d.title}`, ''];
-  out.push(`- Generated: ${d.generated}`);
-  if (d.sources.length) out.push(`- Sources: ${d.sources.join(', ')}`);
-  out.push(`- Lines: ${d.totals.entries} (${d.totals.visible} visible with the filters below${d.totals.unparsed ? `, ${d.totals.unparsed} unparsed` : ''})`);
-  if (d.incomplete?.length) out.push(`- **Incomplete:** ${d.incomplete.join('; ')}`);
-  out.push(`- Filters: ${d.filters.length ? d.filters.join('; ') : 'none'}`);
-  if (d.levels.length) out.push(`- Levels (visible): ${d.levels.map(([l, n]) => `${l} ${n}`).join(', ')}`);
-  if (d.watches.length) out.push(`- Watches: ${d.watches.map((w) => `${w.name} ${w.count}`).join(', ')}`);
-  out.push('', `## Notes and bookmarks (${d.bookmarks.length})`, '');
-  if (!d.bookmarks.length) out.push('_No bookmarks._');
+  out.push(`- ${t.t('report.generated')}: ${d.generated}`);
+  if (d.sources.length) out.push(`- ${t.t('report.sources')}: ${d.sources.join(', ')}`);
+  out.push(`- ${t.t('report.mdLines', { entries: d.totals.entries, visible: d.totals.visible, unparsed: d.totals.unparsed })}`);
+  if (d.incomplete?.length) out.push(`- **${t.t('report.incomplete')}:** ${d.incomplete.join('; ')}`);
+  out.push(`- ${t.t('report.filters')}: ${d.filters.length ? d.filters.join('; ') : t.t('report.none')}`);
+  if (d.levels.length) out.push(`- ${t.t('report.levelsVisible')}: ${d.levels.map(([l, n]) => `${l} ${t.n(n)}`).join(', ')}`);
+  if (d.watches.length) out.push(`- ${t.t('report.watches')}: ${d.watches.map((w) => `${w.name} ${t.n(w.count)}`).join(', ')}`);
+  out.push('', `## ${t.t('report.notesHeading', { count: d.bookmarks.length })}`, '');
+  if (!d.bookmarks.length) out.push(`_${t.t('report.noBookmarks')}_`);
   else {
-    out.push('| # | Line | Time | Level | Message | Note |', '| --- | --- | --- | --- | --- | --- |');
+    const cols = (['report.colLine', 'report.colTime', 'report.colLevel', 'report.colMessage', 'report.colNote'] as const).map((k) => mdEsc(t.t(k)));
+    out.push(`| # | ${cols.join(' | ')} |`, '| --- | --- | --- | --- | --- | --- |');
     d.bookmarks.forEach((b, i) => out.push(`| ${i + 1} | ${b.line + 1} | ${mdEsc(b.time)} | ${mdEsc(b.level)} | ${mdEsc(b.message)} | ${mdEsc(b.note ?? '')} |`));
     for (const [i, b] of d.bookmarks.entries()) {
-      out.push('', `### ${i + 1}. Line ${b.line + 1}${b.origin ? ` · ${b.origin}` : ''}${b.time ? ` · ${b.time}` : ''}`, '');
+      out.push('', `### ${t.t('report.bookmarkHeading', { index: i + 1, line: b.line + 1 })}${b.origin ? ` · ${b.origin}` : ''}${b.time ? ` · ${b.time}` : ''}`, '');
       if (b.note) out.push(...b.note.split('\n').map((l) => `> ${l}`), '');
       const f = fence(b.raw);
       out.push(f, b.raw, f);
@@ -70,10 +73,11 @@ const scriptSafe = (s: string) => s.replace(/<\/(script)/gi, '<\\/$1').replace(/
 const LS = new RegExp(String.fromCharCode(0x2028), 'g'), PS = new RegExp(String.fromCharCode(0x2029), 'g');
 const jsonSafe = (v: unknown) => scriptSafe(JSON.stringify(v)).replace(LS, '\\u2028').replace(PS, '\\u2029');
 
-export function htmlReport(d: ReportData, payload: ReportPayload, bundle: string): string {
-  const notes = d.bookmarks.map((b, i) => `<li data-line="${b.line}" title="Show this line"><i style="background:${htmlEsc(b.color)}"></i><span class="n">${i + 1}</span><span class="t">${htmlEsc(b.time || `line ${b.line + 1}`)}</span><span class="lv">${htmlEsc(b.level)}</span><span class="m">${htmlEsc(b.message || b.raw)}</span>${b.note ? `<span class="note">${htmlEsc(b.note)}</span>` : ''}</li>`).join('');
+export function htmlReport(d: ReportData, payload: ReportPayload, bundle: string, i18n: I18n = defaultI18n()): string {
+  const t = i18n;
+  const notes = d.bookmarks.map((b, i) => `<li data-line="${b.line}" title="${htmlEsc(t.t('report.showLine'))}"><i style="background:${htmlEsc(b.color)}"></i><span class="n">${i + 1}</span><span class="t">${htmlEsc(b.time || t.t('report.lineFallback', { line: b.line + 1 }))}</span><span class="lv">${htmlEsc(b.level)}</span><span class="m">${htmlEsc(b.message || b.raw)}</span>${b.note ? `<span class="note">${htmlEsc(b.note)}</span>` : ''}</li>`).join('');
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${htmlEsc(t.locale)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -104,9 +108,9 @@ logbuch-viewer{flex:1;min-height:0}
 </style>
 </head>
 <body>
-<header><details open><summary>⚓ ${htmlEsc(d.title)}</summary>
-<div class="meta"><span>Generated <b>${htmlEsc(d.generated)}</b></span>${d.sources.length ? `<span>Sources <b>${htmlEsc(d.sources.join(', '))}</b></span>` : ''}<span>Lines <b>${d.totals.entries}</b> · visible <b>${d.totals.visible}</b></span>${d.incomplete?.length ? `<span style="color:#cf222e">Incomplete: <b>${htmlEsc(d.incomplete.join('; '))}</b></span>` : ''}<span>Filters <b>${htmlEsc(d.filters.join('; ') || 'none')}</b></span>${d.levels.length ? `<span>Levels <b>${htmlEsc(d.levels.map(([l, n]) => `${l} ${n}`).join(', '))}</b></span>` : ''}</div>
-${notes ? `<ol>${notes}</ol>` : '<div class="empty">No bookmarks.</div>'}
+<header><details open><summary>${t.glyph('anchor') ? `${htmlEsc(t.glyph('anchor'))} ` : ''}${htmlEsc(d.title)}</summary>
+<div class="meta"><span>${htmlEsc(t.t('report.generated'))} <b>${htmlEsc(d.generated)}</b></span>${d.sources.length ? `<span>${htmlEsc(t.t('report.sources'))} <b>${htmlEsc(d.sources.join(', '))}</b></span>` : ''}<span>${markup(t.t('report.htmlLines', { entries: d.totals.entries, visible: d.totals.visible }))}</span>${d.incomplete?.length ? `<span style="color:#cf222e">${htmlEsc(t.t('report.incomplete'))}: <b>${htmlEsc(d.incomplete.join('; '))}</b></span>` : ''}<span>${htmlEsc(t.t('report.filters'))} <b>${htmlEsc(d.filters.join('; ') || t.t('report.none'))}</b></span>${d.levels.length ? `<span>${htmlEsc(t.t('report.levels'))} <b>${htmlEsc(d.levels.map(([l, n]) => `${l} ${t.n(n)}`).join(', '))}</b></span>` : ''}</div>
+${notes ? `<ol>${notes}</ol>` : `<div class="empty">${htmlEsc(t.t('report.noBookmarks'))}</div>`}
 </details></header>
 <logbuch-viewer id="viewer"></logbuch-viewer>
 <script>${scriptSafe(bundle)}</script>

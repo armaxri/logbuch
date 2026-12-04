@@ -1,8 +1,8 @@
 import { levelAlias, mergeLevels } from './levels';
 import { isValidZone } from './time';
 import type {
-  CompiledFormat, CompiledMapping, FormatDefinition, LevelDefinition, LogbuchConfig,
-  MappingSet, Variant,
+  CompiledFormat, CompiledMapping, FormatDefinition, HexTransform, LevelDefinition, LogbuchConfig,
+  MappingSet, MappingValue, Transform, Variant,
 } from './types';
 
 export const SYSLOG_SEVERITY = ['FATAL', 'FATAL', 'FATAL', 'ERROR', 'WARN', 'NOTICE', 'INFO', 'DEBUG'];
@@ -29,12 +29,70 @@ export function registerDerive(name: string, rule: DeriveRule): void {
   DERIVE_RULES[name] = rule;
 }
 
-export const TRANSFORMS: Record<string, (v: string) => string> = {
+/** A field transform: the new value of the field (`fields` are all fields of the line, already transformed in order). */
+export type TransformFn = (value: string, fields: Record<string, string>) => string;
+
+/**
+ * Named transforms usable from format definitions via `transform: { field: "name" }`. Extend with `registerTransform`
+ * (mutating this object directly is not part of the API).
+ */
+export const TRANSFORMS: Record<string, TransformFn> = {
   upper: (v) => v.toUpperCase(),
   lower: (v) => v.toLowerCase(),
   trim: (v) => v.trim(),
-  levelAlias,
+  levelAlias: (v) => levelAlias(v),
 };
+
+/**
+ * Add a named transform for `transform: { field: "name" }`, e.g. `registerTransform('stripZeros', (v) =>
+ * v.replace(/^0+(?=.)/, ''))`. Register before the configuration is applied; a name that exists is replaced.
+ */
+export function registerTransform(name: string, fn: TransformFn): void {
+  if (!name || typeof fn !== 'function') throw new Error('registerTransform needs a name and a function');
+  TRANSFORMS[name] = fn;
+}
+
+/** Remove a transform added with `registerTransform` (built-ins stay). */
+export function unregisterTransform(name: string): void {
+  if (!['upper', 'lower', 'trim', 'levelAlias'].includes(name)) delete TRANSFORMS[name];
+}
+
+/** Read a decimal or hex number as a bigint (null when the text is no such number). */
+export function parseIntValue(v: string, from: 'dec' | 'hex' | 'auto' = 'auto'): bigint | null {
+  const t = v.trim();
+  const hex = /^0x[0-9a-f]+$/i.test(t);
+  try {
+    if (from === 'hex' || (from === 'auto' && hex)) return /^(0x)?[0-9a-f]+$/i.test(t) ? BigInt(hex ? t : `0x${t}`) : null;
+    return /^\d+$/.test(t) ? BigInt(t) : null;
+  } catch { return null; }
+}
+
+/** The `{ hex }` transform: a decimal or hex number written as padded hex in one letter case. */
+export function hexTransform(o: HexTransform): TransformFn {
+  const from = o.from ?? 'dec', pad = Math.max(0, Math.min(64, o.pad ?? 0)), prefix = o.prefix ?? '0x';
+  return (v) => {
+    const n = parseIntValue(v, from);
+    if (n == null) return v;
+    const d = n.toString(16).padStart(pad, '0');
+    return prefix + (o.case === 'upper' ? d.toUpperCase() : d);
+  };
+}
+
+function compileTransform(t: Transform, where: string): TransformFn {
+  if (typeof t === 'string') {
+    // looked up per value: a transform registered after the configuration was applied still works; an unknown
+    // name leaves the value as it is
+    return (v, f) => { const fn = TRANSFORMS[t]; return fn ? fn(v, f) : v; };
+  }
+  if (t && typeof t === 'object' && 'map' in t && t.map && typeof t.map === 'object') { const m = t.map; return (v) => (Object.prototype.hasOwnProperty.call(m, v) ? m[v] : v); }
+  if (t && typeof t === 'object' && 'hex' in t && t.hex && typeof t.hex === 'object') {
+    const h = t.hex;
+    if (h.from !== undefined && !['dec', 'hex', 'auto'].includes(h.from)) throw new Error(`${where}: hex.from must be dec, hex or auto`);
+    if (h.case !== undefined && !['lower', 'upper'].includes(h.case)) throw new Error(`${where}: hex.case must be lower or upper`);
+    return hexTransform(h);
+  }
+  throw new Error(`${where}: a transform is a name, { "map": { … } } or { "hex": { … } }`);
+}
 
 const fmtBytes = (n: number) => { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; } return `${n.toFixed(i ? 1 : 0)} ${u[i]}`; };
 const fmtDuration = (ms: number) => ms < 1000 ? `${ms} ms` : ms < 60000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.floor(ms / 60000)} min ${Math.round((ms % 60000) / 1000)} s`;
@@ -60,7 +118,7 @@ function compileMappings(layers: (MappingSet | undefined)[]): Record<string, Com
   for (const layer of layers) {
     if (!layer) continue;
     for (const [field, m] of Object.entries(layer)) {
-      const o = (out[field] ??= { mode: 'append', values: {}, patterns: [] });
+      const o = (out[field] ??= { mode: 'append', values: {}, ranges: [], patterns: [] });
       if (!o.modeSet && m.mode) { o.mode = m.mode; o.modeSet = true; }
       if (!o.decode && m.decode) {
         const d = DECODERS[m.decode];
@@ -68,6 +126,12 @@ function compileMappings(layers: (MappingSet | undefined)[]): Record<string, Com
         o.decode = d;
       }
       for (const [k, v] of Object.entries(m.values ?? {})) if (!(k in o.values)) o.values[k] = v;
+      for (const r of m.ranges ?? []) {
+        const from = parseIntValue(String(r.from)), to = parseIntValue(String(r.to));
+        if (from == null || to == null) throw new Error(`Mapping of "${field}": range ${r.from}–${r.to} needs decimal or 0x-hex numbers`);
+        const value: MappingValue = { text: r.text, ...(r.mode ? { mode: r.mode } : {}), ...(r.badge ? { badge: r.badge } : {}), ...(r.color ? { color: r.color } : {}) };
+        o.ranges.push({ from: from <= to ? from : to, to: from <= to ? to : from, value });
+      }
       for (const p of m.patterns ?? []) {
         o.patterns.push({ re: new RegExp(p.regex, (p.flags ?? '').replace(/g/g, '') + 'g'), rep: p.replace });
       }
@@ -136,7 +200,7 @@ function compileFormat(def: FormatDefinition, slot: FormatSlot, config: LogbuchC
     res: (def.patterns ?? []).map((p) => re(p)),
     fields: def.fields ?? {},
     compose: Object.entries(def.compose ?? {}),
-    transform: Object.entries(def.transform ?? {}),
+    transform: Object.entries(def.transform ?? {}).map(([k, t]) => [k, compileTransform(t, `Format "${def.id}" transform of "${k}"`)]),
     derive: (def.derive ?? []).map((n) => {
       const rule = DERIVE_RULES[n];
       if (!rule) throw new Error(`Format "${def.id}": unknown derive rule "${n}".`);

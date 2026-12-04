@@ -98,6 +98,50 @@
             "epoch"
           ],
           "description": "Decode the raw value before mapping."
+        },
+        "ranges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "from",
+              "to",
+              "text"
+            ],
+            "properties": {
+              "from": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "markdownDescription": "First value (inclusive): decimal or `0x` hex."
+              },
+              "to": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "markdownDescription": "Last value (inclusive)."
+              },
+              "text": {
+                "type": "string"
+              },
+              "mode": {
+                "enum": [
+                  "append",
+                  "replace",
+                  "prefix"
+                ]
+              },
+              "badge": {
+                "type": "string"
+              },
+              "color": {
+                "type": "string"
+              }
+            }
+          },
+          "markdownDescription": "Names for numeric ranges when no value matches, e.g. `{ \"from\": \"0x300\", \"to\": \"0x3ff\", \"text\": \"Storage subsystem\" }`."
         }
       }
     },
@@ -179,18 +223,26 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Templates like \"{method} {path}\"."
+          "description": "Templates like \"{method} {path}\"; only fill fields that are still missing or empty."
         },
         "transform": {
           "type": "object",
           "additionalProperties": {
             "oneOf": [
               {
-                "enum": [
-                  "upper",
-                  "lower",
-                  "trim",
-                  "levelAlias"
+                "anyOf": [
+                  {
+                    "enum": [
+                      "upper",
+                      "lower",
+                      "trim",
+                      "levelAlias"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "markdownDescription": "A transform registered with `registerTransform`."
+                  }
                 ]
               },
               {
@@ -207,10 +259,51 @@
                     "markdownDescription": "Value → replacement."
                   }
                 }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "hex"
+                ],
+                "properties": {
+                  "hex": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "from": {
+                        "enum": [
+                          "dec",
+                          "hex",
+                          "auto"
+                        ],
+                        "default": "dec",
+                        "markdownDescription": "How the value is read: `dec`, `hex` (with or without `0x`), `auto` (`0x…` = hex, otherwise decimal)."
+                      },
+                      "pad": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 64,
+                        "markdownDescription": "Minimum number of hex digits (zero padded)."
+                      },
+                      "case": {
+                        "enum": [
+                          "lower",
+                          "upper"
+                        ],
+                        "default": "lower"
+                      },
+                      "prefix": {
+                        "type": "string",
+                        "default": "0x"
+                      }
+                    },
+                    "markdownDescription": "Rewrite a number as hex, e.g. `673` → `0x2a1`."
+                  }
+                }
               }
             ]
           },
-          "markdownDescription": "Field → transform: `upper`, `lower`, `trim`, `levelAlias` (e.g. `E` → `error`) or `{ \"map\": { \"W\": \"warn\" } }`."
+          "markdownDescription": "Field → transform: `upper`, `lower`, `trim`, `levelAlias` (e.g. `E` → `error`), a name added with `registerTransform`, `{ \"map\": { \"W\": \"warn\" } }` or `{ \"hex\": { \"from\": \"auto\", \"pad\": 3, \"case\": \"lower\" } }`."
         },
         "derive": {
           "type": "array",
@@ -360,6 +453,23 @@
       "minimum": 1000,
       "default": 200000,
       "markdownDescription": "Line limit (ring buffer): the newest lines that are kept; older ones are dropped. Default 200000. Large files are read only up to this many lines from the end. Raise it to keep more (needs more memory)."
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "terminal": {
+          "type": "boolean",
+          "markdownDescription": "Terminal output: strip ANSI escape sequences, resolve `\\r` and backspace like a terminal, show other control characters as `^G`."
+        }
+      },
+      "markdownDescription": "How incoming text is prepared before parsing."
+    },
+    "dedupe": {
+      "enum": [
+        "seq"
+      ],
+      "markdownDescription": "`seq`: ignore appended line records whose `seq` is not greater than the last one (reconnect overlap)."
     },
     "extraLevels": {
       "type": "array",

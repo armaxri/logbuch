@@ -1,24 +1,29 @@
+import { defaultI18n, type I18n } from './i18n';
+import type { StringKey } from './strings';
+
+/** Text for HTML content and attribute values (double or single quoted). */
 export const esc = (s: unknown) =>
-  String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 export const hue = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 
-export const fmtN = (n: number) => n.toLocaleString('en');
+/** A number with thousands separators (in the locale of `i18n`, English by default). */
+export const fmtN = (n: number, i18n: I18n = defaultI18n()) => i18n.n(n);
 
-/** `1 line`, `2 lines` (with thousands separators). */
-export const plural = (n: number, one: string, many = `${one}s`) => `${fmtN(n)} ${n === 1 ? one : many}`;
+/** `1 line`, `2 lines` (with thousands separators). The words are the caller's (prefer a string table entry). */
+export const plural = (n: number, one: string, many = `${one}s`, i18n?: I18n) => `${fmtN(n, i18n)} ${n === 1 ? one : many}`;
 
-/** `850 ms`, `1.25 s`, `2 min 5 s`, `1 h 2 min`. */
-export function fmtMs(ms: number): string {
+/** `850 ms`, `1.25 s`, `2 min 5 s`, `1 h 2 min` (units from the string table: `unit.ms` …). */
+export function fmtMs(ms: number, i18n: I18n = defaultI18n()): string {
   // compare the rounded values, so 999.6 ms reads “1 s” and 59.999 s “1 min 0 s”
-  if (Math.round(ms) < 1000) return `${Math.round(ms)} ms`;
+  if (Math.round(ms) < 1000) return i18n.t('unit.ms', { n: Math.round(ms) });
   const s = +(ms / 1000).toFixed(2);
-  if (s < 60) return `${s} s`;
+  if (s < 60) return i18n.t('unit.s', { n: s });
   // round first, so 119.6 s reads “2 min 0 s”, not “1 min 60 s”
   const sec = Math.round(ms / 1000);
-  if (sec < 3600) return `${Math.floor(sec / 60)} min ${sec % 60} s`;
+  if (sec < 3600) return i18n.t('unit.minS', { min: Math.floor(sec / 60), s: sec % 60 });
   const min = Math.round(ms / 60000);
-  return `${Math.floor(min / 60)} h ${min % 60} min`;
+  return i18n.t('unit.hMin', { hours: Math.floor(min / 60), min: min % 60 });
 }
 
 /**
@@ -111,7 +116,8 @@ export function isTextField(el: Element | null | undefined): el is HTMLInputElem
  * `copy` writes to the clipboard, `notice` tells the user something (e.g. that reading the clipboard is blocked).
  * Changes fire an `input` event, as typing does.
  */
-export function textFieldMenu(el: HTMLInputElement | HTMLTextAreaElement, copy: (text: string) => void, notice: (text: string) => void): MenuItem[] {
+export function textFieldMenu(el: HTMLInputElement | HTMLTextAreaElement, copy: (text: string) => void, notice: (text: string) => void, i18n: I18n = defaultI18n()): MenuItem[] {
+  const t = i18n;
   let s: number, e: number;
   try { s = el.selectionStart ?? 0; e = el.selectionEnd ?? el.value.length; } catch { s = 0; e = el.value.length; }
   const sel = el.value.slice(s, e);
@@ -124,30 +130,31 @@ export function textFieldMenu(el: HTMLInputElement | HTMLTextAreaElement, copy: 
     el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
   };
   return [
-    { label: 'Cut', hint: 'Ctrl+X', disabled: ro || !sel, action: () => { copy(sel); put(''); } },
-    { label: 'Copy', hint: 'Ctrl+C', disabled: !sel, action: () => { copy(sel); restore(); } },
+    { label: t.t('menu.cut'), hint: t.t('key.cut'), disabled: ro || !sel, action: () => { copy(sel); put(''); } },
+    { label: t.t('menu.copy'), hint: t.t('key.copy'), disabled: !sel, action: () => { copy(sel); restore(); } },
     {
-      label: 'Paste', hint: canRead ? 'Ctrl+V' : 'Ctrl+V (menu blocked here)', disabled: ro || !canRead, action: () => {
-        navigator.clipboard.readText().then(put, () => { restore(); notice('The browser does not let the page read the clipboard here – paste with Ctrl/⌘ V'); });
+      label: t.t('menu.paste'), hint: canRead ? t.t('key.paste') : t.t('menu.pasteBlocked'), disabled: ro || !canRead, action: () => {
+        navigator.clipboard.readText().then(put, () => { restore(); notice(t.t('menu.clipboardBlocked')); });
       },
     },
-    { label: 'Select all', hint: 'Ctrl+A', disabled: !el.value, action: () => { el.focus({ preventScroll: true }); el.select(); } },
+    { label: t.t('menu.selectAll'), hint: t.t('key.selectAll'), disabled: !el.value, action: () => { el.focus({ preventScroll: true }); el.select(); } },
   ];
 }
 
 /** Render items that were already passed through `cleanMenu` (indices must match). */
 /** Menu hint: key shortcuts (no spaces: “Ctrl+C”, “E”) look like keys, descriptions (“adds to the search”) like text. */
-function hintHtml(it: MenuItem): string {
-  const h = it.submenu ? '▸' : it.hint ?? '';
+function hintHtml(it: MenuItem, i18n: I18n): string {
+  if (it.submenu) return `<span class="mh">${i18n.icon('submenu')}</span>`;
+  const h = it.hint ?? '';
   return /\s/.test(h) ? `<span class="mn">${esc(h)}</span>` : `<span class="mh">${esc(h)}</span>`;
 }
 
-export function menuHtml(items: MenuItem[]): string {
+export function menuHtml(items: MenuItem[], i18n: I18n = defaultI18n()): string {
   return items.map((it, i) => {
     if (it.sep) return '<div class="msep" role="separator"></div>';
     if (it.heading) return `<div class="mhead" role="presentation">${esc(it.heading)}</div>`;
     const role = it.checked !== undefined ? `role="menuitemcheckbox" aria-checked="${it.checked ? 'true' : 'false'}"` : 'role="menuitem"';
-    return `<button class="mi${it.submenu ? ' has-sub' : ''}" ${role}${it.submenu ? ' aria-haspopup="menu"' : ''} data-mi="${i}" ${it.disabled ? 'disabled aria-disabled="true"' : ''}><span class="mc">${it.checked ? '✓' : ''}</span>${it.swatch ? `<span class="sw" style="background:${esc(it.swatch)}"></span>` : ''}<span class="ml">${esc(it.label)}</span>${hintHtml(it)}</button>`;
+    return `<button class="mi${it.submenu ? ' has-sub' : ''}" ${role}${it.submenu ? ' aria-haspopup="menu"' : ''} data-mi="${i}" ${it.disabled ? 'disabled aria-disabled="true"' : ''}><span class="mc">${it.checked ? i18n.icon('check') : ''}</span>${it.swatch ? `<span class="sw" data-css="background:${esc(it.swatch)}"></span>` : ''}<span class="ml">${esc(it.label)}</span>${hintHtml(it, i18n)}</button>`;
   }).join('');
 }
 
@@ -196,45 +203,49 @@ export function onActivate(el: HTMLElement, fn: (ev: MouseEvent, target: HTMLEle
  * but one reads `Level = Error`, not `Level ≠ 4 values`. `all` are the known values, `name` turns a value into its
  * shown name.
  */
-export function valueFilterLabel(label: string, all: string[], excluded: Set<string>, name: (v: string) => string = (v) => v): { text: string; title: string } {
+export function valueFilterLabel(label: string, all: string[], excluded: Set<string>, name: (v: string) => string = (v) => v, i18n: I18n = defaultI18n()): { text: string; title: string } {
   const kept = all.filter((v) => !excluded.has(v));
   const list = (vs: string[], n: number) => short(vs.map(name).join(', '), n);
-  if (all.length > 1 && kept.length === 0 && [...excluded].every((v) => all.includes(v))) return { text: `${label}: none`, title: `${label}: every value is hidden` };
+  if (all.length > 1 && kept.length === 0 && [...excluded].every((v) => all.includes(v))) return { text: i18n.t('filter.none', { label }), title: i18n.t('filter.noneTitle', { label }) };
   // positive when that is shorter – and always when a single value is left (“only this value”), even if only one is hidden
   if (all.length > 1 && kept.length > 0 && (kept.length < excluded.size || kept.length === 1) && [...excluded].every((v) => all.includes(v))) {
-    return { text: `${label} = ${list(kept, 28)}`, title: `${label} = ${kept.map(name).join(', ')} (other values hidden)` };
+    return { text: i18n.t('filter.only', { label, values: list(kept, 28) }), title: i18n.t('filter.onlyTitle', { label, values: kept.map(name).join(', ') }) };
   }
   const ex = [...excluded];
-  return { text: `${label} ≠ ${ex.length === 1 ? short(name(ex[0]), 24) : `${ex.length} values`}`, title: `${label} ≠ ${ex.map(name).join(', ')}` };
+  return {
+    text: i18n.t('filter.not', { label, values: ex.length === 1 ? short(name(ex[0]), 24) : i18n.t('filter.nValues', { count: ex.length }) }),
+    title: i18n.t('filter.not', { label, values: ex.map(name).join(', ') }),
+  };
 }
 
 /**
  * Plain-language text for a regular expression error from the browser (`Invalid regular expression: /(/:
  * Unterminated group`) or from a Logbuch compiler that wraps it.
  */
-export function friendlyRegexError(message: string): string {
+export function friendlyRegexError(message: string, i18n: I18n = defaultI18n()): string {
   const m = /Invalid regular expression: \/.*\/[a-z]*: (.*)$/s.exec(message);
   const why = (m?.[1] ?? message).trim();
-  const known: [RegExp, string][] = [
-    [/Unterminated group|Unmatched '\('|missing \)/i, 'a “(” has no matching “)”'],
-    [/Unmatched '\)'|Lone quantifier brackets/i, 'a “)” or “]” has no opening partner – write \\) or \\] for the character itself'],
-    [/Unterminated character class|missing \]/i, 'a “[” has no matching “]”'],
-    [/Nothing to repeat/i, '*, + or ? must follow something – write \\*, \\+ or \\? for the character itself'],
-    [/\\ at end of pattern|escape at end/i, 'it ends with a single \\'],
-    [/Invalid group|Invalid capture group name|Duplicate capture group name/i, 'a group name is invalid or used twice'],
-    [/numbers out of order|out of order/i, 'a range like {5,2} or [z-a] is reversed'],
-    [/Invalid escape/i, 'it contains an unknown escape like \\q'],
+  const known: [RegExp, StringKey][] = [
+    [/Unterminated group|Unmatched '\('|missing \)/i, 'regex.unterminatedGroup'],
+    [/Unmatched '\)'|Lone quantifier brackets/i, 'regex.unmatchedClose'],
+    [/Unterminated character class|missing \]/i, 'regex.unterminatedClass'],
+    [/Nothing to repeat/i, 'regex.nothingToRepeat'],
+    [/\\ at end of pattern|escape at end/i, 'regex.trailingBackslash'],
+    [/Invalid group|Invalid capture group name|Duplicate capture group name/i, 'regex.invalidGroup'],
+    [/numbers out of order|out of order/i, 'regex.outOfOrder'],
+    [/Invalid escape/i, 'regex.invalidEscape'],
   ];
-  for (const [re, text] of known) if (re.test(why)) return text;
+  for (const [re, key] of known) if (re.test(why)) return i18n.text(key);
   return why;
 }
 
 /** Plain-language text for errors of the chart and state machine editors (developer messages from the compilers). */
-export function plainError(message: string): string {
-  if (/needs "regex" or "events"/.test(message)) return 'Add at least one rule like “connected => ONLINE”, or choose “The line contains the state as a value”.';
+export function plainError(message: string, i18n: I18n = defaultI18n()): string {
+  if (/needs "regex" or "events"/.test(message)) return i18n.t('error.needsRule');
   if (/Invalid regular expression/.test(message)) {
     const rule = /event (\d+)/.exec(message);
-    return `${rule ? `Rule ${rule[1]} is` : 'The pattern is'} not a valid regular expression: ${friendlyRegexError(message)}.`;
+    const why = friendlyRegexError(message, i18n);
+    return rule ? i18n.t('error.ruleRegex', { rule: rule[1], why }) : i18n.t('error.patternRegex', { why });
   }
   return message;
 }
@@ -253,6 +264,17 @@ export function rewrite(host: HTMLElement, html: string): void {
   const key = a && host.contains(a) ? focusKey(a, host) : null;
   host.innerHTML = html;
   if (key) host.querySelector<HTMLElement>(key)?.focus({ preventScroll: true });
+}
+
+/**
+ * Inline styles without style attributes: templates write `data-css="…"` (values already validated, see
+ * `safeColor`) and this sets them through the CSSOM – allowed under a CSP without `'unsafe-inline'` styles.
+ * Runs for `root` itself and every element below it that has `data-css`.
+ */
+export function hydrateStyles(root: ParentNode | Element): void {
+  const apply = (el: Element) => { const css = (el as HTMLElement).dataset?.css; if (css != null && (el as HTMLElement).style.cssText !== css) (el as HTMLElement).style.cssText = css; };
+  if ((root as Element).nodeType === 1 && (root as HTMLElement).dataset?.css != null) apply(root as Element);
+  for (const el of root.querySelectorAll('[data-css]')) apply(el);
 }
 
 /** Text that is only symbols (✕, ▸, 🔔 …) – buttons with such a text need an accessible name. */

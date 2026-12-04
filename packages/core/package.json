@@ -1,6 +1,6 @@
 {
   "name": "@logbuch/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Framework-free engine of Logbuch: configurable log parsing, filtering, mapping and streaming.",
   "license": "MIT",
   "type": "module",
@@ -12,13 +12,37 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
-    }
+    },
+    "./package.json": "./package.json"
   },
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
   "sideEffects": false,
-  "keywords": ["log", "log-viewer", "logfmt", "syslog", "regex"],
+  "keywords": [
+    "log",
+    "log-viewer",
+    "logfmt",
+    "syslog",
+    "regex"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/armaxri/logbuch.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/armaxri/logbuch#readme",
+  "bugs": {
+    "url": "https://github.com/armaxri/logbuch/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
-    "build": "tsup src/index.ts --format esm,cjs --dts --clean",
-    "typecheck": "tsc -p tsconfig.json"
+    "build": "tsup src/index.ts --format esm,cjs --dts --sourcemap --clean",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "node -e \"require('fs').copyFileSync('../../LICENSE','LICENSE')\""
   }
 }

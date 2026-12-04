@@ -1,5 +1,7 @@
+import { isSafeColor } from '@logbuch/core';
 import type { MetricSeries } from '@logbuch/core';
 import { esc, onPress } from './util';
+import { defaultI18n, type I18n } from './i18n';
 import { attachZoom, type ZoomCallbacks } from './zoom';
 
 export interface ChartCallbacks extends ZoomCallbacks {
@@ -10,6 +12,8 @@ export interface ChartCallbacks extends ZoomCallbacks {
   onEdit(metric: string): void;
   onRemove(metric: string): void;
   formatTime(key: number): string;
+  /** Texts, numbers and icons (the viewer's). */
+  i18n?: I18n;
 }
 
 const PALETTE = ['#5aa9ff', '#f5a524', '#46c37b', '#ff6b6b', '#c084fc', '#7fc8c2', '#e879f9', '#a3e635'];
@@ -27,7 +31,12 @@ interface Chart {
   hi: number;
 }
 
-const fmt = (v: number) => (Math.abs(v) >= 1000 || Number.isInteger(v) ? String(Math.round(v)) : v.toFixed(Math.abs(v) < 10 ? 2 : 1));
+/** A chart value: whole numbers from 1000 on, else two (below 10) or one decimal; no thousands separators. */
+const fmt = (v: number, i18n: I18n) => {
+  if (Math.abs(v) >= 1000 || Number.isInteger(v)) return i18n.format(Math.round(v) || 0, { useGrouping: false, maximumFractionDigits: 0 });
+  const d = Math.abs(v) < 10 ? 2 : 1;
+  return i18n.format(v, { useGrouping: false, minimumFractionDigits: d, maximumFractionDigits: d });
+};
 
 /** Index of the last point with t <= key (or 0). */
 function at(t: number[], key: number): number {
@@ -54,6 +63,8 @@ export class Charts {
   chartHeight = H;
   /** Metric names that come from the configuration (cannot be edited or removed, only hidden). */
   configured = new Set<string>();
+
+  private get i18n(): I18n { return this.cb.i18n ?? defaultI18n(); }
 
   constructor(private readonly cb: ChartCallbacks) {
     this.el = document.createElement('div');
@@ -151,7 +162,7 @@ export class Charts {
     }
     for (const c of this.charts) {
       const list = groups.get(c.name)!;
-      c.series = list.map((s, i) => ({ ...s, stroke: list.length === 1 && s.color ? s.color : s.color && i === 0 ? s.color : this.palette[i % this.palette.length] }));
+      c.series = list.map((s, i) => ({ ...s, stroke: isSafeColor(s.color) && (list.length === 1 || i === 0) ? s.color : this.palette[i % this.palette.length] }));
       this.drawBase(c);
       this.renderLegend(c);
       this.describe(c);
@@ -174,38 +185,41 @@ export class Charts {
 
   /** Text alternative of a chart canvas: name, range and the last value of every series. */
   private describe(c: Chart) {
+    const t = this.i18n;
     const unit = c.series[0]?.unit ? ` ${c.series[0].unit}` : '';
     const count = c.series[0]?.kind === 'count';
     const parts = c.series.map((s) => {
       const name = s.key || (c.series.length > 1 ? s.metric : '');
-      const last = s.v.length ? (count ? `${s.v.length} lines` : `last ${fmt(s.v[s.v.length - 1])}${unit}`) : 'no values';
-      return `${name ? `${name}: ` : ''}${last}`;
+      const last = s.v.length ? (count ? t.t('chart.seriesLines', { count: s.v.length }) : t.t('chart.seriesLast', { value: fmt(s.v[s.v.length - 1], t), unit })) : t.t('chart.noValues');
+      return name ? t.t('chart.seriesNamed', { name, value: last }) : last;
     });
-    const label = `Chart ${c.name}${count ? ' (lines per interval)' : `, ${fmt(c.lo)} to ${fmt(c.hi)}${unit}`}${parts.length ? ` – ${parts.join('; ')}` : ''}`;
+    const head = count ? t.t('chart.labelCount', { name: c.name }) : t.t('chart.labelRange', { name: c.name, lo: fmt(c.lo, t), hi: fmt(c.hi, t), unit });
+    const label = parts.length ? t.t('chart.labelSeries', { chart: head, series: parts.join('; ') }) : head;
     if (c.canvas.getAttribute('aria-label') !== label) c.canvas.setAttribute('aria-label', label);
   }
 
   private renderLegend(c: Chart) {
+    const t = this.i18n;
     const unit = c.series[0]?.unit ? ` ${c.series[0].unit}` : '';
     const count = c.series[0]?.kind === 'count';
     const items = c.series.map((s) => {
       let val = '';
       if (s.v.length) {
-        if (count) val = this.cursor == null ? `${s.v.length}×` : '';
+        if (count) val = this.cursor == null ? t.t('chart.countValue', { count: s.v.length }) : '';
         else {
           const i = this.cursor == null ? s.v.length - 1 : at(s.t, this.cursor);
-          val = `${fmt(s.v[i])}${unit}`;
+          val = `${fmt(s.v[i], t)}${unit}`;
         }
       }
       const label = s.key || (c.series.length > 1 ? s.metric : '');
-      return `<span class="li"><i style="background:${esc(s.stroke)}"></i>${label ? `${esc(label)} ` : ''}<b>${esc(val)}</b></span>`;
+      return `<span class="li"><i data-css="background:${esc(s.stroke)}"></i>${label ? `${esc(label)} ` : ''}<b>${esc(val)}</b></span>`;
     }).join('');
     const own = c.series.some((s) => !this.configured.has(s.metric));
     const when = this.cursor != null ? `<span class="when">${esc(this.cb.formatTime(this.cursor))}</span>` : '';
-    c.legend.innerHTML = `<span class="cn">${esc(c.name)}${count ? ' <span class="u">per interval</span>' : unit ? ` <span class="u">(${esc(unit.trim())})</span>` : ''}</span>${items}${when}<span class="sp"></span>`
-      + `<span class="range">${count ? '' : `${esc(fmt(c.lo))} – ${esc(fmt(c.hi))}`}</span>`
-      + `<button data-ca="edit" title="${own ? 'Edit' : 'Edit (saves your own copy instead of the configured chart)'}">✎</button>`
-      + `<button data-ca="remove" title="${own ? 'Remove chart' : 'Hide chart (from configuration)'}">✕</button>`;
+    c.legend.innerHTML = `<span class="cn">${esc(c.name)}${count ? ` <span class="u">${esc(t.t('chart.perInterval'))}</span>` : unit ? ` <span class="u">(${esc(unit.trim())})</span>` : ''}</span>${items}${when}<span class="sp"></span>`
+      + `<span class="range">${count ? '' : esc(t.t('chart.range', { lo: fmt(c.lo, t), hi: fmt(c.hi, t) }))}</span>`
+      + `<button data-ca="edit" title="${esc(t.t(own ? 'chart.edit' : 'chart.editConfigured'))}">${t.icon('edit')}</button>`
+      + `<button data-ca="remove" title="${esc(t.t(own ? 'chart.remove' : 'chart.hide'))}">${t.icon('close')}</button>`;
   }
 
   /** Draw the series into an offscreen canvas; hover only blits it and adds the cursor. */

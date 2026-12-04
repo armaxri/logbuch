@@ -1,4 +1,5 @@
 import { esc } from './util';
+import { defaultI18n, type I18n } from './i18n';
 
 /**
  * Minimal modal inside the shadow root (window.prompt does not work in sandboxed frames or webviews).
@@ -13,7 +14,11 @@ export class Dialogs {
   private dirty = false;
   private warned = false;
 
-  constructor() {
+  /** Texts and icons (the viewer's, so its `strings` reach the dialogs). */
+  readonly i18n: I18n;
+
+  constructor(i18n?: I18n) {
+    this.i18n = i18n ?? defaultI18n();
     this.el = document.createElement('div');
     this.el.className = 'overlay';
     this.el.addEventListener('mousedown', (e) => { if (e.target === this.el) { e.preventDefault(); this.request('backdrop'); } }); // keeps the focus in the dialog
@@ -74,7 +79,7 @@ export class Dialogs {
       warn.setAttribute('role', 'alert');
       (dlg.querySelector('.foot') ?? dlg).prepend(warn);
     }
-    warn.textContent = how === 'escape' ? 'Unsaved changes – press Esc again to discard them' : 'Unsaved changes – use Cancel or ✕ to discard them';
+    warn.textContent = how === 'escape' ? this.i18n.t('dialog.unsavedEscape') : this.i18n.t('dialog.unsavedBackdrop', { close: this.i18n.glyph('close') || this.i18n.t('common.close') });
     dlg.classList.remove('shake'); void dlg.offsetWidth; dlg.classList.add('shake');
   }
 
@@ -97,11 +102,12 @@ export class Dialogs {
   }
 
   /** Show arbitrary content; returns the body element. */
-  show(title: string, bodyHtml: string, footHtml = '<button class="btn" data-dlg-close>Close</button>'): HTMLElement {
+  show(title: string, bodyHtml: string, footHtml = `<button class="btn" data-dlg-close>${esc(this.i18n.t('common.close'))}</button>`): HTMLElement {
     this.close?.();
+    const closeLabel = esc(this.i18n.t('common.close'));
     const root = this.el.getRootNode() as Document | ShadowRoot;
     const before = (root.activeElement ?? null) as HTMLElement | null;
-    this.el.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="lb-dlg-title"><h3><span id="lb-dlg-title">${esc(title)}</span><button class="btn" data-dlg-close title="Close" aria-label="Close">✕</button></h3><div class="body">${bodyHtml}</div>${footHtml ? `<div class="foot">${footHtml}</div>` : ''}</div>`;
+    this.el.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="lb-dlg-title"><h3><span id="lb-dlg-title">${esc(title)}</span><button class="btn" data-dlg-close title="${closeLabel}" aria-label="${closeLabel}">${this.i18n.icon('close')}</button></h3><div class="body">${bodyHtml}</div>${footHtml ? `<div class="foot">${footHtml}</div>` : ''}</div>`;
     this.el.classList.add('on');
     this.setInert(true);
     this.dirty = false; this.warned = false;
@@ -126,6 +132,23 @@ export class Dialogs {
     return this.el.querySelector('.body')!;
   }
 
+  /**
+   * Ask before an action; resolves true for the confirm button, false for Cancel, ✕, Esc or the backdrop. With
+   * `danger` the confirm button is styled as dangerous and Cancel has the focus.
+   */
+  confirm(o: { title: string; message: string; confirmLabel: string; cancelLabel: string; danger?: boolean }): Promise<boolean> {
+    return new Promise((resolve) => {
+      this.show(o.title, `<p class="confirm-text">${esc(o.message)}</p>`,
+        `<button class="btn" data-dlg-close data-cancel>${esc(o.cancelLabel)}</button><button class="btn ${o.danger ? 'danger' : 'on'}" data-ok>${esc(o.confirmLabel)}</button>`);
+      const prev = this.close!;
+      let settled = false;
+      const finish = (v: boolean) => { if (settled) return; settled = true; prev(); resolve(v); };
+      this.close = () => finish(false);
+      this.el.querySelector('[data-ok]')!.addEventListener('click', () => finish(true));
+      setTimeout(() => this.el.querySelector<HTMLElement>(o.danger ? '[data-cancel]' : '[data-ok]')?.focus());
+    });
+  }
+
   /** Ask for a line of text. Resolves null when cancelled. */
   ask(title: string, label: string, value = '', opts: { multiline?: boolean } = {}): Promise<string | null> {
     return new Promise((resolve) => {
@@ -133,7 +156,7 @@ export class Dialogs {
         ? `<textarea rows="5" spellcheck="true">${esc(value)}</textarea>`
         : `<input type="text" value="${esc(value)}" spellcheck="false">`;
       const body = this.show(title, `<label>${esc(label)}<br>${field}</label>`,
-        '<button class="btn" data-dlg-close>Cancel</button><button class="btn on" data-ok>OK</button>');
+        `<button class="btn" data-dlg-close>${esc(this.i18n.t('common.cancel'))}</button><button class="btn on" data-ok>${esc(this.i18n.t('common.ok'))}</button>`);
       const input = body.querySelector<HTMLInputElement | HTMLTextAreaElement>('input,textarea')!;
       const prev = this.close!;
       let settled = false;

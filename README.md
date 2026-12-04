@@ -25,7 +25,7 @@ A configurable log viewer – as a TypeScript library, a framework-free web comp
 - **Accessible:** the table is an ARIA grid whose selected line (or cell, with ← / →) is the active descendant, so screen readers follow the arrow keys, E/W, F2 and Ctrl+G; rows describe their bookmarks, notes and matches. Toggles expose their state (`aria-pressed` / `aria-expanded`), sidebar sections fold from the keyboard, menus use menu roles and return the focus to their button, dialogs are modal (focus trap, the background is `inert`). Status changes, toasts, watch notifications and the match count are announced through polite live regions without chatter during live streams. The timeline is a keyboard slider (← → move, Enter jumps, Shift+← → selects a time range), charts and state lanes have text alternatives. Every control shows a focus ring; text colours reach 4.5:1 in both themes, high-contrast themes (VS Code) get contrast borders, and animations stop with *reduce motion*. `npm run check:a11y` checks this in headless Chrome (see [Development](#development)).
 - **Time zones:** shows times as logged, in UTC, local time or any IANA zone; understands ISO 8601, syslog, CLF, logcat, klog, epoch and more.
 
-> Status: early (0.1). APIs may still change.
+> Status: early (0.2). APIs may still change.
 
 ## Packages
 
@@ -108,7 +108,8 @@ viewer.connect(customSource((sink) => {
 | `no-theme-toggle` | Hide the theme toggle (e.g. when the host sets the theme, as VS Code does). |
 | `sidebar="left\|right\|hidden"` | Position of the filter sidebar. |
 | `detail="panel\|none"` | Line details below the table, or none (listen to `logbuch:detail` to show them elsewhere). |
-| `persist-key="…"` | Remember the UI state (filters, columns, bookmarks, anchors …) in `localStorage` under this key; changing it switches to the state of the new key. |
+| `persist-key="…"` | Remember the UI state (filters, columns, bookmarks, anchors …) under this key – in `localStorage` (`logbuch:<key>`), or in `viewer.storage` when the host sets one; changing it switches to the state of the new key. |
+| `export-name="device-a_serial"` | Name of exported files: `device-a_serial_filtered_<stamp>.log` (visible lines), `…_all_…`, `…_selected_…`, `…_report_…`. Without it: `logbuch-visible-<stamp>.log` etc. |
 | `compact-columns` | Kept for compatibility: every viewer narrower than 760 px now starts with time, level, message and origin. |
 | `log-name="gateway.log"` | Name of the log, used to name a detected format (“Detected – gateway.log”). |
 | `no-drop` | Do not open files dropped onto the viewer. |
@@ -118,7 +119,7 @@ viewer.connect(customSource((sink) => {
 | `report-bundle="…/logbuch.iife.js"` | URL of the standalone script embedded into interactive HTML reports (needed with bundlers). |
 | `config-save="logbuch.config.json"` | Offer **Save to …** for watches, charts and state machines (dispatches `logbuch:save-config`). |
 
-Colours can be overridden with CSS custom properties on the element, e.g. `--logbuch-bg`, `--logbuch-fg`, `--logbuch-accent`, `--logbuch-selection`, `--logbuch-ok` (durations and relative times) or `--logbuch-anchor` / `--logbuch-anchor-fg` (time anchors). Status colours: `--logbuch-warn`, `--logbuch-error`, `--logbuch-good` (text, keep 4.5:1), `--logbuch-error-line`, `--logbuch-warn-bg` / `--logbuch-error-bg` / `--logbuch-good-bg` (bars and fills), `--logbuch-highlight-fg` (text on search highlights). Focus and high contrast: `--logbuch-focus`, `--logbuch-contrast`, `--logbuch-contrast-active`, `--logbuch-input-border`. Sizes: `--logbuch-font-size` (table and details, 10–15 px) and `--logbuch-font-size-ui`.
+Colours can be overridden with CSS custom properties on the element, e.g. `--logbuch-bg`, `--logbuch-fg`, `--logbuch-accent`, `--logbuch-selection`, `--logbuch-ok` (durations and relative times) or `--logbuch-anchor` / `--logbuch-anchor-fg` (time anchors). Status colours: `--logbuch-warn`, `--logbuch-error`, `--logbuch-good` (text, keep 4.5:1), `--logbuch-error-line`, `--logbuch-warn-bg` / `--logbuch-error-bg` / `--logbuch-good-bg` (bars and fills), `--logbuch-highlight-fg` (text on search highlights). Focus and high contrast: `--logbuch-focus`, `--logbuch-contrast`, `--logbuch-contrast-active`, `--logbuch-input-border`. Sizes: `--logbuch-font-size` (table and details) and `--logbuch-font-size-ui`; rows and the table header follow the table font (also browser zoom) – or set `--logbuch-row-height` / `--logbuch-header-height`. Every other colour is a variable as well: `--logbuch-on-accent` (text on active buttons), `--logbuch-badge-fg` and `--logbuch-badge-neutral`, per level `--logbuch-level-<id>-bg` / `--logbuch-level-<id>-fg` (e.g. `--logbuch-level-error-bg`; overrides the configured level colour), the mark and bookmark palette `--logbuch-palette-1` … `--logbuch-palette-13` (yellow, orange, red, pink, purple, indigo, blue, cyan, teal, green, lime, brown, gray), `--logbuch-watch` (watches without a colour), `--logbuch-note`, `--logbuch-violation`, `--logbuch-shadow`, `--logbuch-backdrop`, `--logbuch-json-number` / `--logbuch-json-keyword`, `--logbuch-diff-gone` / `--logbuch-diff-fewer` / `--logbuch-diff-same`, `--logbuch-timeline-other`. In forced-colours mode (Windows high contrast) the viewer uses the system colours with a visible focus and selection.
 
 ### Events
 
@@ -148,6 +149,94 @@ All events bubble and cross the shadow root (`composed`), except `logbuch:status
 More API: `loadSources([{ name, text }])`, `loadFiles(files)`, `connect(source, { origin, keepOthers: true })`, `compareWith(text)`, `pickFiles()`, `addWatch({ name, regex })`, `saveView(name)`, `applyView(view)`, `getState()` / `setState(state)`, `loadConfig(url)`, `export(kind, scope, { redact, minutes, held, header })` (scopes `visible`, `selected`, `all`, `range` – visible lines in the time range –, `last` – the last `minutes` of the log –, `since` – from the selected line on), `exportReport(kind, { redact })`, `showExportDialog()`, `showReportDialog()`, `showShortcuts()`, `setPaused(on)` / `paused` / `live`, `setContext(n)`, `focusSearch()`, `setFollow(on?)`, `goTo(lineOrTime)` (also `+30s`, `-5m` from the selected line), `jumpLevel('error' | 'warn', 1 | -1)`, `formatStudio()`, `copyItem(kind, item)`, `saveItemToConfig(kind, item)`.
 
 The line details panel below the table stays folded until a line is selected (▴ Expand opens it anyway). Show line details somewhere else: set `viewer.detail = 'none'` (or `<logbuch-viewer detail="none">`) and listen to `logbuch:detail`.
+
+## Embedding in a host application
+
+Everything a host tool (a bench tool, a device console, an IDE panel) needs to make the viewer its own. The [`embedding` tests](packages/web/test/embedding.test.ts) show each of these in use.
+
+**Line records.** `appendLines` (and `load`) take text, lines, or records `{ text, fields?, seq? }`. `text` is parsed, shown, searched and exported; `fields` lie under the parsed fields and work in columns, facets and queries; `seq` (a server-assigned sequence number) stays on the entry (`entry.seq`, also the field `seq` for a column) and reaches every event and callback with an entry. With `"dedupe": "seq"` in the configuration, a record whose `seq` is not greater than the last one appended is ignored – the overlap a reconnecting stream sends again (also while paused).
+
+```js
+ws.onmessage = (ev) => {
+  const msg = JSON.parse(ev.data);
+  if (msg.type === 'hello') { if (epoch !== null && msg.epoch !== epoch) viewer.clear(); epoch = msg.epoch; }
+  else if (msg.type === 'backlog' || msg.type === 'lines') viewer.appendLines(msg.lines); // [{ seq, text }]
+};
+```
+
+**Host decides about removing lines.** `viewer.onRemoveBefore = async (entry, count) => boolean` is awaited before *Remove lines → Remove n lines before line x* removes anything: the viewer asks for confirmation (its own dialog styled as dangerous, or `ui.confirm`), disables the entry while the hook runs, removes the lines when it resolves `true` – without Undo, since the host deleted them as well – keeps them on `false`, and shows the message of a rejection as an error. `viewer.onClear = async (count) => boolean` does the same for *Clear log*. Logs opened from files (`loadFiles`, drag and drop) keep the local behaviour with Undo.
+
+```js
+viewer.onRemoveBefore = async (entry, count) => {
+  const r = await fetch(`/api/log/truncate?before=${entry.seq}`, { method: 'POST' });
+  if (!r.ok) throw new Error(await r.text()); // shown as an error, the lines stay
+  return true;
+};
+```
+
+**Texts, numbers and icons.** Every visible text has a stable key (`DEFAULT_STRINGS`, typed: a misspelled key is a type error). `viewer.strings` is merged over the defaults; a value is a string – with `{name}` placeholders for the message's values – or a function `(values, { n }) => string` (`n` formats a number in the viewer's locale). Texts are plain text; `**bold**` and `` `code` `` render as such where the viewer shows formatted text. `viewer.locale = 'de-DE'` formats numbers and clock times. `viewer.icons = { close: '<svg …>', … }` replaces the glyphs of the chrome (keys in `DEFAULT_ICONS`; SVG strings or elements, `currentColor`, about 1em). Changes apply at once.
+
+```js
+viewer.strings = {
+  'remove.before': ({ count, line }) => `Delete ${count} older lines (up to line ${line})`,
+  'live.newLines': ({ count }) => `${count} new lines – jump to the end`,
+  'status.dropped': 'Oldest {count} lines dropped (keeps {limit})',
+};
+viewer.locale = 'de-DE';
+```
+
+**Features.** `viewer.features = { … }` switches parts off – they disappear from the toolbar, menus, sidebar, keyboard shortcuts and help: `detectFormat`, `formatStudio`, `formatSelector`, `watches`, `charts`, `stateMachines`, `spans`, `compare`, `paste`, `configSave`, `themeToggle`, `timeline`, `bookmarks`, `dropFiles`, `openFiles`, `anchors`, `views`, `report`, `clockOffsets` (all on by default, `DEFAULT_FEATURES`). The `no-*` attributes still work.
+
+**Keyboard.** `viewer.shortcuts = { find: false, … }` switches single shortcuts off, e.g. when the host owns Ctrl/⌘+F. All of them are listed in the exported `SHORTCUTS` table (`id`, `keys`, the feature they belong to; the text is `shortcut.<id>` in the string table), so a host can show them in its own help; `viewer.shortcutRows()` gives the rows shown in the viewer's help. With several viewers on a page, Ctrl/⌘+F (while nothing has the focus) goes to the viewer used last.
+
+**Dialogs, messages, storage.** `viewer.ui = { confirm(options) → Promise<boolean>, toast(text, { kind, undo?, ms? }) }` lets the host show confirmations (`{ title, message, confirmLabel, cancelLabel, danger }`) and messages in its own style and live region; both are optional. `viewer.storage = { get(key), set(key, value) }` keeps the UI state (`persist-key`) and the open/closed help boxes where the host wants (`get` may return a promise); keys are the `persist-key` and `help:<id>`.
+
+**Names from the host.** `viewer.resolveValue = (field, value) => name | undefined` names values the configured mappings do not know (a module registry, names per bench). Like mappings, the name is for display and search (`module:Network*`); facets and filters keep the value. After a rename call `viewer.refreshMappings()` – it shows the new names without parsing the lines again (`setConfig` would). Configured `mappings` can also name numeric ranges: `"ranges": [{ "from": "0x300", "to": "0x3ff", "text": "Storage subsystem" }]`.
+
+**Moving between panes.** A viewer (or `<logbuch-split>`) that is moved with `appendChild` into another container keeps its live source, filters, selection and scroll position; only an element that stays out of the document is torn down (its source stops).
+
+**State across versions.** `getState()` carries a version (`v`); `setState` and `migrateState(state)` bring older states up to date, so an upgrade keeps the user's layout instead of resetting it.
+
+**Stable test hooks** (kept across minor versions): `part` names `root`, `sidebar`, `toolbar`, `table`, `row`, `cell`, `facet`, `search`, `detail`, `status`; `data-field` on every cell (the field, or the template of a composed column; `raw` for unparsed lines); `await viewer.whenIdle()` resolves once pending refreshes and loads are rendered; `getState()`.
+
+```js
+viewer.appendLines([{ seq: 1, text: 'E boom' }]);
+await viewer.whenIdle();
+const cell = viewer.shadowRoot.querySelector('[part="row"] [data-field="msg"]');
+```
+
+**Content Security Policy.** The viewer needs no `unsafe-eval` and no inline scripts. Styles come from a constructed style sheet (`adoptedStyleSheets`; a `<style>` element only where that is missing) and dynamic values are set through the CSSOM, so it works under `style-src 'self'` without `'unsafe-inline'`.
+
+**Security model.** Everything that comes from a log – lines, fields, values, file names, host `fields` – is text: it is escaped (`& < > " '`) wherever it is shown and never becomes markup, a link, a style or an event handler; terminal escape sequences (OSC 8 hyperlinks included) are removed with `"input": { "terminal": true }`. The configuration, `strings`, `icons`, `resolveValue` and the hooks come from the host and are trusted – with one exception: colours from the configuration and the saved UI state are checked against a strict pattern (`#rgb[a]`, `#rrggbb[aa]`, a named colour, `var(--…)`, numeric `rgb()`/`hsl()`) before they reach the page, so a pasted configuration cannot load anything. Icon SVGs are inserted as given: pass only your own. [`security.test.ts`](packages/web/test/security.test.ts) feeds hostile lines and configurations.
+
+## Using it without a bundler
+
+`@logbuch/web` ships `dist/logbuch.bundle.js`: one self-contained, minified ES module (ES2022) with `@logbuch/core` and `@logbuch/formats` inlined – no bare imports, nothing to resolve. Hosts without a bundler (and without internet at runtime) copy it into their repository and import it as a native module:
+
+```sh
+mkdir -p vendor/logbuch
+cp node_modules/@logbuch/web/dist/logbuch.bundle.js node_modules/@logbuch/web/dist/logbuch.bundle.js.map vendor/logbuch/
+```
+
+Copy the files byte-identical (no reformatting, no line-ending conversion), so the source map keeps matching and the file can be compared with the published one.
+
+```html
+<logbuch-viewer id="viewer" style="height:100vh"></logbuch-viewer>
+<script type="module">
+  import { LogbuchViewer, registerTransform } from '../vendor/logbuch/logbuch.bundle.js';
+  // importing defines <logbuch-viewer> and <logbuch-split>
+</script>
+```
+
+The bundle exports the whole API of `@logbuch/web`, `@logbuch/core` and `@logbuch/formats` (`LogbuchViewer`, `LogbuchSplit`, `registerDerive`, `registerTransform`, `registerDecoder`, `TRANSFORMS`, `DECODERS`, `BUILTIN_FORMATS`, …); its types are `@logbuch/web`'s (`import … from '@logbuch/web/bundle'` resolves to the same file).
+
+**It fetches nothing by itself at runtime** – no CDN, no web fonts, no workers, no dynamic `import()`. `fetch` is used only for URLs the host configures: the `src` and `config-src` attributes (and `loadConfig(url)`), the `valuesFrom` files of a configuration loaded from a URL (resolved relative to it), and the `report-bundle` attribute. Live connections are opened only by `connect()` / the `ws` attribute.
+
+Interactive HTML reports embed the classic script: a page that loads the ES module cannot find its own source, so copy `dist/logbuch.iife.js` as well and point `report-bundle="../vendor/logbuch/logbuch.iife.js"` at it (Markdown reports and all exports need nothing).
+
+**Classic script instead of a module:** `<script src="../vendor/logbuch/logbuch.iife.js"></script>` (also `node_modules/@logbuch/web/dist/`, with a `.map`) defines the elements as well and exposes the same API on the global `Logbuch` (`Logbuch.registerTransform(…)`). It also finds itself for interactive reports.
+
+**Browser support.** The build targets ES2022 and uses CSS `color-mix()` and container queries (styles are a constructed style sheet where `adoptedStyleSheets` exists, else a `<style>` element), RegExp lookbehind (in regular expression literals, so an older engine rejects the whole file) and `structuredClone`: **Chrome / Edge 111+, Firefox 113+, Safari 16.4+** (`color-mix()`: Chrome 111, Firefox 113, Safari 16.2; lookbehind: Safari 16.4; `structuredClone`: Chrome 98, Firefox 94, Safari 15.4). Opening `.gz` / `.zip` files additionally needs `DecompressionStream` (same minimums).
 
 ## Quick start (VS Code)
 
