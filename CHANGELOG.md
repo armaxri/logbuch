@@ -2,6 +2,18 @@
 
 All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. The packages share one version.
 
+## Unreleased
+
+### Fixes
+- Watch notifications: clicking the card body to show the line no longer closes the card and snoozes the watch for 5 minutes.
+- State machine colours: state names match whole words only (`upgrade_failed` is not "up", so it is no longer green), and `disconnected` is drawn as a failure instead of a starting state.
+- Format studio: editing a format with stored samples checks its regex against them right away (no more "0 of 0 entries match" until you type).
+- Timeline texts use the singular for one line, error or warning.
+
+### Documentation and tests
+- A new README with screenshots (`npm run screenshots` regenerates them); the reference moved to `docs/` (web app, embedding, viewer, VS Code, development).
+- `npm run test:coverage` (V8 coverage); tests for the previously uncovered parts of the viewer, split view, timeline, zoom, charts, state lanes, format studio, streams, the VS Code webview and the web app.
+
 ## 0.2.0
 
 Embedding in host applications: tools without a bundler, with their own design system, plain-language texts and live device streams.

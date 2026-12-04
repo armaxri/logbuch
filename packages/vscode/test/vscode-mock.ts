@@ -170,6 +170,11 @@ export const commands = {
   executeCommand: async (...a: unknown[]) => { mock.executed.push(a); },
 };
 
+/** Clipboard of `vscode.env` (what the extension copied is kept in `env.clipboard.text`). */
+export const env = {
+  clipboard: { text: '', writeText: async (t: string) => { env.clipboard.text = t; }, readText: async () => env.clipboard.text },
+};
+
 /** A custom editor panel for one file, as VS Code would open it. */
 export async function openEditor(file: string): Promise<MockPanel> {
   const panel = makePanel(path.basename(file));

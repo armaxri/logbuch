@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Side by side: the lines not read from a large file are reported only by the pane of that file (its export and its message), not by every pane.
 - Works in Restricted Mode (untrusted folders) and virtual workspaces: logs are shown; decoders and `$ command` streams stay disabled until the folder is trusted. Trusting the folder loads decoders right away.
 - **Record Stream to File…** writes every line of a live stream to a file, beyond the line limit; a status bar entry shows the stream and the recording.
 - **Export…** asks which lines (visible, selected, all) and in which form (raw, as shown, JSON, optionally redacted). Exports start in the workspace folder for streams, say when the export was redacted, when lines were dropped by the line limit, and report write errors.

@@ -596,7 +596,13 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
       originOf = merge.originOf;
       const skipped = files.reduce((n, f) => n + (f.skipped ?? 0), 0);
       if (split) {
-        post({ type: 'loadSplit', sources: merge.sources, ...(skipped ? { skipped } : {}) });
+        // each pane says how many lines of its own file were not read
+        const skippedOf = new Map<string, number>();
+        for (const f of files) {
+          const name = f.skipped ? merge.originOf.get(f.file) : undefined;
+          if (name) skippedOf.set(name, (skippedOf.get(name) ?? 0) + f.skipped!);
+        }
+        post({ type: 'loadSplit', sources: merge.sources.map((s) => (skippedOf.has(s.name) ? { ...s, skipped: skippedOf.get(s.name) } : s)) });
         for (const src of merge.sources) post({ type: 'state', pane: src.name, state: context.workspaceState.get(paneKey(src.name)) ?? null });
         return;
       }

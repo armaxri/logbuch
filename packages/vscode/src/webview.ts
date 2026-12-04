@@ -9,7 +9,7 @@ type HostMessage =
   | { type: 'state'; state: ViewerState | null; pane?: string }
   | { type: 'load'; lines: string[]; done: boolean; first: boolean; skipped?: number }
   | { type: 'loadSources'; sources: { name: string; text: string }[]; skipped?: number }
-  | { type: 'loadSplit'; sources: { name: string; text: string }[]; skipped?: number }
+  | { type: 'loadSplit'; sources: { name: string; text: string; skipped?: number }[]; skipped?: number }
   | { type: 'append'; lines: string[]; origin?: string; live?: boolean }
   | { type: 'live'; status: SourceStatus; detail?: string; target: string }
   | { type: 'compare'; name: string; text: string; pane?: string }
@@ -31,11 +31,11 @@ const current = (): LogbuchViewer | undefined => (split ? (focusedPane ? split.v
 const target = (pane?: string): LogbuchViewer | undefined => (split ? (pane ? split.viewer(pane) : undefined) : single ?? undefined);
 
 let buffer: string[] = [];
-/** Lines of a large file the host did not read (only the last maxLines lines are loaded). */
-let skippedOnLoad = 0;
+/** Per viewer: lines of a large file the host did not read (only the last maxLines lines are loaded). */
+const skippedOnLoad = new WeakMap<LogbuchViewer, number>();
 const fmtN = (n: number) => n.toLocaleString('en-US');
 const sayLarge = (v: LogbuchViewer | undefined, skipped?: number) => {
-  skippedOnLoad = skipped ?? 0;
+  if (v) skippedOnLoad.set(v, skipped ?? 0);
   if (v && skipped) v.showMessage(`Large file: showing the last ${fmtN(v.store.maxLines)} lines – ${fmtN(skipped)} earlier lines were not read. Raise maxLines in logbuch.config.json to keep more.`, 12000);
 };
 let skippedFirst = 0;
@@ -84,7 +84,7 @@ function wire(viewer: LogbuchViewer, pane?: string) {
     ev.preventDefault();
     const d = (ev as CustomEvent<ExportDetail>).detail;
     // honest exports: lines dropped by the line limit (or not read from a large file) are not in the content
-    const dropped = viewer.store.dropped + skippedOnLoad;
+    const dropped = viewer.store.dropped + (skippedOnLoad.get(viewer) ?? 0);
     send({ type: 'export', filename: d.filename, content: d.content, lines: d.lines, redacted: !!d.redacted, dropped, maxLines: viewer.store.maxLines });
   });
   viewer.addEventListener('logbuch:pick-compare', (ev) => { ev.preventDefault(); send({ type: 'pickCompare' }); });
@@ -139,8 +139,10 @@ window.addEventListener('message', (ev: MessageEvent<HostMessage>) => {
         wire(v, src.name);
         if (lastConfig) applyConfig(v, lastConfig);
         void v.load(src.text, src.name); // origin = pane name, so time.offsets can address it
+        if (src.skipped) sayLarge(v, src.skipped);
       }
-      if (m.skipped) sayLarge(split.viewer(split.names[0]) ?? undefined, m.skipped);
+      // older hosts send one total for all files: it can only be shown once
+      if (m.skipped && !m.sources.some((src) => src.skipped)) sayLarge(split.viewer(split.names[0]) ?? undefined, m.skipped);
       break;
     case 'live': {
       if (!single) break;

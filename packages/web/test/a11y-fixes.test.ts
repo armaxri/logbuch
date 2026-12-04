@@ -120,7 +120,7 @@ describe('timeline from the keyboard', () => {
     expect(tl.getAttribute('role')).toBe('slider');
     expect(tl.getAttribute('aria-label')).toMatch(/errors/);
     tl.focus(); key(tl, 'End'); await tick();
-    expect(tl.getAttribute('aria-valuetext')).toMatch(/\d+ lines/);
+    expect(tl.getAttribute('aria-valuetext')).toMatch(/\d+ lines?/);
     key(tl, 'Enter'); await tick();
     expect(s.querySelector('.row[aria-selected="true"]')).not.toBeNull();
   });

@@ -154,7 +154,7 @@ export function openFormatStudio(ctx: StudioContext): void {
     $('id').value = f?.id ?? '';
     if (f?.patterns?.[0]) { $('regex').value = f.patterns[0]; manual = true; $('manualHint').textContent = t.t('studio.fromFormat'); refresh(); }
     else regenerate();
-    if (f?.samples?.length && !samples().length) { $<HTMLTextAreaElement>('samples').value = f.samples.join('\n'); loadLine(!f.patterns?.length); }
+    if (f?.samples?.length && !samples().length) { $<HTMLTextAreaElement>('samples').value = f.samples.join('\n'); loadLine(!f.patterns?.length); refresh(); }
   };
 
   // events

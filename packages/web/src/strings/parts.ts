@@ -2,7 +2,8 @@ import type { StringTable } from '../strings';
 import type { TextHelpers } from '../i18n';
 
 type N = { count: number };
-const lines = (n: number, h: TextHelpers) => `${h.n(n)} lines`;
+const count = (n: number, one: string, many: string, h: TextHelpers) => `${h.n(n)} ${n === 1 ? one : many}`;
+const lines = (n: number, h: TextHelpers) => count(n, 'line', 'lines', h);
 
 /** Texts of the parts around the table: dialogs, format studio, timeline, charts, state lanes, split view, reports. */
 export const PARTS_STRINGS = {
@@ -93,11 +94,11 @@ export const PARTS_STRINGS = {
   'timeline.label': 'Timeline of errors and warnings',
   'timeline.noTimes': 'Timeline: no times in the log',
   'timeline.summary': ({ from, to, lines: all, errors, warnings, peak }: { from: string; to: string; lines: number; errors: number; warnings: number; peak: string }, h: TextHelpers) =>
-    `Timeline ${from} to ${to}: ${lines(all, h)}, ${h.n(errors)} errors, ${h.n(warnings)} warnings${peak ? `, most at ${peak}` : ''}`,
+    `Timeline ${from} to ${to}: ${lines(all, h)}, ${count(errors, 'error', 'errors', h)}, ${count(warnings, 'warning', 'warnings', h)}${peak ? `, most at ${peak}` : ''}`,
   'timeline.bucket': ({ time, lines: all, errors, warnings }: { time: string; lines: number; errors: number; warnings: number }, h: TextHelpers) =>
-    `${time}: ${lines(all, h)}${errors ? `, ${h.n(errors)} errors` : ''}${warnings ? `, ${h.n(warnings)} warnings` : ''}`,
+    `${time}: ${lines(all, h)}${errors ? `, ${count(errors, 'error', 'errors', h)}` : ''}${warnings ? `, ${count(warnings, 'warning', 'warnings', h)}` : ''}`,
   'timeline.tip': ({ time, lines: all, errors, warnings }: { time: string; lines: number; errors: number; warnings: number }, h: TextHelpers) =>
-    `${time} · ${lines(all, h)}${errors ? ` · ${h.n(errors)} errors` : ''}${warnings ? ` · ${h.n(warnings)} warnings` : ''}`,
+    `${time} · ${lines(all, h)}${errors ? ` · ${count(errors, 'error', 'errors', h)}` : ''}${warnings ? ` · ${count(warnings, 'warning', 'warnings', h)}` : ''}`,
   'timeline.noCursor': 'No time selected – use the arrow keys',
 
   // metric charts (`unit` comes with a leading space, or empty)

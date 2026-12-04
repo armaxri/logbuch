@@ -86,6 +86,25 @@ describe('large files (PERF-6)', () => {
     const msg = await until(() => ofType(panel, 'append')[0]);
     expect(msg.lines).toEqual(['more']);
   }, 30_000);
+
+  it('side by side: only the pane of the large file is told how many lines were not read', async () => {
+    const big = path.join(dir, 'big.log');
+    const block = ('x'.repeat(1000) + '\n').repeat(1000);
+    const fd = fs.openSync(big, 'w');
+    for (let written = 0; written <= STREAM_BYTES; written += block.length) fs.writeSync(fd, block);
+    fs.closeSync(fd);
+    const small = path.join(dir, 'small.log');
+    fs.writeFileSync(small, 'a\nb\n');
+    fs.writeFileSync(path.join(dir, 'logbuch.config.json'), JSON.stringify({ maxLines: 500 }));
+    await mock.commands['logbuch.openSideBySide'](undefined, [Uri.file(small), Uri.file(big)]);
+    const panel = mock.panels.at(-1)!;
+    await panel.send({ type: 'ready' });
+    const msg = await until(() => ofType(panel, 'loadSplit')[0]);
+    expect(msg.skipped).toBeUndefined(); // no total for the whole split
+    const byName = Object.fromEntries(msg.sources.map((s: { name: string; skipped?: number }) => [s.name, s.skipped]));
+    expect(byName['small.log']).toBeUndefined();
+    expect(byName['big.log']).toBeGreaterThan(0);
+  }, 30_000);
 });
 
 describe('live streams: big deliveries, status bar and recording', () => {

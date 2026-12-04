@@ -238,7 +238,7 @@ export interface ViewerState {
  * v.connect(myCustomSource);            // any LogSource
  * ```
  *
- * Attributes and events: see the tables in the README (`src`, `ws`, `config-src`, `persist-key`, `theme`, `sidebar`,
+ * Attributes and events: see the tables in docs/embedding.md (`src`, `ws`, `config-src`, `persist-key`, `theme`, `sidebar`,
  * `detail`, `formats`, `no-builtins`, `no-drop`, `no-theme-toggle`, `notify`, `report-bundle`, `compact-columns`,
  * `config-save`; `logbuch:select`, `logbuch:detail`, `logbuch:export`, `logbuch:state`, `logbuch:watch` …).
  */
@@ -1254,7 +1254,7 @@ export class LogbuchViewer extends HTMLElement {
         if (b.dataset.n === 'mute') { this.watchNotify[w.name] = false; this.renderWatches(); this.stateChanged(); this.toast(this.i18n.html('toast.notificationsOff', { name: w.name })); }
         else { this.noticeSnooze.set(w.name, Date.now() + 5 * 60_000); this.renderWatches(); }
         c.remove();
-      }, '[data-n]');
+      }, 'button[data-n]'); // not the card itself: it keeps its hit count in data-n
       host.appendChild(card);
     }
     // top right of the table, below its header: away from the dock buttons and the status bar

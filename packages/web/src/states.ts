@@ -21,10 +21,11 @@ const PALETTE = ['#5aa9ff', '#c084fc', '#7fc8c2', '#e879f9', '#a3e635', '#94a3b8
 function stateColor(state: string, i: number, colors?: Record<string, string>, tok: { good: string; warn: string; err: string } = { good: '#46c37b', warn: '#f5a524', err: '#ff6b6b' }): string {
   if (colors?.[state] && isSafeColor(colors[state])) return colors[state];
   const s = state.toLowerCase();
-  if (/(^|_)(run|running|online|up|ok|ready|connected|active|idle|done|success)/.test(s)) return tok.good;
+  // whole words only: "upgrade_failed" is not "up", "disconnected" is not "connected"
+  if (/(^|[_\W])(run|running|online|up|ok|ready|connected|active|idle|done|success)($|[_\W])/.test(s)) return tok.good;
   if (/reconnect|retry|recover|resync/.test(s)) return '#c084fc';
   if (/degrad|warn|slow|busy|pending|wait/.test(s)) return tok.warn;
-  if (/off|down|fail|error|crash|stop|dead|lost|fault|abort/.test(s)) return tok.err;
+  if (/off|down|fail|error|crash|stop|dead|lost|fault|abort|disconnect/.test(s)) return tok.err;
   if (/init|boot|start|load|connect/.test(s)) return '#5aa9ff';
   return PALETTE[i % PALETTE.length];
 }
