@@ -8,11 +8,13 @@ export function parseCsvTable(text: string): Record<string, string> {
     if (!line || line.startsWith('#')) continue;
     const cells: string[] = [];
     let cur = '', q = false;
+    /** The separator of this line: the first `,`, `;` or tab outside quotes – the others are part of values. */
+    let sep = '';
     for (let i = 0; i < line.length; i++) {
       const c = line[i];
       if (q) { if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; }
       else if (c === '"') q = true;
-      else if (c === ',' || c === ';' || c === '\t') { cells.push(cur); cur = ''; }
+      else if ((c === ',' || c === ';' || c === '\t') && (!sep || c === sep)) { sep = c; cells.push(cur); cur = ''; }
       else cur += c;
     }
     cells.push(cur);

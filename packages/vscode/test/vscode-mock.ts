@@ -52,7 +52,14 @@ export const mock = {
   /** The active text editor (`window.activeTextEditor`) and the tabs closed through `tabGroups.close`. */
   textEditor: undefined as { document: { uri: Uri; isDirty: boolean; getText(): string }; viewColumn?: number } | undefined,
   closedTabs: [] as unknown[],
+  /** Webview panel serializers by view type. */
+  serializers: {} as Record<string, { deserializeWebviewPanel(panel: unknown, state: unknown): Promise<void> }>,
+  /** Status bar items created by the extension. */
+  statusItems: [] as { text: string; tooltip?: string; command?: string; visible: boolean; disposed: boolean }[],
+  /** Handlers of workspace.onDidGrantWorkspaceTrust. */
+  trustHandlers: [] as (() => void)[],
   reset(ws?: string) {
+    this.serializers = {}; this.statusItems = []; this.trustHandlers = [];
     this.textEditor = undefined; this.closedTabs = [];
     this.provider = undefined; this.commands = {}; this.executed = []; this.panels = []; this.notices = [];
     this.answers = []; this.quickPicks = []; this.inputs = []; this.openDialog = []; this.settings = {}; this.trusted = true;
@@ -96,6 +103,8 @@ export const ViewColumn = { Active: -1, Beside: -2 };
 export const ConfigurationTarget = { Global: 1, Workspace: 2 };
 export const TextEditorRevealType = { InCenter: 2 };
 export const StatusBarAlignment = { Left: 1, Right: 2 };
+export const QuickPickItemKind = { Separator: -1, Default: 0 };
+export const FileType = { File: 1, Directory: 2 };
 export class RelativePattern { constructor(readonly base: unknown, readonly pattern: string) {} }
 export class Position { constructor(readonly line: number, readonly character: number) {} }
 export class Selection { constructor(readonly anchor: Position, readonly active: Position) {} }
@@ -118,11 +127,12 @@ export const workspace = {
   fs: {
     readFile: readAny,
     writeFile: async (u: Uri, b: Uint8Array) => { if (u.scheme !== 'file') { mock.remoteFiles.set(u.toString(), b); return; } fs.mkdirSync(path.dirname(u.fsPath), { recursive: true }); fs.writeFileSync(u.fsPath, b); },
+    readDirectory: async (u: Uri) => fs.readdirSync(u.fsPath, { withFileTypes: true }).map((d) => [d.name, d.isDirectory() ? 2 : 1]),
     stat: async (u: Uri) => { if (u.scheme !== 'file') { const b = mock.remoteFiles.get(u.toString()); if (!b) throw new Error('ENOENT'); return { size: b.length, mtime: 0, ctime: 0, type: 1 }; } const s = fs.statSync(u.fsPath); return { size: s.size, mtime: s.mtimeMs, ctime: s.ctimeMs, type: 1 }; },
   },
   createFileSystemWatcher: () => ({ onDidChange: noop, onDidCreate: noop, onDidDelete: noop, dispose() {} }),
   onDidChangeConfiguration: noop,
-  onDidGrantWorkspaceTrust: noop,
+  onDidGrantWorkspaceTrust: (h: () => void) => { mock.trustHandlers.push(h); return disposable; },
   asRelativePath: (u: Uri | string) => (typeof u === 'string' ? u : mock.workspaceFolder ? path.relative(mock.workspaceFolder.uri.fsPath, u.fsPath) : u.fsPath),
   findFiles: async () => [],
   get textDocuments() { return mock.textEditor ? [mock.textEditor.document] : []; },
@@ -131,6 +141,13 @@ export const workspace = {
 export const window = {
   registerWebviewViewProvider: noop,
   registerCustomEditorProvider: (_id: string, p: unknown) => { mock.provider = p; return disposable; },
+  registerWebviewPanelSerializer: (id: string, s: any) => { mock.serializers[id] = s; return disposable; },
+  createStatusBarItem: () => {
+    const item = { text: '', tooltip: undefined as string | undefined, command: undefined as string | undefined, visible: false, disposed: false, show() { item.visible = true; }, hide() { item.visible = false; }, dispose() { item.disposed = true; item.visible = false; } };
+    mock.statusItems.push(item);
+    return item;
+  },
+  setStatusBarMessage: () => disposable,
   showInformationMessage: (m: string, ...r: unknown[]) => ask('info', m, ...r),
   showWarningMessage: (m: string, ...r: unknown[]) => ask('warn', m, ...r),
   showErrorMessage: (m: string, ...r: unknown[]) => ask('error', m, ...r),

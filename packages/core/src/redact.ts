@@ -20,8 +20,11 @@ const H = '[0-9a-fA-F]{1,4}';
 
 /** Built-in patterns: secrets in key=value pairs, bearer tokens, JWTs, well-known API keys, e-mail and IP addresses. */
 export const BUILTIN_REDACTIONS: RedactRule[] = [
-  { name: 'secrets in key=value', regex: '\\b((?:pass(?:word|wd)?|pwd|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret|auth(?:orization)?)["\']?\\s*[=:]\\s*["\']?)(?!Bearer\\b|Basic\\b)[^\\s"\',;&]+', flags: 'gi', replace: '$1[redacted]' },
+  // the key may carry a prefix (`DB_PASSWORD`, `refresh_token`, `AWS_SECRET_ACCESS_KEY`); a quoted value is redacted
+  // up to its closing quote; `Authorization: Token …` loses the scheme and the secret
+  { name: 'secrets in key=value', regex: '(?<![A-Za-z0-9])((?:[A-Za-z0-9]+[_-])*(?:pass(?:word|wd|phrase)?|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|auth(?:orization)?)["\']?\\s*[=:]\\s*["\']?)(?!Bearer\\b|Basic\\b)(?:(?:Token|Digest|Negotiate|NTLM|ApiKey|Key|SSWS|AWS4-HMAC-SHA256)\\s+[^\\s"\',;&]+|(?<=")[^"]+|(?<=\')[^\']+|[^\\s"\',;&]+)', flags: 'gi', replace: '$1[redacted]' },
   { name: 'bearer / basic tokens', regex: '\\b(Bearer|Basic)\\s+[\\w.~+/=-]{8,}', flags: 'gi', replace: '$1 [token]' },
+  { name: 'credentials in URLs', regex: '(\\b[a-z][\\w+.-]*://[^/\\s:@]+:)[^@\\s/]+@', flags: 'gi', replace: '$1[redacted]@' },
   { name: 'JSON web tokens', regex: '\\beyJ[\\w-]{5,}\\.[\\w-]{5,}\\.[\\w-]+', replace: '[jwt]' },
   { name: 'API keys', regex: '\\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\\w{20,}|glpat-[\\w-]{20,}|xox[abpr]-[\\w-]{10,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})\\b', replace: '[key]' },
   { name: 'e-mail addresses', regex: '[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)*\\.[A-Za-z]{2,}', replace: '[email]' },

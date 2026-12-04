@@ -26,15 +26,31 @@ export class Timeline {
   /** Position of the zoomed range within all data (0..1), shown as a small overview bar. */
   private window: { a: number; b: number } | null = null;
   private colors = { err: '#ff6b6b', warn: '#f5a524', other: '#5b6678', sel: 'rgba(106,167,255,.25)' };
+  /** Keyboard cursor: index of the bucket (← / →), -1: none. */
+  private cur = -1;
+  /** Keyboard range start (Shift+arrows extend from here). */
+  private curFrom = -1;
+  private curEl: HTMLDivElement;
 
   constructor(private readonly cb: TimelineCallbacks) {
     this.el = document.createElement('div');
     this.el.className = 'timeline';
-    this.el.title = 'Click: jump · drag: filter time range · double-click: clear time range';
+    this.el.title = 'Click: jump · drag: filter time range · double-click: clear time range · keyboard: ← → move, Enter jumps, Shift+← → selects a time range, Esc clears it';
+    // keyboard: a slider over the time buckets (the value text says time and counts)
+    this.el.tabIndex = 0;
+    this.el.setAttribute('role', 'slider');
+    this.el.setAttribute('aria-orientation', 'horizontal');
+    this.el.setAttribute('aria-label', 'Timeline of errors and warnings');
+    this.el.setAttribute('aria-valuemin', '0');
     this.canvas = document.createElement('canvas');
+    this.canvas.setAttribute('aria-hidden', 'true');
     this.tip = document.createElement('div');
     this.tip.className = 'tip';
-    this.el.append(this.canvas, this.tip);
+    this.tip.setAttribute('aria-hidden', 'true');
+    this.curEl = document.createElement('div');
+    this.curEl.className = 'cur';
+    this.el.append(this.canvas, this.tip, this.curEl);
+    this.el.addEventListener('keydown', (e) => this.key(e));
     this.el.addEventListener('mousedown', (e) => this.down(e));
     this.el.addEventListener('mousemove', (e) => this.move(e));
     this.el.addEventListener('mouseleave', () => { this.tip.style.display = 'none'; });
@@ -70,13 +86,74 @@ export class Timeline {
       if (b.first < 0) b.first = i;
     });
     this.draw();
+    this.describe();
+  }
+
+  /** Text alternative: totals and the peak; the keyboard cursor bucket as the slider value. */
+  private describe() {
+    const n = this.buckets.length;
+    let err = 0, warn = 0, all = 0, peak: Bucket | null = null;
+    for (const b of this.buckets) { err += b.err; warn += b.warn; all += b.err + b.warn + b.other; if (b.err + b.warn && (!peak || b.err + b.warn > peak.err + peak.warn)) peak = b; }
+    const label = !n ? 'Timeline: no times in the log'
+      : `Timeline ${this.cb.formatTime(this.min)} to ${this.cb.formatTime(this.max)}: ${all} lines, ${err} errors, ${warn} warnings${peak ? `, most at ${this.cb.formatTime(peak.from)}` : ''}`;
+    if (this.el.getAttribute('aria-label') !== label) this.el.setAttribute('aria-label', label);
+    this.el.setAttribute('aria-valuemax', String(Math.max(0, n - 1)));
+    if (this.cur >= n) this.cur = n - 1;
+    this.syncCursor();
+  }
+
+  private bucketText(b: Bucket) {
+    return `${this.cb.formatTime(b.from)}: ${b.err + b.warn + b.other} lines${b.err ? `, ${b.err} errors` : ''}${b.warn ? `, ${b.warn} warnings` : ''}`;
+  }
+
+  private syncCursor() {
+    const b = this.buckets[this.cur];
+    this.el.setAttribute('aria-valuenow', String(Math.max(0, this.cur)));
+    this.el.setAttribute('aria-valuetext', b ? this.bucketText(b) : 'No time selected – use the arrow keys');
+    this.curEl.classList.toggle('on', !!b);
+    if (b) this.curEl.style.left = `${((this.cur + 0.5) / this.buckets.length) * 100}%`;
+  }
+
+  private key(e: KeyboardEvent) {
+    const n = this.buckets.length;
+    if (!n) return;
+    const step = e.ctrlKey || e.metaKey ? 10 : 1;
+    let handled = true;
+    switch (e.key) {
+      case 'ArrowRight': case 'ArrowLeft': case 'Home': case 'End': case 'PageUp': case 'PageDown': {
+        const start = this.cur < 0 ? (e.key === 'ArrowLeft' || e.key === 'End' ? n - 1 : 0) : this.cur;
+        const d = e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : e.key === 'PageDown' ? 10 : e.key === 'PageUp' ? -10 : 0;
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : this.cur < 0 ? start : Math.max(0, Math.min(n - 1, start + d));
+        if (e.shiftKey) { if (this.curFrom < 0) this.curFrom = this.cur < 0 ? next : this.cur; } else this.curFrom = -1;
+        this.cur = next;
+        if (e.shiftKey) {
+          const [a, z] = [Math.min(this.curFrom, this.cur), Math.max(this.curFrom, this.cur)];
+          this.cb.onRange(this.buckets[a].from, this.buckets[z].to);
+        }
+        this.syncCursor();
+        break;
+      }
+      case 'Enter': case ' ': {
+        let b = this.buckets[this.cur];
+        if (b && b.first < 0) b = this.buckets.slice(this.cur).find((x) => x.first >= 0) ?? b;
+        if (b && b.first >= 0) this.cb.onJump(b.first);
+        break;
+      }
+      case 'Escape': if (this.curFrom >= 0 || this.cur >= 0) { this.curFrom = -1; this.cb.onRange(null, null); } else handled = false; break;
+      default: handled = false;
+    }
+    if (handled) { e.preventDefault(); e.stopPropagation(); }
   }
 
   get empty() { return !this.buckets.length; }
 
   private draw() {
     const light = (this.el.getRootNode() as ShadowRoot).host?.getAttribute('data-mode') === 'light';
+    const cs = getComputedStyle(this.el);
+    const tok = (n: string, d: string) => cs.getPropertyValue(n).trim() || d;
     this.colors.other = light ? '#a8b3c0' : '#5b6678';
+    this.colors.err = tok('--lb-err-line', '#ff6b6b');
+    this.colors.warn = tok('--lb-warn', '#f5a524');
     const c = this.canvas, dpr = window.devicePixelRatio || 1;
     const w = this.el.clientWidth, h = this.el.clientHeight;
     if (!w || !h) return;

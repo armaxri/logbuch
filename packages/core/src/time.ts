@@ -107,6 +107,14 @@ export function resolveTimestamp(f: Record<string, string>, opts: ResolveOptions
   return null;
 }
 
+/** Does the stamp of these fields lack a year (`Nov 13 09:12:05`, a clock time with a `MM-DD` date)? */
+export function isYearless(f: Record<string, string>): boolean {
+  const t = f.time;
+  if (!t) return false;
+  if (SYSLOG_RE.test(t)) return true;
+  return TIME_RE.test(t) && !!f.date && /^\d{2}-?\d{2}$/.test(f.date);
+}
+
 const displayFormatters = new Map<string, Intl.DateTimeFormat>();
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
 
@@ -151,11 +159,12 @@ export function isValidZone(zone: string): boolean {
 export function parseDuration(value: string | number | undefined | null): number | null {
   if (value == null) return null;
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-  const m = /^\s*([+-]?)\s*(\d+(?:\.\d+)?|\.\d+)\s*(ms|s|sec|m|min|h)?\s*$/i.exec(value);
+  // also the U+2212 minus that `formatOffset` writes
+  const m = /^\s*([+\-\u2212]?)\s*(\d+(?:\.\d+)?|\.\d+)\s*(ms|s|sec|m|min|h)?\s*$/i.exec(value);
   if (!m) return null;
   const unit = (m[3] ?? 'ms').toLowerCase();
   const f = unit === 'ms' ? 1 : unit === 's' || unit === 'sec' ? 1000 : unit === 'h' ? 3600000 : 60000;
-  return Math.round((m[1] === '-' ? -1 : 1) * +m[2] * f);
+  return Math.round((m[1] && m[1] !== '+' ? -1 : 1) * +m[2] * f);
 }
 
 /** `+1.8 s`, `-250 ms`, `+2 min 5 s` – a signed offset for display. */

@@ -86,7 +86,7 @@ export class LogbuchSplit extends HTMLElement {
     this.shadow = this.attachShadow({ mode: 'open' });
     this.shadow.innerHTML = `<style>${STYLE}</style>
       <div class="bar"><div class="tabs" part="tabs"></div><span class="undo" hidden></span>
-        <span class="seg" title="Layout"><button data-l="tabs">Tabs</button><button data-l="columns">Side by side</button><button data-l="rows">Stacked</button></span>
+        <span class="seg" title="Layout"><button data-l="tabs" aria-pressed="false">Tabs</button><button data-l="columns" aria-pressed="false">Side by side</button><button data-l="rows" aria-pressed="false">Stacked</button></span>
         <label class="sync" title="Selecting a line in one log shows the same time in the others"><input type="checkbox" checked> Sync time</label></div>
       <div class="body" part="body"></div><div class="ctx" role="menu"></div>`;
     this.bindMenu();
@@ -102,6 +102,15 @@ export class LogbuchSplit extends HTMLElement {
       if (t.closest('.x')) { this.closePane(+tab.dataset.i!); return; }
       this.active = +tab.dataset.i!;
       this.render();
+    });
+    this.shadow.querySelector('.tabs')!.addEventListener('keydown', (e) => {
+      const ev = e as KeyboardEvent;
+      if (this.layout !== 'tabs' || !this.panes.length || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(ev.key)) return;
+      ev.preventDefault();
+      const n = this.panes.length;
+      this.active = ev.key === 'Home' ? 0 : ev.key === 'End' ? n - 1 : (this.active + (ev.key === 'ArrowRight' ? 1 : -1) + n) % n;
+      this.render();
+      this.shadow.querySelector<HTMLElement>(`.tab[data-i="${this.active}"]`)?.focus();
     });
     this.render();
   }
@@ -296,13 +305,19 @@ export class LogbuchSplit extends HTMLElement {
 
   private render() {
     const layout = this.layout;
-    this.shadow.querySelectorAll<HTMLButtonElement>('[data-l]').forEach((b) => b.classList.toggle('on', b.dataset.l === layout));
+    this.shadow.querySelectorAll<HTMLButtonElement>('[data-l]').forEach((b) => { b.classList.toggle('on', b.dataset.l === layout); b.setAttribute('aria-pressed', String(b.dataset.l === layout)); });
     const body = this.shadow.querySelector('.body')!;
     body.className = `body ${layout}`;
     // the visually last pane has no separator line (CSS order, not DOM order, decides – see movePane)
     this.panes.forEach((p, i) => { p.el.classList.toggle('on', i === this.active); p.el.classList.toggle('last', i === this.panes.length - 1); p.el.style.order = String(i); });
-    this.shadow.querySelector('.tabs')!.innerHTML = this.panes.map((p, i) =>
-      `<button class="tab ${layout === 'tabs' && i === this.active ? 'on' : ''}" data-i="${i}">${esc(p.name)}<span class="x" title="Close (Undo appears next to the tabs)">✕</span></button>`).join('');
+    // tabs layout: the ARIA tab pattern (← / → switch); other layouts: a plain list of pane buttons
+    const tabs = layout === 'tabs';
+    const bar = this.shadow.querySelector<HTMLElement>('.tabs')!;
+    if (tabs) { bar.setAttribute('role', 'tablist'); bar.setAttribute('aria-label', 'Logs'); } else { bar.removeAttribute('role'); bar.removeAttribute('aria-label'); }
+    bar.innerHTML = this.panes.map((p, i) => {
+      const on = tabs && i === this.active;
+      return `<button class="tab ${on ? 'on' : ''}" data-i="${i}"${tabs ? ` role="tab" aria-selected="${on}" tabindex="${on ? 0 : -1}"` : ''}>${esc(p.name)}<span class="x" title="Close (Undo appears next to the tabs)" aria-hidden="true">✕</span></button>`;
+    }).join('');
   }
 }
 

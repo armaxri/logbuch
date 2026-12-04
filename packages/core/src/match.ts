@@ -27,7 +27,15 @@ export function flattenJson(out: Record<string, unknown>, prefix: string, v: unk
   const keys = Array.isArray(v) ? v.map((_, i) => String(i)) : Object.keys(v);
   if (!keys.length) { out[prefix] = Array.isArray(v) ? '[]' : '{}'; budget.n--; return; }
   if (depth >= MAX_FLAT_DEPTH || budget.n <= 0) { out[prefix] = JSON.stringify(v); budget.n--; return; }
-  for (const k of keys) flattenJson(out, `${prefix}.${k}`, (v as Record<string, unknown>)[k], budget, depth + 1);
+  for (let i = 0; i < keys.length; i++) {
+    if (budget.n <= 0) {
+      // the budget ran out inside this container: the rest of it stays JSON text under its own name
+      const rest = Array.isArray(v) ? v.slice(i) : Object.fromEntries(keys.slice(i).map((k) => [k, (v as Record<string, unknown>)[k]]));
+      out[prefix] = JSON.stringify(rest); budget.n--;
+      return;
+    }
+    flattenJson(out, `${prefix}.${keys[i]}`, (v as Record<string, unknown>)[keys[i]], budget, depth + 1);
+  }
 }
 
 /** Value at a dotted path (`log.level`), or the literal key when the object has one with dots. */
@@ -79,22 +87,45 @@ export function parseLogfmt(line: string): Record<string, string> {
   return o;
 }
 
+/** Integers beyond 2^53 (trace ids) keep their digits: their JSON text instead of a rounded number. */
+const BIG_INT = /\d{16,}/;
+function parseJson(line: string): unknown {
+  if (!BIG_INT.test(line)) return JSON.parse(line);
+  return JSON.parse(line, function (this: unknown, _k: string, v: unknown, ctx?: { source?: string }) {
+    return typeof v === 'number' && Number.isInteger(v) && !Number.isSafeInteger(v) && ctx?.source && /^-?\d+$/.test(ctx.source) ? ctx.source : v;
+  } as (this: unknown, k: string, v: unknown) => unknown);
+}
+
+/**
+ * Epoch number of a JSON time field to ms: seconds (zap, zerolog: `1794561125.041`), ms, µs or ns – told apart by
+ * the size (seconds until the year 5138, ms from 1973).
+ */
+export function epochNumberToMs(v: number): number {
+  const a = Math.abs(v);
+  return a < 1e11 ? v * 1000 : a < 1e14 ? v : a < 1e17 ? v / 1e3 : v / 1e6;
+}
+
+/** `.` does not match U+2028 / U+2029: such a line is matched with stand-ins that are put back into the fields. */
+const LINE_SEP = /[\u2028\u2029]/;
+
 /** Try one format against a line (or joined block). Returns the fields or null. */
 export function tryFormat(fc: CompiledFormat, line: string): Record<string, string> | null {
   let raw: Record<string, unknown> | null = null;
   if (fc.kind === 'regex') {
+    const sep = LINE_SEP.test(line);
+    const text = sep ? line.replace(/\u2028/g, '\uE028').replace(/\u2029/g, '\uE029') : line;
     for (const re of fc.res) {
-      const m = re.exec(line);
+      const m = re.exec(text);
       if (m) {
         raw = {};
-        for (const [k, v] of Object.entries(m.groups ?? {})) if (v !== undefined) raw[k] = v;
+        for (const [k, v] of Object.entries(m.groups ?? {})) if (v !== undefined) raw[k] = sep ? v.replace(/\uE028/g, '\u2028').replace(/\uE029/g, '\u2029') : v;
         break;
       }
     }
   } else if (fc.kind === 'json') {
     if (line.charCodeAt(0) !== 123 /* { */) return null;
     let o: unknown;
-    try { o = JSON.parse(line); } catch { return null; }
+    try { o = parseJson(line); } catch { return null; }
     if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
     raw = pickFields(fc, o as Record<string, unknown>, true);
   } else {
@@ -107,9 +138,12 @@ export function tryFormat(fc: CompiledFormat, line: string): Record<string, stri
   const f: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw)) {
     if (v == null) continue;
-    f[k] = k === 'time' && typeof v === 'number' ? new Date(v).toISOString() : String(v);
+    const num = k === 'time' ? (typeof v === 'number' ? v : typeof v === 'string' && fc.kind === 'json' && /^\d{16,}$/.test(v) ? Number(v) : null) : null;
+    const ms = num == null ? NaN : epochNumberToMs(num);
+    f[k] = Math.abs(ms) <= 8.64e15 ? new Date(ms).toISOString() : String(v);
   }
-  for (const [k, t] of fc.compose) if (f[k] == null) { const s = fillTemplate(t, f); if (s) f[k] = s; }
+  // compose fills missing and empty fields
+  for (const [k, t] of fc.compose) if (f[k] == null || f[k] === '') { const s = fillTemplate(t, f); if (s) f[k] = s; }
   for (const [k, t] of fc.transform) {
     const v = f[k];
     if (v == null) continue;

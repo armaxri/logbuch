@@ -41,11 +41,11 @@ export function openFormatStudio(ctx: StudioContext): void {
 <div class="studio">
   <div class="st-row">
     <label>Start from<select data-s="base"><option value="">a new format</option>${custom.filter((f) => (f.kind ?? 'regex') === 'regex').map((f) => `<option value="${esc(f.id)}" ${edit?.id === f.id ? 'selected' : ''}>${esc(f.name)} (${esc(f.id)})</option>`).join('')}</select></label>
-    <label>Name<input type="text" data-s="name" placeholder="My service" required><span class="st-err" data-s="nameErr"></span></label>
+    <label>Name<input type="text" data-s="name" placeholder="My service" required aria-describedby="lb-st-nameerr"><span class="st-err" data-s="nameErr" id="lb-st-nameerr"></span></label>
     <label>Id<input type="text" data-s="id" placeholder="my-service" spellcheck="false"></label>
   </div>
   <label class="st-lbl">Sample lines – paste lines of your log here<textarea data-s="samples" rows="6" spellcheck="false" wrap="off"></textarea></label>
-  <div class="st-lbl">Fields of line <button class="ib" data-s="prev">‹</button> <span data-s="lineNo"></span> <button class="ib" data-s="next">›</button>
+  <div class="st-lbl">Fields of line <button class="ib" data-s="prev" title="Previous sample line" aria-label="Previous sample line">‹</button> <span data-s="lineNo"></span> <button class="ib" data-s="next" title="Next sample line" aria-label="Next sample line">›</button>
     <span class="hint">Click a part of the line and choose a field. <b>msg</b> takes the rest of the line.</span></div>
   <div class="st-tokens" data-s="tokens"></div>
   <div class="st-pick" data-s="pick"></div>
@@ -53,9 +53,9 @@ export function openFormatStudio(ctx: StudioContext): void {
   <div class="st-row st-test">
     <label>Try a filter on the samples<input type="text" data-s="query" placeholder="level:error -host:gw-02 &quot;text&quot; /regex/" spellcheck="false"></label>
   </div>
-  <div class="st-sum" data-s="sum"></div>
+  <div class="st-sum" data-s="sum" role="status" aria-live="polite"></div>
   <div class="st-prev" data-s="preview"></div>
-</div>`, '<span class="st-err st-saveerr" data-s="saveErr"></span><button class="btn" data-dlg-close>Cancel</button><button class="btn" data-s="json">Copy JSON</button><button class="btn on" data-s="save">Save format</button>');
+</div>`, '<span class="st-err st-saveerr" data-s="saveErr" role="alert"></span><button class="btn" data-dlg-close>Cancel</button><button class="btn" data-s="json">Copy JSON</button><button class="btn on" data-s="save">Save format</button>');
   const dlg = body.closest<HTMLElement>('.dialog')!;
   dlg.classList.add('wide');
   const $ = <T extends HTMLElement = HTMLInputElement>(k: string) => dlg.querySelector<T>(`[data-s="${k}"]`)!;
@@ -95,7 +95,7 @@ export function openFormatStudio(ctx: StudioContext): void {
     $('tokens').innerHTML = tokens.map((t, i) => {
       const f = i >= mi ? (i === mi ? 'msg' : '') : assign[i];
       const cls = ['tok', t.spaceBefore && i ? 'sp' : '', f ? 'on' : '', i > mi ? 'inmsg' : '', literal.has(i) ? 'lit' : '', i === active ? 'act' : ''].filter(Boolean).join(' ');
-      return `<button class="${cls}" data-t="${i}" title="${esc(t.kind)}">${f ? `<span class="tf">${esc(f)}</span>` : literal.has(i) ? '<span class="tf">exact</span>' : ''}${esc(t.text)}</button>`;
+      return `<button class="${cls}" data-t="${i}" title="${esc(t.kind)}" aria-pressed="${i === active}">${f ? `<span class="tf">${esc(f)}</span>` : literal.has(i) ? '<span class="tf">exact</span>' : ''}${esc(t.text)}</button>`;
     }).join('');
     $('pick').innerHTML = active < 0 ? '' : `<span class="hint">“${esc(short(tokens[active].text, 30))}” is</span>`
       + FIELDS.map((f) => `<button class="ib ${assign[active] === f ? 'on' : ''}" data-f="${f}">${f === 'msg' ? 'msg (rest of line)' : f}</button>`).join('')
@@ -197,9 +197,10 @@ export function openFormatStudio(ctx: StudioContext): void {
   $('json').addEventListener('click', () => ctx.copy(JSON.stringify(withSamples(def()), null, 2)));
   const saveErr = (msg: string) => { $('saveErr').textContent = msg; };
   $('save').addEventListener('click', () => {
-    saveErr(''); $('nameErr').textContent = '';
+    saveErr(''); $('nameErr').textContent = ''; $('name').removeAttribute('aria-invalid');
     if (!$('name').value.trim()) {
       $('nameErr').textContent = 'Please give the format a name.';
+      $('name').setAttribute('aria-invalid', 'true');
       saveErr('The format needs a name.');
       $('name').focus();
       return;
@@ -210,7 +211,7 @@ export function openFormatStudio(ctx: StudioContext): void {
     ctx.dialogs.dismiss();
     ctx.onSave(d);
   });
-  $('name').addEventListener('input', () => { if ($('name').value.trim()) { $('nameErr').textContent = ''; saveErr(''); } });
+  $('name').addEventListener('input', () => { if ($('name').value.trim()) { $('nameErr').textContent = ''; $('name').removeAttribute('aria-invalid'); saveErr(''); } });
 
   const withSamples = (d: FormatDefinition): FormatDefinition => ({ ...d, samples: samples().slice(0, 3) });
 

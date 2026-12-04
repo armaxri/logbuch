@@ -48,15 +48,16 @@ export function embeddedJson(text: string | undefined): { prefix: string; value:
   const t = text.trimEnd();
   const last = t[t.length - 1];
   if (last !== '}' && last !== ']') return null;
-  for (let i = 0; i < t.length && i < 2000; i++) {
+  let tries = 0;
+  for (let i = 0; i < t.length && i < 2000 && tries < 20; i++) {
     const c = t[i];
     if (c !== '{' && c !== '[') continue;
     if ((c === '{') !== (last === '}')) continue;
+    tries++;
     try {
       const v = JSON.parse(t.slice(i));
       if (v && typeof v === 'object') return { prefix: t.slice(0, i).trim(), value: v };
     } catch { /* try the next opening brace */ }
-    break;
   }
   return null;
 }

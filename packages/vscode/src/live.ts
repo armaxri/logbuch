@@ -137,7 +137,7 @@ const OPENERS: Record<LiveKind, Opener> = {
         if (done) break;
         const out: string[] = [];
         for (const l of dec.push(value)) {
-          if (l === '') { if (data.length) out.push(...messageLines(data.join('\n'))); data = []; continue; }
+          if (l === '') { if (data.length) for (const x of messageLines(data.join('\n'))) out.push(x); data = []; continue; }
           if (l.startsWith(':')) continue; // comment / keep-alive
           const m = /^([^:]*)(?::\s?(.*))?$/.exec(l)!;
           if (m[1] === 'data') data.push(m[2] ?? '');

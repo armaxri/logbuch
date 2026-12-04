@@ -365,6 +365,11 @@ export interface SearchOptions {
   caseSensitive?: boolean;
   wholeWord?: boolean;
   regex?: boolean;
+  /**
+   * Several words of the query language (`mqtt timeout`, see `ParsedQuery.words`): a line matches when it contains
+   * every one of them, in any order; each is highlighted. Used instead of `query` when it has two or more entries.
+   */
+  words?: string[];
 }
 
 export interface QueryState {

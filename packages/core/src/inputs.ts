@@ -191,10 +191,12 @@ export async function decodeFiles(files: InputFile[]): Promise<{ logs: DecodedLo
  */
 export function rotationOf(name: string): { base: string; age: number } {
   const file = baseName(name), dir = name.slice(0, name.length - file.length);
+  // a base of digits and dots only is an address or a version (`10.0.0.1.log`), not a rotation
+  const numeric = (base: string) => /^[\d.]+$/.test(base);
   let m = /^(.+?\.\w+)\.(\d{1,4})$/.exec(file);
-  if (m) return { base: dir + m[1], age: +m[2] };
+  if (m && !numeric(m[1])) return { base: dir + m[1], age: +m[2] };
   m = /^(.+?)\.(\d{1,4})(\.\w+)$/.exec(file);
-  if (m && !/^\d+$/.test(m[1])) return { base: dir + m[1] + m[3], age: +m[2] };
+  if (m && !numeric(m[1])) return { base: dir + m[1] + m[3], age: +m[2] };
   m = /^(.+?)[-_.](\d{4})-?(\d{2})-?(\d{2})(?:[-_T.]?(\d{2})(\d{2})?(\d{2})?)?(\.\w+)?$/.exec(file);
   if (m) {
     const t = Date.UTC(+m[2], +m[3] - 1, +m[4], +(m[5] ?? 0), +(m[6] ?? 0), +(m[7] ?? 0));

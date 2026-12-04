@@ -71,10 +71,29 @@ export class Dialogs {
     if (!warn) {
       warn = document.createElement('div');
       warn.className = 'dlg-warn';
+      warn.setAttribute('role', 'alert');
       (dlg.querySelector('.foot') ?? dlg).prepend(warn);
     }
     warn.textContent = how === 'escape' ? 'Unsaved changes – press Esc again to discard them' : 'Unsaved changes – use Cancel or ✕ to discard them';
     dlg.classList.remove('shake'); void dlg.offsetWidth; dlg.classList.add('shake');
+  }
+
+  /** Elements made inert while a dialog is open (the content behind it). */
+  private inerted: HTMLElement[] = [];
+
+  /**
+   * Modal for assistive technology too: `aria-modal` alone is not honoured everywhere inside a shadow root, so the
+   * content behind the dialog becomes `inert`. Menus (text-field menus inside dialogs), toasts and live regions stay.
+   */
+  private setInert(on: boolean) {
+    for (const el of this.inerted) el.removeAttribute('inert');
+    this.inerted = [];
+    if (!on || !this.el.parentElement) return;
+    for (const el of this.el.parentElement.children) {
+      if (el === this.el || !(el instanceof HTMLElement) || el.matches('[inert], .ctx, .toast, [role=status], [aria-live]')) continue;
+      el.setAttribute('inert', '');
+      this.inerted.push(el);
+    }
   }
 
   /** Show arbitrary content; returns the body element. */
@@ -84,9 +103,11 @@ export class Dialogs {
     const before = (root.activeElement ?? null) as HTMLElement | null;
     this.el.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="lb-dlg-title"><h3><span id="lb-dlg-title">${esc(title)}</span><button class="btn" data-dlg-close title="Close" aria-label="Close">✕</button></h3><div class="body">${bodyHtml}</div>${footHtml ? `<div class="foot">${footHtml}</div>` : ''}</div>`;
     this.el.classList.add('on');
+    this.setInert(true);
     this.dirty = false; this.warned = false;
     const done = () => {
       this.el.classList.remove('on'); this.el.innerHTML = ''; this.close = null; this.dirty = false;
+      this.setInert(false);
       // back to where the focus was before (e.g. the button that opened it), else the viewer decides
       if (before?.isConnected && !this.el.contains(before)) before.focus({ preventScroll: true });
       this.onClosed?.();

@@ -48,6 +48,8 @@ export class Charts {
   private cursor: number | null = null;
   private marker: number | null = null;
   private colors = { fg: '#d6dde8', muted: '#8592a6', line: '#262e3a', cursor: '#5aa9ff' };
+  /** Series colours; warn/ok/error entries follow the theme tokens. */
+  private palette = PALETTE;
   /** Height of every chart in px. */
   chartHeight = H;
   /** Metric names that come from the configuration (cannot be edited or removed, only hidden). */
@@ -123,6 +125,7 @@ export class Charts {
     const cs = getComputedStyle(this.el);
     const v = (n: string, d: string) => cs.getPropertyValue(n).trim() || d;
     this.colors = { fg: v('--lb-fg', '#d6dde8'), muted: v('--lb-muted', '#8592a6'), line: v('--lb-line', '#262e3a'), cursor: v('--lb-accent', '#5aa9ff') };
+    this.palette = PALETTE.map((p) => (p === '#f5a524' ? v('--lb-warn', p) : p === '#46c37b' ? v('--lb-good', p) : p === '#ff6b6b' ? v('--lb-err-line', p) : p));
     this.min = min; this.max = max > min ? max : min + 1;
     const groups = new Map<string, MetricSeries[]>();
     for (const s of series) { let g = groups.get(s.chart); if (!g) groups.set(s.chart, (g = [])); g.push(s); }
@@ -139,6 +142,7 @@ export class Charts {
         const legend = document.createElement('div');
         legend.className = 'legend';
         const canvas = document.createElement('canvas');
+        canvas.setAttribute('role', 'img');
         head.append(legend);
         box.append(head, canvas);
         this.el.appendChild(box);
@@ -147,9 +151,10 @@ export class Charts {
     }
     for (const c of this.charts) {
       const list = groups.get(c.name)!;
-      c.series = list.map((s, i) => ({ ...s, stroke: list.length === 1 && s.color ? s.color : s.color && i === 0 ? s.color : PALETTE[i % PALETTE.length] }));
+      c.series = list.map((s, i) => ({ ...s, stroke: list.length === 1 && s.color ? s.color : s.color && i === 0 ? s.color : this.palette[i % this.palette.length] }));
       this.drawBase(c);
       this.renderLegend(c);
+      this.describe(c);
     }
     this.drawOverlays();
   }
@@ -165,6 +170,19 @@ export class Charts {
   setMarker(t: number | null) {
     this.marker = t;
     this.drawOverlays();
+  }
+
+  /** Text alternative of a chart canvas: name, range and the last value of every series. */
+  private describe(c: Chart) {
+    const unit = c.series[0]?.unit ? ` ${c.series[0].unit}` : '';
+    const count = c.series[0]?.kind === 'count';
+    const parts = c.series.map((s) => {
+      const name = s.key || (c.series.length > 1 ? s.metric : '');
+      const last = s.v.length ? (count ? `${s.v.length} lines` : `last ${fmt(s.v[s.v.length - 1])}${unit}`) : 'no values';
+      return `${name ? `${name}: ` : ''}${last}`;
+    });
+    const label = `Chart ${c.name}${count ? ' (lines per interval)' : `, ${fmt(c.lo)} to ${fmt(c.hi)}${unit}`}${parts.length ? ` – ${parts.join('; ')}` : ''}`;
+    if (c.canvas.getAttribute('aria-label') !== label) c.canvas.setAttribute('aria-label', label);
   }
 
   private renderLegend(c: Chart) {

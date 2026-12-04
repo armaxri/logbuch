@@ -3,7 +3,7 @@ import { levelAlias } from './levels';
 import { displayValue, tryFormat, valueMeta } from './match';
 import { patternOf } from './patterns';
 import { compare, termMatches } from './query';
-import { formatElapsed, formatTimeAs, formatTimeOfDay, formatTimestamp, parseDuration, resolveTimestamp, timeOfDay, zoneOffset, type TimeFormat } from './time';
+import { formatElapsed, formatTimeAs, formatTimeOfDay, formatTimestamp, isYearless, parseDuration, resolveTimestamp, timeOfDay, zoneOffset, type TimeFormat } from './time';
 import type {
   CompiledFormat, FacetResult, FacetValue, FormatDefinition, LogbuchConfig, LogEntry,
   DisplayMode, QueryResult, QueryState, QueryTerm, Variant, WatchDefinition,
@@ -62,7 +62,14 @@ interface CompiledWatch {
   /** Wall-clock time of the last matching live line, the line itself, and whether the watch is silent too long. */
   lastLive?: number; lastEntry?: LogEntry | null; absentSince?: number;
 }
-interface OriginState { last: LogEntry | null; block: { fc: CompiledFormat; lines: string[]; start: number } | null }
+interface OriginState {
+  last: LogEntry | null;
+  block: { fc: CompiledFormat; lines: string[]; start: number } | null;
+  /** Years added to `time.year` for stamps without a year, after the log crossed New Year (Dec → Jan). */
+  yearShift?: number;
+  /** Last time resolved from a stamp without a year. */
+  lastYearless?: number;
+}
 
 const VIRTUAL_FIELDS: Record<string, (e: LogEntry) => string | undefined> = {
   pattern: (e) => patternOf(e),
@@ -111,6 +118,15 @@ export class LogStore {
   private runtimeOffsets = new Map<string, number>();
   private listeners = new Set<Listener>();
   private watchListeners = new Set<WatchListener>();
+  /** Bumped by every change other than appending entries at the end; cached query passes are only extended while it stays. */
+  private structVersion = 0;
+  /** Entry ids below this were seen by a cached query pass; changing such an entry bumps `structVersion`. */
+  private queryFrontier = 0;
+  /** Filter/facet passes of recent queries (perf: highlight-only searches and live appends reuse them). */
+  private queryCache: QueryPass[] = [];
+  private facetIdx: FacetIndex | null = null;
+  /** Outcome of field terms per term, format and value while a query pass runs (see `termHolds`). */
+  private termMemo: WeakMap<QueryTerm, Map<CompiledFormat | null, Map<string, boolean>>> | null = null;
 
   constructor(config: LogbuchConfig = {}, options: LogStoreOptions = {}) {
     this.builtins = options.builtins ?? [];
@@ -127,7 +143,7 @@ export class LogStore {
   setConfig(config: LogbuchConfig, reparse = true): void {
     const compiled = compileConfig(config, this.builtins);
     const rule = (r: { field?: string; regex: string; flags?: string }, what: string) => {
-      try { return { field: r.field ?? 'msg', re: new RegExp(r.regex, r.flags ?? '') }; } catch (e) { throw new Error(`${what}: ${(e as Error).message}`); }
+      try { return { field: r.field ?? 'msg', re: new RegExp(r.regex, (r.flags ?? '').replace(/[gy]/g, '')) }; } catch (e) { throw new Error(`${what}: ${(e as Error).message}`); }
     };
     const spans = (config.spans ?? []).map((s) => ({ name: s.name, key: s.key, start: rule(s.start, `span "${s.name}" start`), end: rule(s.end, `span "${s.name}" end`) }));
     const offsets = new Map<string, number>();
@@ -138,6 +154,7 @@ export class LogStore {
     }
     this.configOffsets = offsets;
     this.compiled = compiled;
+    this.structVersion++;
     this.spans = spans;
     this.compileWatches();
     this.blockFormats = this.compiled.formats.filter((f) => f.block);
@@ -170,7 +187,9 @@ export class LogStore {
   load(text: string | string[], origin?: string): void {
     const t0 = now();
     this.reset();
-    this.ingestAll(splitLines(text), origin);
+    this.ingestTail(splitLines(text), origin);
+    // a multi-line block still open at the end of the text is complete (as in loadSources / loadAsync)
+    this.closeBlocks();
     this.finishLoad(t0);
   }
 
@@ -190,22 +209,85 @@ export class LogStore {
   async loadAsync(text: string | string[], options: { origin?: string; sliceMs?: number; onProgress?: (done: number, total: number) => void } = {}): Promise<void> {
     const lines = splitLines(text);
     const t0 = now();
-    this.reset();
     const slice = options.sliceMs ?? 25;
-    let i = 0;
-    while (i < lines.length) {
-      const start = now();
-      const prev = this.notifyWatches; this.notifyWatches = false;
-      while (i < lines.length && now() - start < slice) {
-        const end = Math.min(lines.length, i + 2000);
-        for (; i < end; i++) { this.lines.push(lines[i]); this.lineOrigins.push(options.origin); this.ingest(lines[i], this.lineNo++, options.origin); }
+    // only the tail can survive the ring buffer: parse just that (see `ingestTail`)
+    for (let tail = this.tailLength(); ; tail = this.longerTail(tail)) {
+      this.reset();
+      const skip = this.loadSkip(lines.length, tail);
+      this.lineNo = skip;
+      let i = skip;
+      while (i < lines.length) {
+        const start = now();
+        const prev = this.notifyWatches; this.notifyWatches = false;
+        while (i < lines.length && now() - start < slice) {
+          const end = Math.min(lines.length, i + 2000);
+          for (; i < end; i++) { this.lines.push(lines[i]); this.lineOrigins.push(options.origin); this.ingest(lines[i], this.lineNo++, options.origin); }
+        }
+        this.notifyWatches = prev;
+        options.onProgress?.(i - skip, lines.length - skip);
+        if (i < lines.length) await new Promise((r) => setTimeout(r, 0));
       }
-      this.notifyWatches = prev;
-      options.onProgress?.(i, lines.length);
-      if (i < lines.length) await new Promise((r) => setTimeout(r, 0));
+      this.closeBlocks();
+      if (this.cutTail(skip)) break;
     }
-    this.closeBlocks();
+    await this.warmPatterns(slice);
     this.finishLoad(t0);
+  }
+
+  /** Lines parsed by a load that holds more lines than the ring buffer keeps: `maxLines` plus a margin. */
+  private tailLength(): number { return this.maxLines + Math.min(1000, this.maxLines); }
+
+  /** The tail of `tail` lines held too few entries (multi-line entries): a longer one, by the lines per entry seen. */
+  private longerTail(tail: number): number {
+    const perEntry = tail / Math.max(1, this.entries.length);
+    return Math.max(Math.ceil(tail * 1.2), Math.ceil(this.tailLength() * perEntry * 1.05));
+  }
+
+  /** Lines to skip at the start of a load of `n` lines when only the last `tail` lines need parsing (0: parse all). */
+  private loadSkip(n: number, tail: number): number {
+    return n > this.maxLines * 1.1 ? Math.max(0, n - tail) : 0;
+  }
+
+  /**
+   * Perf: a load with far more lines than the ring buffer keeps parses only the tail (plus a margin so multi-line
+   * entries start cleanly) instead of parsing everything and dropping most of it. Too few entries in the tail
+   * (many multi-line entries): parse a longer one.
+   */
+  private ingestTail(lines: string[], origin?: string) {
+    for (let tail = this.tailLength(); ; tail = this.longerTail(tail)) {
+      const skip = this.loadSkip(lines.length, tail);
+      this.reset();
+      if (!skip) { this.ingestAll(lines, origin); return; }
+      this.lineNo = skip;
+      for (let i = skip; i < lines.length; i++) { this.lines.push(lines[i]); this.lineOrigins.push(origin); this.ingest(lines[i], this.lineNo++, origin); }
+      if (this.cutTail(skip)) return;
+    }
+  }
+
+  /** After parsing a tail (`skip` lines not parsed): keep the last `maxLines` entries; false when the tail was too short. */
+  private cutTail(skip: number): boolean {
+    if (!skip) return true;
+    const max = this.maxLines;
+    if (this.entries.length < max + 20) return false;
+    const cut = this.entries.length - max;
+    this.entries.splice(0, cut);
+    // the skipped lines count as dropped (lines, not entries: they were never parsed)
+    this.dropped += cut + skip; this.loadDropped += cut + skip;
+    this.structVersion++;
+    this.rebuildLines();
+    this.recountWatches();
+    return true;
+  }
+
+  /** Normalise message patterns in slices after a large load, so the first query does not do it in one long task. */
+  private async warmPatterns(sliceMs: number) {
+    if (!(this.config.facets ?? []).some((f) => f.field === 'pattern')) return;
+    const list = this.entries;
+    let start = now();
+    for (let i = Math.max(0, list.length - this.maxLines); i < list.length; i++) {
+      patternOf(list[i]);
+      if ((i & 1023) === 1023 && now() - start > sliceMs) { await new Promise((r) => setTimeout(r, 0)); start = now(); if (list !== this.entries) return; }
+    }
   }
 
   /** Append complete lines (a live stream). With `origin`, entries are tagged and merged by time. */
@@ -248,9 +330,10 @@ export class LogStore {
    * Survives `reparse`. Returns the number of removed entries.
    */
   removeBefore(entry: LogEntry): number {
-    const idx = this.entries.indexOf(entry);
+    const idx = this.posOf(entry);
     if (idx <= 0) return 0;
     this.entries.splice(0, idx);
+    this.structVersion++;
     this.rebuildLines();
     this.recountWatches();
     this.emit();
@@ -274,8 +357,13 @@ export class LogStore {
     }
     this.nextId = Math.max(this.nextId, nextId, cur.length ? cur[cur.length - 1].id + 1 : 0);
     this.lineNo = Math.max(this.lineNo, nextLine);
-    for (const e of removed) if (e.fields.origin) this.origins.add(e.fields.origin);
-    this.entries = [...removed, ...cur];
+    for (const e of removed) {
+      if (e.fields.origin) this.origins.add(e.fields.origin);
+      if (e.format) this.formatsPresent.add(e.format.id);
+      for (const k in e.fields) if (e.fields[k] != null && e.fields[k] !== '') this.fieldsPresent.add(k);
+    }
+    this.entries = removed.concat(cur);
+    this.structVersion++;
     this.rebuildLines();
     this.recountWatches();
     this.emit();
@@ -290,6 +378,7 @@ export class LogStore {
   }
 
   private reset() {
+    this.structVersion++; this.queryCache = []; this.facetIdx = null;
     this.lines = []; this.lineOrigins = []; this.entries = []; this.nextId = 0; this.lineNo = 0; this.dropped = 0; this.loadDropped = 0;
     this.originState.clear(); this.openSpans.clear(); this.origins.clear(); this.epochKnown = null; this.liveSince = null;
     this.fieldsPresent.clear(); this.formatsPresent.clear();
@@ -325,6 +414,7 @@ export class LogStore {
       (last.extra ??= []).push(line);
       last.raw += '\n' + line;
       last.pattern = undefined;
+      if (last.id < this.queryFrontier) this.structVersion++;
       return;
     }
     for (const fc of this.blockFormats) {
@@ -352,13 +442,27 @@ export class LogStore {
     return null;
   }
 
+  /** Epoch ms of the fields; stamps without a year (syslog, klog, logcat) move to the next year after New Year. */
+  private resolveTs(st: OriginState, f: Record<string, string>, fc: CompiledFormat): number | null {
+    const year = this.compiled.year + (st.yearShift ?? 0);
+    let ts = resolveTimestamp(f, { zone: fc.timeZone, year });
+    if (ts == null || !isYearless(f)) return ts;
+    // a jump back by more than half a year: Dec 31 → Jan 1
+    if (st.lastYearless != null && ts < st.lastYearless - 183 * 86400000) {
+      st.yearShift = (st.yearShift ?? 0) + 1;
+      ts = resolveTimestamp(f, { zone: fc.timeZone, year: year + 1 });
+    }
+    if (ts != null) st.lastYearless = ts;
+    return ts;
+  }
+
   private push(st: OriginState, raw: string, r: { fc: CompiledFormat; f: Record<string, string> } | null, line: number, origin: string | undefined, live: boolean) {
     let e: LogEntry;
     if (r) {
       if (origin) r.f.origin = origin;
       e = {
         id: this.nextId++, line, raw, format: r.fc, fields: r.f,
-        ts: resolveTimestamp(r.f, { zone: r.fc.timeZone, year: this.compiled.year }),
+        ts: this.resolveTs(st, r.f, r.fc),
         tod: timeOfDay(r.f.time),
       };
       const off = this.timeOffset(origin);
@@ -387,7 +491,12 @@ export class LogStore {
         const start = this.openSpans.get(k);
         if (start) {
           const sk = start.ts ?? start.tod;
-          if (sk != null && key != null) { e.fields.span = s.name; e.fields.duration = String(Math.max(0, key - sk)); e.spanStart = start.id; }
+          if (sk != null && key != null) {
+            let d = key - sk;
+            // clock times only: an end before the start crossed midnight
+            if (d < 0 && e.ts == null && start.ts == null) d += 86_400_000;
+            e.fields.span = s.name; e.fields.duration = String(Math.max(0, d)); e.spanStart = start.id;
+          }
           this.openSpans.delete(k);
         }
       }
@@ -438,7 +547,9 @@ export class LogStore {
 
   /** The start line of a span whose end line is `end` (if still loaded). */
   spanStartOf(end: LogEntry): LogEntry | undefined {
-    return end.spanStart === undefined ? undefined : this.entries.find((e) => e.id === end.spanStart);
+    if (end.spanStart === undefined) return undefined;
+    const e = this.entries[this.idIndex(end.spanStart)];
+    return e?.id === end.spanStart ? e : this.entries.find((x) => x.id === end.spanStart);
   }
 
   /* ---------------- watches ---------------- */
@@ -448,7 +559,8 @@ export class LogStore {
     const prev = new Map(this.watches.map((w) => [w.def.name, w]));
     this.watches = defs.map((d) => {
       let re: RegExp;
-      try { re = new RegExp(d.regex, d.flags ?? 'i'); }
+      // no `g`/`y`: they make `test` stateful, so every other matching line would be missed
+      try { re = new RegExp(d.regex, (d.flags ?? 'i').replace(/[gy]/g, '')); }
       catch (e) { throw new Error(`watch "${d.name}": ${(e as Error).message}`); }
       const absentMs = d.absentFor == null || d.absentFor === '' ? undefined : parseDuration(d.absentFor);
       if (absentMs === null || (absentMs !== undefined && absentMs <= 0)) throw new Error(`watch "${d.name}": absentFor "${d.absentFor}" is no duration (e.g. "30s", "2m")`);
@@ -598,6 +710,7 @@ export class LogStore {
     if (ms == null) this.runtimeOffsets.delete(origin); else this.runtimeOffsets.set(origin, ms);
     const delta = this.timeOffset(origin) - before;
     if (!delta) { this.emit(); return; }
+    this.structVersion++;
     for (const e of this.entries) {
       if ((e.fields.origin ?? '') !== origin || e.unparsed) continue;
       if (e.ts != null) e.ts += delta;
@@ -635,6 +748,7 @@ export class LogStore {
 
   /** Stable merge by time; entries without a time keep the time of their predecessor (same origin). */
   private sortByTime() {
+    this.structVersion++;
     const carry = new Map<string, number>();
     const keyed = this.entries.map((e, i) => {
       const o = e.fields.origin ?? '';
@@ -656,8 +770,14 @@ export class LogStore {
       if (pk == null || pk <= k) break;
       i--;
     }
-    if (i === n) this.entries.push(e); else this.entries.splice(i, 0, e);
+    if (i === n) this.entries.push(e); else { this.entries.splice(i, 0, e); this.structVersion++; }
   }
+
+  /**
+   * Increases with every change to the entries other than appending new ones at the end (load, trim, removal, clock
+   * offsets, re-sorting …). Equal values mean `entries` only grew at the end – for incremental work in views.
+   */
+  get changeVersion(): number { return this.structVersion; }
 
   /** Ring buffer size in effect (`maxLinesOverride` or `maxLines` from the config). */
   get maxLines(): number { return this.maxLinesOverride ?? this.compiled.maxLines; }
@@ -666,7 +786,10 @@ export class LogStore {
     const max = this.maxLines;
     if (this.entries.length > max * 1.1) {
       const cut = this.entries.length - max;
+      this.shiftFacetIndex(cut);
       this.entries.splice(0, cut);
+      this.structVersion++;
+      if (this.facetIdx) this.facetIdx.version = this.structVersion;
       this.dropped += cut;
       if (!live) this.loadDropped += cut;
       this.rebuildLines();
@@ -695,6 +818,11 @@ export class LogStore {
 
   /** Timestamp text according to `time.display` (or an override). */
   timeText(entry: LogEntry, zone = this.config.time?.display ?? 'source', format: TimeFormat = this.config.time?.format ?? 'logged'): string {
+    // an unknown zone (a typo in a setting) shows the time as logged instead of throwing
+    try { return this.timeTextIn(entry, zone, format); } catch { return entry.fields.time ?? ''; }
+  }
+
+  private timeTextIn(entry: LogEntry, zone: string, format: TimeFormat): string {
     if (format !== 'logged') {
       const t = this.formattedTime(entry, zone, format);
       if (t != null) return t;
@@ -738,6 +866,18 @@ export class LogStore {
     return undefined;
   }
 
+  /** Position of an entry (or -1): binary search by id first, a scan only when that misses. */
+  private posOf(entry: LogEntry): number {
+    const i = this.idIndex(entry.id);
+    return this.entries[i] === entry ? i : this.entries.indexOf(entry);
+  }
+
+  /** Position of the entry with this id (or -1). */
+  private posOfId(id: number): number {
+    const i = this.idIndex(id);
+    return this.entries[i]?.id === id ? i : this.entries.findIndex((e) => e.id === id);
+  }
+
   /** Approximate index of an entry id (entries are mostly ordered by id): binary search. */
   private idIndex(id: number): number {
     let lo = 0, hi = this.entries.length - 1;
@@ -768,99 +908,54 @@ export class LogStore {
     for (const c of this.config.columns ?? []) if (c.field && c.label) out[c.label.toLowerCase().replace(/\s+/g, '')] ??= c.field;
     Object.assign(out, { lvl: 'level', severity: 'level', message: 'msg', format: 'fmt', source: 'app', module: 'app' });
     for (const f of this.config.facets ?? []) out[f.field.toLowerCase()] = f.field;
+    // every field the log has, so the query can tell `host:x` (a field) from `client.c:46` (text)
+    for (const f of this.fieldsPresent) out[f.toLowerCase()] ??= f;
     return out;
   }
 
   /* ---------------- query ---------------- */
 
-  /** Filter, search and count facets in one pass. */
+  /**
+   * Filter, search and count facets in one pass.
+   *
+   * Perf: facet values are indexed per entry once (`facetIndex`, kept while lines are appended), so counting is a
+   * typed-array increment. The filter/facet pass is cached per filter state: a search that only highlights (no
+   * “only matches”) reuses it and just finds the matches; lines appended since the last query are filtered and counted
+   * incrementally.
+   */
   query(state: QueryState = {}): QueryResult {
     const facetsDef = this.config.facets ?? [];
-    const nF = facetsDef.length;
-    const facetFieldsArr = facetsDef.map((f) => f.field);
     const excluded = facetsDef.map((f) => state.excluded?.[f.field]);
-    const counts = facetsDef.map(() => new Map<string, number>());
-    const firsts = facetsDef.map(() => new Map<string, LogEntry>());
-    const formatCounts = new Map<string, number>();
-    const { re, error } = buildSearch(state);
-    const test = (e: LogEntry) => { re!.lastIndex = 0; return re!.test(e.raw); };
+    const { re, error, all } = buildSearch(state);
+    // several words (`search.words`): a line matches when it contains all of them
+    const test = all
+      ? (e: LogEntry) => { for (const r of all) { r.lastIndex = 0; if (!r.test(e.raw)) return false; } return true; }
+      : (e: LogEntry) => { re!.lastIndex = 0; return re!.test(e.raw); };
     const searchFilter = !!(state.onlyMatches && re);
-    const showUnparsed = state.showUnparsed ?? true;
-    const facetFields = new Set(facetFieldsArr);
-    const extraExcluded = Object.entries(state.excluded ?? {}).filter(([f, set]) => !facetFields.has(f) && set.size);
-    const included = Object.entries(state.included ?? {}).filter(([, set]) => set.size);
-    const excludeText = (state.excludeText ?? []).filter(Boolean);
-    // level:w matches WARN (alias) as well as a raw level value "w"
-    const normTerm = (t: QueryTerm): QueryTerm => (t.any ? { ...t, any: t.any.map((b) => b.map(normTerm)) }
-      : t.field === 'level' && t.values ? { ...t, values: [...new Set(t.values.flatMap((v) => (v.includes('*') ? [v] : [v, levelAlias(v)])))] } : t);
-    const terms = (state.terms ?? []).map(normTerm);
-    const todOf = this.timeOfDayIn(state.timeZone ?? this.config.time?.display ?? 'source');
-    const entries = this.entries;
-    const fromPos = state.fromId !== undefined ? entries.findIndex((e) => e.id === state.fromId) : 0;
-    const toPos = state.toId !== undefined ? entries.findIndex((e) => e.id === state.toId) : entries.length - 1;
-    const fromTime = state.fromTime ?? -Infinity, toTime = state.toTime ?? Infinity;
-    const timeFilter = state.fromTime !== undefined || state.toTime !== undefined;
     const context = Math.max(0, state.context ?? 0);
-
-    const otherFilters = (e: LogEntry, pos: number) => {
-      if (pos < fromPos || (toPos >= 0 && pos > toPos)) return false;
-      if (timeFilter) { const k = this.timeKey(e); if (k != null && (k < fromTime || k > toTime)) return false; }
-      for (const t of excludeText) if (e.raw.includes(t)) return false;
-      for (const t of terms) if (!this.termHolds(e, t, todOf)) return false;
-      if (e.unparsed) return !included.length && !extraExcluded.length;
-      for (const [f, set] of extraExcluded) { const v = this.value(e, f); if (v !== undefined && set.has(v)) return false; }
-      for (const [f, set] of included) { const v = this.value(e, f); if (v === undefined || !set.has(v)) return false; }
-      return true;
-    };
-
-    const keep = new Uint8Array(entries.length);
-    let unparsed = 0, kept = 0;
-    for (let pos = 0; pos < entries.length; pos++) {
-      const e = entries[pos];
-      if (e.unparsed) {
-        unparsed++;
-        if (showUnparsed && otherFilters(e, pos) && (!searchFilter || test(e))) { keep[pos] = 1; kept++; }
-        continue;
-      }
-      formatCounts.set(e.format!.id, (formatCounts.get(e.format!.id) ?? 0) + 1);
-      let fails = 0, failIdx = -1;
-      const vals: (string | undefined)[] = new Array(nF);
-      for (let i = 0; i < nF; i++) {
-        const v = this.value(e, facetFieldsArr[i]);
-        vals[i] = v;
-        if (v === undefined) continue;
-        if (!firsts[i].has(v)) firsts[i].set(v, e);
-        if (excluded[i]?.has(v)) { fails++; failIdx = i; }
-      }
-      if (!otherFilters(e, pos) || (searchFilter && !test(e))) continue;
-      if (fails === 0) {
-        for (let i = 0; i < nF; i++) { const v = vals[i]; if (v !== undefined) counts[i].set(v, (counts[i].get(v) ?? 0) + 1); }
-        keep[pos] = 1; kept++;
-      } else if (fails === 1) {
-        const v = vals[failIdx]!;
-        counts[failIdx].set(v, (counts[failIdx].get(v) ?? 0) + 1);
-      }
+    const entries = this.entries;
+    const ix = this.facetIndex();
+    const key = passKey(state, searchFilter);
+    let pass = this.queryCache.find((c) => c.key === key);
+    if (pass && (pass.version !== this.structVersion || pass.index !== ix || entries.length < pass.len
+      || (pass.len > 0 && entries[pass.len - 1] !== pass.last)
+      // context lines and the first few lines (time keys may still change kind) are not extended incrementally
+      || (entries.length !== pass.len && (context > 0 || pass.len < 50)))) {
+      this.queryCache = this.queryCache.filter((c) => c !== pass);
+      pass = undefined;
     }
-
-    const view: LogEntry[] = [];
-    const contextIds = new Set<number>();
-    if (context && kept < entries.length) {
-      let until = -1;
-      for (let pos = 0; pos < entries.length; pos++) {
-        if (keep[pos]) {
-          for (let b = Math.max(0, pos - context, until + 1); b < pos; b++) { view.push(entries[b]); contextIds.add(entries[b].id); }
-          view.push(entries[pos]);
-          until = Math.max(until, pos);
-          let a = pos + 1;
-          for (; a <= Math.min(entries.length - 1, pos + context) && !keep[a]; a++) { view.push(entries[a]); contextIds.add(entries[a].id); }
-          until = Math.max(until, a - 1);
-          pos = Math.max(pos, a - 1);
-        }
-      }
-    } else {
-      for (let pos = 0; pos < entries.length; pos++) if (keep[pos]) view.push(entries[pos]);
+    if (!pass) {
+      pass = { key, version: this.structVersion, index: ix, len: 0, last: undefined, view: [], snapshot: null, contextIds: new Set(), counts: facetsDef.map(() => new Int32Array(0)), facets: null };
+      this.queryCache.unshift(pass);
+      if (this.queryCache.length > 3) this.queryCache.length = 3;
+    } else if (this.queryCache[0] !== pass) {
+      this.queryCache = [pass, ...this.queryCache.filter((c) => c !== pass)];
     }
+    if (entries.length > pass.len) this.scan(pass, ix, state, excluded, searchFilter ? test : null, context);
+    this.queryFrontier = this.nextId;
 
+    // the same array while the pass is unchanged (views can tell that the lines did not change)
+    const view = state.collapseRepeats && !searchFilter ? pass.view.slice() : (pass.snapshot ??= pass.view.slice());
     const repeats = new Map<number, { count: number; expanded: boolean; hits?: number }>();
     let hiddenMatches = 0;
     // with “only matches” every line is a hit: folding would hide hits, so runs stay unfolded
@@ -896,19 +991,217 @@ export class LogStore {
     // a folded run with hits counts as a match at its first line (stepping to it unfolds it)
     if (re) for (let i = 0; i < view.length; i++) if (test(view[i]) || (hiddenMatches && repeats.get(view[i].id)?.hits)) matches.push(i);
 
-    const facets: FacetResult[] = facetsDef.map((fd, i) => {
-      const values = this.sortValues(fd.field, [...firsts[i].keys()]).map((v): FacetValue => {
-        const e = firsts[i].get(v)!;
-        const meta = fd.field === 'level' ? valueMeta(e, 'level', v) : null;
-        return {
-          value: v, label: displayValue(e, fd.field, v, state.displayModes?.[fd.field]), count: counts[i].get(v) ?? 0,
-          excluded: !!excluded[i]?.has(v), badge: meta?.badge, color: meta?.color,
-        };
+    if (!pass.facets) {
+      pass.facets = facetsDef.map((fd, i) => {
+        const f = ix.facets[i], counts = pass!.counts[i];
+        const present: string[] = [];
+        for (let id = 0; id < f.values.length; id++) if (f.totals[id] > 0) present.push(f.values[id]);
+        const totals = fd.field === 'pattern' ? (v: string) => f.totals[f.dict.get(v)!] + (ix.unparsedPatterns.get(v) ?? 0) : undefined;
+        const values = this.sortValues(fd.field, present, totals).map((v): FacetValue => {
+          const id = f.dict.get(v)!;
+          const e = this.facetFirst(ix, i, id);
+          const meta = fd.field === 'level' ? valueMeta(e, 'level', v) : null;
+          return {
+            value: v, label: displayValue(e, fd.field, v, state.displayModes?.[fd.field]), count: counts[id] ?? 0,
+            excluded: !!excluded[i]?.has(v), badge: meta?.badge, color: meta?.color,
+          };
+        });
+        return { field: fd.field, label: fd.label ?? fd.field, search: !!fd.search, values };
       });
-      return { field: fd.field, label: fd.label ?? fd.field, search: !!fd.search, values };
-    });
+    }
 
-    return { view, matches, hiddenMatches, facets, formatCounts, searchRegex: re, searchError: error, total: entries.length, unparsed, contextIds, repeats };
+    return {
+      view, matches, hiddenMatches, facets: pass.facets, formatCounts: new Map(ix.formatCounts), searchRegex: re, searchError: error,
+      total: entries.length, unparsed: ix.unparsed, contextIds: pass.contextIds, repeats,
+    };
+  }
+
+  /** The filter/facet pass over the entries not scanned yet (`pass.len` to the end); see `query`. */
+  private scan(pass: QueryPass, ix: FacetIndex, state: QueryState, excluded: (Set<string> | undefined)[], searchTest: ((e: LogEntry) => boolean) | null, context: number) {
+    const facetsDef = this.config.facets ?? [];
+    const nF = facetsDef.length;
+    const ids = ix.facets.map((f) => f.ids);
+    // excluded values as flags by value id
+    const exFlags = ix.facets.map((f, i) => {
+      const set = excluded[i];
+      if (!set?.size) return null;
+      const flags = new Uint8Array(f.values.length);
+      for (const v of set) { const id = f.dict.get(v); if (id !== undefined) flags[id] = 1; }
+      return flags;
+    });
+    const counts = pass.counts.map((c, i) => {
+      const need = ix.facets[i].values.length;
+      if (c.length >= need) return c;
+      const g = new Int32Array(Math.max(need, c.length * 2, 16)); g.set(c); return g;
+    });
+    pass.counts = counts;
+    const showUnparsed = state.showUnparsed ?? true;
+    const facetFields = new Set(facetsDef.map((f) => f.field));
+    const extraExcluded = Object.entries(state.excluded ?? {}).filter(([f, set]) => !facetFields.has(f) && set.size);
+    const included = Object.entries(state.included ?? {}).filter(([, set]) => set.size);
+    const excludeText = (state.excludeText ?? []).filter(Boolean);
+    // level:w matches WARN (alias) as well as a raw level value "w"
+    const normTerm = (t: QueryTerm): QueryTerm => (t.any ? { ...t, any: t.any.map((b) => b.map(normTerm)) }
+      : t.field === 'level' && t.values ? { ...t, values: [...new Set(t.values.flatMap((v) => (v.includes('*') ? [v] : [v, levelAlias(v)])))] } : t);
+    const terms = (state.terms ?? []).map(normTerm);
+    const todOf = this.timeOfDayIn(state.timeZone ?? this.config.time?.display ?? 'source');
+    const entries = this.entries;
+    const fromPos = state.fromId !== undefined ? this.posOfId(state.fromId) : 0;
+    const toPos = state.toId !== undefined ? this.posOfId(state.toId) : entries.length - 1;
+    const fromTime = state.fromTime ?? -Infinity, toTime = state.toTime ?? Infinity;
+    const timeFilter = state.fromTime !== undefined || state.toTime !== undefined;
+    const simple = !timeFilter && !excludeText.length && !terms.length && !extraExcluded.length && !included.length && state.fromId === undefined && state.toId === undefined;
+
+    const otherFilters = (e: LogEntry, pos: number) => {
+      if (simple) return true;
+      if (pos < fromPos || (state.toId !== undefined && toPos >= 0 && pos > toPos)) return false;
+      if (timeFilter) { const k = this.timeKey(e); if (k != null && (k < fromTime || k > toTime)) return false; }
+      for (const t of excludeText) if (e.raw.includes(t)) return false;
+      for (const t of terms) if (!this.termHolds(e, t, todOf)) return false;
+      if (e.unparsed) return !included.length && !extraExcluded.length;
+      for (const [f, set] of extraExcluded) { const v = this.value(e, f); if (v !== undefined && set.has(v)) return false; }
+      for (const [f, set] of included) { const v = this.value(e, f); if (v === undefined || !set.has(v)) return false; }
+      return true;
+    };
+
+    const start = pass.len, n = entries.length;
+    const keep = context ? new Uint8Array(n) : null;
+    this.termMemo = terms.length ? new WeakMap() : null;
+    const view = pass.view;
+    let kept = 0;
+    for (let pos = start; pos < n; pos++) {
+      const e = entries[pos];
+      if (e.unparsed) {
+        if (showUnparsed && otherFilters(e, pos) && (!searchTest || searchTest(e))) { if (keep) keep[pos] = 1; else view.push(e); kept++; }
+        continue;
+      }
+      let fails = 0, failIdx = -1;
+      for (let i = 0; i < nF; i++) {
+        const ex = exFlags[i];
+        if (ex === null) continue;
+        const id = ids[i][pos];
+        if (id >= 0 && ex[id]) { fails++; failIdx = i; }
+      }
+      if (!otherFilters(e, pos) || (searchTest && !searchTest(e))) continue;
+      if (fails === 0) {
+        for (let i = 0; i < nF; i++) { const id = ids[i][pos]; if (id >= 0) counts[i][id]++; }
+        if (keep) keep[pos] = 1; else view.push(e);
+        kept++;
+      } else if (fails === 1) {
+        counts[failIdx][ids[failIdx][pos]]++;
+      }
+    }
+
+    this.termMemo = null;
+    if (keep) {
+      // context lines need the whole log: only reached for a full pass (see `query`)
+      const contextIds = pass.contextIds;
+      if (kept < n) {
+        let until = -1;
+        for (let pos = 0; pos < n; pos++) {
+          if (keep[pos]) {
+            for (let b = Math.max(0, pos - context, until + 1); b < pos; b++) { view.push(entries[b]); contextIds.add(entries[b].id); }
+            view.push(entries[pos]);
+            until = Math.max(until, pos);
+            let a = pos + 1;
+            for (; a <= Math.min(n - 1, pos + context) && !keep[a]; a++) { view.push(entries[a]); contextIds.add(entries[a].id); }
+            until = Math.max(until, a - 1);
+            pos = Math.max(pos, a - 1);
+          }
+        }
+      } else {
+        for (let pos = 0; pos < n; pos++) view.push(entries[pos]);
+      }
+    }
+    pass.len = n;
+    pass.last = entries[n - 1];
+    pass.facets = null;
+    pass.snapshot = null;
+  }
+
+  /** Is the facet index still valid for the entries (only appends since it was built)? */
+  private indexValid(ix: FacetIndex | null): ix is FacetIndex {
+    return !!ix && ix.version === this.structVersion && ix.compiled === this.compiled && ix.len <= this.entries.length
+      && (ix.len === 0 || this.entries[ix.len - 1] === ix.last);
+  }
+
+  /** The facet value index, extended to all entries (rebuilt after changes other than appends). */
+  private facetIndex(): FacetIndex {
+    const facetsDef = this.config.facets ?? [];
+    let ix = this.facetIdx;
+    if (!this.indexValid(ix)) {
+      ix = this.facetIdx = {
+        version: this.structVersion, compiled: this.compiled, len: 0, last: undefined, unparsed: 0,
+        formatCounts: new Map(), unparsedPatterns: new Map(),
+        facets: facetsDef.map((f) => ({ field: f.field, get: VIRTUAL_FIELDS[f.field], dict: new Map(), values: [], totals: [], firstPos: [], ids: new Int32Array(0) })),
+      };
+    }
+    const entries = this.entries, n = entries.length;
+    if (ix.len >= n) return ix;
+    for (const f of ix.facets) if (f.ids.length < n) { const g = new Int32Array(Math.max(n, Math.ceil(f.ids.length * 1.5))); g.set(f.ids.subarray(0, ix.len)); f.ids = g; }
+    // facets whose field no line has cannot have values: skip their lookups
+    const active = ix.facets.map((f) => !!f.get || this.fieldsPresent.has(f.field));
+    const facets = ix.facets, nF = facets.length;
+    const pat = facets.findIndex((f) => f.field === 'pattern');
+    const fc = ix.formatCounts;
+    for (let pos = ix.len; pos < n; pos++) {
+      const e = entries[pos];
+      if (e.unparsed) {
+        ix.unparsed++;
+        for (let i = 0; i < nF; i++) facets[i].ids[pos] = -1;
+        if (pat >= 0) { const p = patternOf(e); ix.unparsedPatterns.set(p, (ix.unparsedPatterns.get(p) ?? 0) + 1); }
+        continue;
+      }
+      const fid = e.format!.id;
+      fc.set(fid, (fc.get(fid) ?? 0) + 1);
+      for (let i = 0; i < nF; i++) {
+        const f = facets[i];
+        if (!active[i]) { f.ids[pos] = -1; continue; }
+        const v = f.get ? f.get(e) : e.fields[f.field];
+        if (v === undefined) { f.ids[pos] = -1; continue; }
+        let id = f.dict.get(v);
+        if (id === undefined) { id = f.values.length; f.dict.set(v, id); f.values.push(v); f.totals.push(0); f.firstPos.push(pos); }
+        else if (f.firstPos[id] < 0) f.firstPos[id] = pos;
+        f.totals[id]++;
+        f.ids[pos] = id;
+      }
+    }
+    ix.len = n;
+    ix.last = entries[n - 1];
+    return ix;
+  }
+
+  /** First entry with a facet value. */
+  private facetFirst(ix: FacetIndex, i: number, id: number): LogEntry { return this.entries[ix.facets[i].firstPos[id]]; }
+
+  /** The ring buffer drops the first `cut` entries: shift the facet index instead of rebuilding it. */
+  private shiftFacetIndex(cut: number) {
+    const ix = this.facetIdx;
+    if (!this.indexValid(ix) || ix.len < cut) { this.facetIdx = null; return; }
+    const entries = this.entries, pat = ix.facets.findIndex((f) => f.field === 'pattern');
+    for (let pos = 0; pos < cut; pos++) {
+      const e = entries[pos];
+      if (e.unparsed) {
+        ix.unparsed--;
+        if (pat >= 0) { const p = patternOf(e); const c = (ix.unparsedPatterns.get(p) ?? 0) - 1; if (c > 0) ix.unparsedPatterns.set(p, c); else ix.unparsedPatterns.delete(p); }
+        continue;
+      }
+      const fid = e.format!.id, c = (ix.formatCounts.get(fid) ?? 0) - 1;
+      if (c > 0) ix.formatCounts.set(fid, c); else ix.formatCounts.delete(fid);
+      for (const f of ix.facets) { const id = f.ids[pos]; if (id >= 0) f.totals[id]--; }
+    }
+    const len = ix.len - cut;
+    for (const f of ix.facets) {
+      f.ids.copyWithin(0, cut, ix.len);
+      // values whose first line was dropped: find their new first line (one scan for all of them)
+      let missing = 0;
+      for (let id = 0; id < f.firstPos.length; id++) {
+        if (f.firstPos[id] >= cut) f.firstPos[id] -= cut;
+        else { f.firstPos[id] = -1; if (f.totals[id] > 0) missing++; }
+      }
+      for (let pos = 0; missing > 0 && pos < len; pos++) { const id = f.ids[pos]; if (id >= 0 && f.firstPos[id] < 0) { f.firstPos[id] = pos; missing--; } }
+    }
+    ix.len = len;
   }
 
   /** Does an entry satisfy a query term (including OR groups and comparisons)? */
@@ -916,7 +1209,22 @@ export class LogStore {
     let hit: boolean;
     if (t.any) hit = t.any.some((b) => b.every((x) => this.termHolds(e, x, todOf)));
     else if (t.op) hit = this.compareHolds(e, t, todOf);
-    else if (t.field) { const raw = this.value(e, t.field); hit = termMatches(t, raw, raw === undefined ? undefined : displayValue(e, t.field, raw)); }
+    else if (t.field) {
+      const raw = this.value(e, t.field);
+      // during a query pass the outcome per format and value is remembered (it depends on nothing else)
+      let memo = raw === undefined ? undefined : this.termMemo?.get(t)?.get(e.format ?? null);
+      if (raw !== undefined && this.termMemo && !memo) {
+        let byFormat = this.termMemo.get(t);
+        if (!byFormat) this.termMemo.set(t, byFormat = new Map());
+        byFormat.set(e.format ?? null, memo = new Map());
+      }
+      const known = memo?.get(raw!);
+      if (known !== undefined) hit = known;
+      else {
+        hit = termMatches(t, raw, raw === undefined ? undefined : displayValue(e, t.field, raw));
+        if (memo && memo.size < 10_000) memo.set(raw!, hit);
+      }
+    }
     else if (t.regex) { t.regex.lastIndex = 0; hit = t.regex.test(e.raw); }
     else hit = e.raw.toLowerCase().includes((t.text ?? '').toLowerCase());
     return hit !== t.negate;
@@ -957,7 +1265,7 @@ export class LogStore {
     };
   }
 
-  private sortValues(field: string, values: string[]): string[] {
+  private sortValues(field: string, values: string[], totals?: (v: string) => number): string[] {
     if (field === 'level') {
       const o = this.compiled.levelOrder;
       return values.sort((a, b) => rank(o, a) - rank(o, b));
@@ -967,30 +1275,79 @@ export class LogStore {
       return values.sort((a, b) => rank(o, a) - rank(o, b));
     }
     if (field === 'pattern') {
+      if (totals) return values.sort((a, b) => totals(b) - totals(a));
       const c = new Map<string, number>();
       for (const e of this.entries) { const p = patternOf(e); c.set(p, (c.get(p) ?? 0) + 1); }
       return values.sort((a, b) => (c.get(b) ?? 0) - (c.get(a) ?? 0));
     }
-    return values.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return values.sort(NUMERIC_ORDER.compare);
   }
 }
 
+/** Facet values per entry (`ids[pos]`: value id or -1), built once and extended while lines are appended. */
+interface FacetIndex {
+  version: number; compiled: CompiledConfig;
+  /** Entries indexed so far, and the last of them (to tell that only appends happened since). */
+  len: number; last: LogEntry | undefined;
+  facets: {
+    field: string; get?: (e: LogEntry) => string | undefined;
+    dict: Map<string, number>; values: string[]; totals: number[]; firstPos: number[]; ids: Int32Array;
+  }[];
+  /** Over all entries: unparsed lines, lines per format, and patterns of unparsed lines (they order the pattern facet). */
+  unparsed: number; formatCounts: Map<string, number>; unparsedPatterns: Map<string, number>;
+}
+
+/** The filter/facet pass of a query (everything but the highlight-only search), extended in place by live appends. */
+interface QueryPass {
+  key: string; version: number; index: FacetIndex;
+  /** Entries scanned so far, and the last of them. */
+  len: number; last: LogEntry | undefined;
+  view: LogEntry[]; contextIds: Set<number>;
+  /** Copy of `view` handed out (shared by queries until the pass changes). */
+  snapshot: LogEntry[] | null;
+  /** Lines counted per facet value id (with all other filters applied). */
+  counts: Int32Array[];
+  facets: FacetResult[] | null;
+}
+
+/** Cache key of everything that decides the filter/facet pass of a query. */
+function passKey(state: QueryState, searchFilter: boolean): string {
+  return JSON.stringify([
+    state.excluded, state.included, state.excludeText, state.terms, state.fromId, state.toId, state.fromTime, state.toTime,
+    state.context ?? 0, searchFilter ? state.search : null, state.showUnparsed ?? true, state.timeZone, state.displayModes,
+  ], (_k, v) => (v instanceof Set ? [...v].sort() : v instanceof RegExp ? `/${v.source}/${v.flags}` : v === undefined ? null : v));
+}
+
+/** Same order as `a.localeCompare(b, undefined, { numeric: true })`, without creating a collator per comparison. */
+const NUMERIC_ORDER = new Intl.Collator(undefined, { numeric: true });
 const rank = (order: string[], v: string) => { const i = order.indexOf(v); return i < 0 ? 1e6 : i; };
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 function splitLines(text: string | string[]): string[] {
-  const lines = typeof text === 'string' ? text.replace(/\r/g, '').split('\n') : [...text];
+  // a UTF-8 byte order mark is no part of the first line; CR LF, LF and old Mac CR all end a line
+  const lines = typeof text === 'string' ? text.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/) : [...text];
   if (lines.length && lines[lines.length - 1] === '') lines.pop();
   return lines;
 }
 
-export function buildSearch(state: QueryState): { re: RegExp | null; error?: string } {
+/**
+ * The search regex (global, for highlighting) and, for several words (`search.words`), one regex per word that must
+ * all match for a line to count as a match.
+ */
+export function buildSearch(state: QueryState): { re: RegExp | null; error?: string; all?: RegExp[] } {
   const s = state.search;
-  if (!s?.query) return { re: null };
-  let src = s.regex ? s.query : s.query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  if (s.wholeWord) src = `\\b(?:${src})\\b`;
+  if (!s) return { re: null };
+  const words = s.words?.filter(Boolean);
+  if (!s.query && !(words && words.length > 1)) return { re: null };
+  const srcOf = (q: string) => { const src = s.regex ? q : q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return s.wholeWord ? `\\b(?:${src})\\b` : src; };
+  const flags = 'g' + (s.caseSensitive ? '' : 'i');
   try {
-    return { re: new RegExp(src, 'g' + (s.caseSensitive ? '' : 'i')) };
+    if (words && words.length > 1) {
+      const all = words.map((w) => new RegExp(srcOf(w), flags));
+      // longest first, so “timeout” is highlighted whole next to “time”
+      return { re: new RegExp([...words].sort((a, b) => b.length - a.length).map((w) => `(?:${srcOf(w)})`).join('|'), flags), all };
+    }
+    return { re: new RegExp(srcOf(s.query), flags) };
   } catch (e) {
     return { re: null, error: (e as Error).message };
   }

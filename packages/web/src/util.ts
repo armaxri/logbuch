@@ -10,8 +10,10 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${fmtN(n)} 
 
 /** `850 ms`, `1.25 s`, `2 min 5 s`, `1 h 2 min`. */
 export function fmtMs(ms: number): string {
-  if (ms < 1000) return `${Math.round(ms)} ms`;
-  if (ms < 60000) return `${+(ms / 1000).toFixed(2)} s`;
+  // compare the rounded values, so 999.6 ms reads “1 s” and 59.999 s “1 min 0 s”
+  if (Math.round(ms) < 1000) return `${Math.round(ms)} ms`;
+  const s = +(ms / 1000).toFixed(2);
+  if (s < 60) return `${s} s`;
   // round first, so 119.6 s reads “2 min 0 s”, not “1 min 60 s”
   const sec = Math.round(ms / 1000);
   if (sec < 3600) return `${Math.floor(sec / 60)} min ${sec % 60} s`;
@@ -35,8 +37,15 @@ export function nextIndex<T>(items: T[], from: number, dir: 1 | -1, pred: (x: T)
 }
 
 /** “Go to …” input: a line number (`1200`, `#1200`, `line 1200`) or a time (left to the caller to parse). */
-export function parseGoTo(text: string): { line: number } | { time: string } | null {
+export function parseGoTo(text: string): { line: number } | { time: string } | { rel: number } | null {
   const t = text.trim();
+  // relative to the selected line: +30s, -5m, +1.5h, -250ms (lnav-like)
+  const r = /^([+-])\s*(\d+(?:\.\d+)?)\s*(ms|s|sec|secs|seconds?|m|min|mins|minutes?|h|hours?)$/i.exec(t);
+  if (r) {
+    const u = r[3].toLowerCase(), n = +r[2];
+    const ms = u === 'ms' ? n : u.startsWith('h') ? n * 3_600_000 : u.startsWith('m') ? n * 60_000 : n * 1000;
+    return { rel: r[1] === '-' ? -ms : ms };
+  }
   const m = /^(?:#|line\s*)?(\d+)$/i.exec(t);
   if (m) return +m[1] > 0 ? { line: +m[1] } : null;
   if (/\d{1,2}:\d{2}/.test(t)) return { time: t.replace(/^(?:time|at)\s+/i, '') };
@@ -127,12 +136,18 @@ export function textFieldMenu(el: HTMLInputElement | HTMLTextAreaElement, copy: 
 }
 
 /** Render items that were already passed through `cleanMenu` (indices must match). */
+/** Menu hint: key shortcuts (no spaces: “Ctrl+C”, “E”) look like keys, descriptions (“adds to the search”) like text. */
+function hintHtml(it: MenuItem): string {
+  const h = it.submenu ? '▸' : it.hint ?? '';
+  return /\s/.test(h) ? `<span class="mn">${esc(h)}</span>` : `<span class="mh">${esc(h)}</span>`;
+}
+
 export function menuHtml(items: MenuItem[]): string {
   return items.map((it, i) => {
     if (it.sep) return '<div class="msep" role="separator"></div>';
     if (it.heading) return `<div class="mhead" role="presentation">${esc(it.heading)}</div>`;
     const role = it.checked !== undefined ? `role="menuitemcheckbox" aria-checked="${it.checked ? 'true' : 'false'}"` : 'role="menuitem"';
-    return `<button class="mi${it.submenu ? ' has-sub' : ''}" ${role}${it.submenu ? ' aria-haspopup="menu"' : ''} data-mi="${i}" ${it.disabled ? 'disabled aria-disabled="true"' : ''}><span class="mc">${it.checked ? '✓' : ''}</span>${it.swatch ? `<span class="sw" style="background:${esc(it.swatch)}"></span>` : ''}<span class="ml">${esc(it.label)}</span><span class="mh">${esc(it.submenu ? '▸' : it.hint ?? '')}</span></button>`;
+    return `<button class="mi${it.submenu ? ' has-sub' : ''}" ${role}${it.submenu ? ' aria-haspopup="menu"' : ''} data-mi="${i}" ${it.disabled ? 'disabled aria-disabled="true"' : ''}><span class="mc">${it.checked ? '✓' : ''}</span>${it.swatch ? `<span class="sw" style="background:${esc(it.swatch)}"></span>` : ''}<span class="ml">${esc(it.label)}</span>${hintHtml(it)}</button>`;
   }).join('');
 }
 

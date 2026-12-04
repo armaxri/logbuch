@@ -48,12 +48,48 @@ export async function listRecent(): Promise<RecentLog[]> {
   try { return ((await tx('readonly', (s) => s.getAll())) as RecentLog[]).sort((a, b) => b.openedAt - a.openedAt); } catch { return []; }
 }
 
-export async function saveRecent(entry: RecentLog): Promise<void> {
+/** What saving a recent log changed besides adding it – the app tells the user. */
+export interface SaveResult {
+  /** The kept copy did not fit into the browser storage: the log is listed, but must be chosen again to reopen. */
+  withoutCopy: boolean;
+  /** Logs that left the list (limit of 12); `keptState`: their filters, bookmarks and notes were kept anyway. */
+  evicted: { title: string; keptState: boolean }[];
+}
+
+/** Does the remembered state of a log hold the user's own work (bookmarks, notes)? Such state is never thrown away silently. */
+export function hasWork(id: string): boolean {
   try {
-    await tx('readwrite', (s) => s.put(entry));
-    const all = await listRecent();
-    for (const old of all.slice(MAX_RECENT)) await removeRecent(old.id);
-  } catch { /* storage unavailable or full: the log still opens */ }
+    const raw = localStorage.getItem(`logbuch:${id}`);
+    if (!raw) return false;
+    const st = JSON.parse(raw) as { bookmarks?: unknown[]; notes?: object };
+    return !!(st.bookmarks?.length || (st.notes && Object.keys(st.notes).length));
+  } catch { return false; }
+}
+
+/**
+ * Remember an opened log. If its kept copy does not fit (quota), it is remembered without the copy. Above 12 logs
+ * the oldest without bookmarks or notes leaves the list; if every log has some, the oldest leaves the list but its
+ * filters, bookmarks and notes stay (they come back when the same log is opened again).
+ */
+export async function saveRecent(entry: RecentLog): Promise<SaveResult | undefined> {
+  const result: SaveResult = { withoutCopy: false, evicted: [] };
+  try {
+    try { await tx('readwrite', (s) => s.put(entry)); } catch (e) {
+      if (!entry.files && entry.text == null) throw e;
+      await tx('readwrite', (s) => s.put({ ...entry, files: undefined, text: undefined }));
+      result.withoutCopy = true;
+    }
+    let all = await listRecent();
+    while (all.length > MAX_RECENT) {
+      const old = all.filter((r) => r.id !== entry.id);
+      const victim = [...old].reverse().find((r) => !hasWork(r.id)) ?? old[old.length - 1];
+      const keptState = hasWork(victim.id);
+      if (keptState) { try { await tx('readwrite', (s) => s.delete(victim.id)); } catch { /* ignore */ } } else await removeRecent(victim.id);
+      result.evicted.push({ title: victim.title, keptState });
+      all = all.filter((r) => r !== victim);
+    }
+    return result;
+  } catch { /* storage unavailable or full: the log still opens */ return undefined; }
 }
 
 export async function removeRecent(id: string): Promise<void> {
@@ -70,13 +106,32 @@ export async function clearRecent(): Promise<void> {
  * left out, so a log that grew is still the same log; browsers do not tell the folder).
  */
 export function filesId(files: { name: string }[]): string {
-  return 'f:' + files.map((f) => f.name).sort().join('|');
+  // a "|" inside a name is escaped, so "a|b" is not the same log as a + b (names without "|" keep their old id)
+  return 'f:' + files.map((f) => f.name.replace(/\\/g, '\\\\').replace(/\|/g, '\\|')).sort().join('|');
 }
 
 const CONFIG_KEY = 'logbuch-app:config';
+/** A stored configuration that could not be read is kept here, so the next save does not lose it for good. */
+export const CONFIG_BACKUP_KEY = 'logbuch-app:config-backup';
+let damaged: string | null = null;
 
 export function loadConfig(): LogbuchConfig {
-  try { const raw = localStorage.getItem(CONFIG_KEY); return raw ? JSON.parse(raw) as LogbuchConfig : {}; } catch { return {}; }
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(CONFIG_KEY); } catch { return {}; }
+  if (!raw) return {};
+  try { return JSON.parse(raw) as LogbuchConfig; } catch {
+    damaged = raw;
+    try { localStorage.setItem(CONFIG_BACKUP_KEY, raw); } catch { /* storage unavailable */ }
+    return {};
+  }
+}
+
+/**
+ * The text of a stored configuration that `loadConfig` could not read (it was kept under `CONFIG_BACKUP_KEY`), or
+ * null when the configuration was fine.
+ */
+export function configBackup(): string | null {
+  return damaged;
 }
 
 export function storeConfig(config: LogbuchConfig): void {

@@ -23,6 +23,8 @@ export interface ReportData {
   sources: string[];
   filters: string[];
   totals: { entries: number; visible: number; unparsed: number };
+  /** What the report misses, e.g. older lines dropped by the line limit or lines held back by Pause (shown as a warning). */
+  incomplete?: string[];
   levels: [string, number][];
   bookmarks: ReportLine[];
   watches: { name: string; count: number }[];
@@ -44,6 +46,7 @@ export function markdownReport(d: ReportData): string {
   out.push(`- Generated: ${d.generated}`);
   if (d.sources.length) out.push(`- Sources: ${d.sources.join(', ')}`);
   out.push(`- Lines: ${d.totals.entries} (${d.totals.visible} visible with the filters below${d.totals.unparsed ? `, ${d.totals.unparsed} unparsed` : ''})`);
+  if (d.incomplete?.length) out.push(`- **Incomplete:** ${d.incomplete.join('; ')}`);
   out.push(`- Filters: ${d.filters.length ? d.filters.join('; ') : 'none'}`);
   if (d.levels.length) out.push(`- Levels (visible): ${d.levels.map(([l, n]) => `${l} ${n}`).join(', ')}`);
   if (d.watches.length) out.push(`- Watches: ${d.watches.map((w) => `${w.name} ${w.count}`).join(', ')}`);
@@ -102,7 +105,7 @@ logbuch-viewer{flex:1;min-height:0}
 </head>
 <body>
 <header><details open><summary>⚓ ${htmlEsc(d.title)}</summary>
-<div class="meta"><span>Generated <b>${htmlEsc(d.generated)}</b></span>${d.sources.length ? `<span>Sources <b>${htmlEsc(d.sources.join(', '))}</b></span>` : ''}<span>Lines <b>${d.totals.entries}</b> · visible <b>${d.totals.visible}</b></span><span>Filters <b>${htmlEsc(d.filters.join('; ') || 'none')}</b></span>${d.levels.length ? `<span>Levels <b>${htmlEsc(d.levels.map(([l, n]) => `${l} ${n}`).join(', '))}</b></span>` : ''}</div>
+<div class="meta"><span>Generated <b>${htmlEsc(d.generated)}</b></span>${d.sources.length ? `<span>Sources <b>${htmlEsc(d.sources.join(', '))}</b></span>` : ''}<span>Lines <b>${d.totals.entries}</b> · visible <b>${d.totals.visible}</b></span>${d.incomplete?.length ? `<span style="color:#cf222e">Incomplete: <b>${htmlEsc(d.incomplete.join('; '))}</b></span>` : ''}<span>Filters <b>${htmlEsc(d.filters.join('; ') || 'none')}</b></span>${d.levels.length ? `<span>Levels <b>${htmlEsc(d.levels.map(([l, n]) => `${l} ${n}`).join(', '))}</b></span>` : ''}</div>
 ${notes ? `<ol>${notes}</ol>` : '<div class="empty">No bookmarks.</div>'}
 </details></header>
 <logbuch-viewer id="viewer"></logbuch-viewer>

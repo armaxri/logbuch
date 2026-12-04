@@ -25,20 +25,28 @@ export interface MetricSeries {
 
 export function compileMetric(def: MetricDefinition): CompiledMetric {
   let re: RegExp;
-  try { re = new RegExp(def.regex, def.flags ?? ''); } catch (e) { throw new Error(`metric "${def.name}": ${(e as Error).message}`); }
-  const groups = new RegExp(`${def.regex}|`, def.flags ?? '').exec('')!.length - 1;
+  // no `g`/`y`: they make `exec` stateful, so every other line would be skipped
+  const flags = (def.flags ?? '').replace(/[gy]/g, '');
+  try { re = new RegExp(def.regex, flags); } catch (e) { throw new Error(`metric "${def.name}": ${(e as Error).message}`); }
+  const groups = new RegExp(`${def.regex}|`, flags).exec('')!.length - 1;
   return { def, re, kind: groups > 0 ? 'value' : 'count' };
 }
 
 const STOP = new Set(['of', 'at', 'in', 'to', 'for', 'with', 'by', 'on', 'is', 'was', 'after', 'about', 'than', 'from']);
-const NUM = /-?\d+(?:[.,]\d+)?(?:e[+-]?\d+)?/i;
+const NUM = /(?<!\d)-?\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d,])|(?<!\d)-?\d{1,3}(?:\.\d{3})+(?:,\d+)?(?![\d.])|-?\d+(?:[.,]\d+)?(?:e[+-]?\d+)?/i;
 
-/** Parse a captured number; accepts `1,5` and stray units (`21.4C`). */
+/** Parse a captured number; accepts `1,5`, thousands separators (`1,234,567`, `1.234.567,5`) and stray units (`21.4C`). */
 export function parseMetricValue(s: string | undefined): number | null {
   if (s == null) return null;
   const m = NUM.exec(s);
   if (!m) return null;
-  const v = parseFloat(m[0].replace(',', '.'));
+  let t = m[0];
+  const commas = t.split(',').length - 1, dots = t.split('.').length - 1;
+  // one separator followed by three digits (`1,234`) stays a decimal separator (`1,5` too)
+  if (commas && dots) t = t.lastIndexOf(',') > t.lastIndexOf('.') ? t.replace(/\./g, '') : t.replace(/,/g, '');
+  else if (commas > 1) t = t.replace(/,/g, '');
+  else if (dots > 1) t = t.replace(/\./g, '');
+  const v = parseFloat(t.replace(',', '.'));
   return Number.isFinite(v) ? v : null;
 }
 

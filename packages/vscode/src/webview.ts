@@ -1,22 +1,26 @@
 import '@logbuch/web';
 import { customSource, type LogSink, type LogbuchConfig, type SourceStatus, type WatchDefinition } from '@logbuch/core';
-import type { EntryDetail, ExportDetail, LogbuchSplit, LogbuchViewer, OpenSourceDetail, ViewerState } from '@logbuch/web';
+import type { EntryDetail, ExportDetail, ExportKind, ExportScope, LogbuchSplit, LogbuchViewer, OpenSourceDetail, ViewerState } from '@logbuch/web';
 
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void; getState(): unknown; setState(s: unknown): void };
 
 type HostMessage =
   | { type: 'config'; config: LogbuchConfig; timeZone?: string; details?: 'panel' | 'editor' | 'off'; errors?: string[] }
   | { type: 'state'; state: ViewerState | null; pane?: string }
-  | { type: 'load'; lines: string[]; done: boolean; first: boolean }
-  | { type: 'loadSources'; sources: { name: string; text: string }[] }
-  | { type: 'loadSplit'; sources: { name: string; text: string }[] }
+  | { type: 'load'; lines: string[]; done: boolean; first: boolean; skipped?: number }
+  | { type: 'loadSources'; sources: { name: string; text: string }[]; skipped?: number }
+  | { type: 'loadSplit'; sources: { name: string; text: string }[]; skipped?: number }
   | { type: 'append'; lines: string[]; origin?: string; live?: boolean }
   | { type: 'live'; status: SourceStatus; detail?: string; target: string }
   | { type: 'compare'; name: string; text: string; pane?: string }
-  | { type: 'command'; name: string; text?: string; pane?: string }
+  | { type: 'command'; name: string; text?: string; pane?: string; scope?: ExportScope; kind?: ExportKind; redact?: boolean }
   | { type: 'error'; message: string };
 
 const vscode = acquireVsCodeApi();
+// what the host needs to open this panel again after a reload (see registerWebviewPanelSerializer)
+if (document.body.dataset.restore) {
+  try { vscode.setState({ restore: JSON.parse(document.body.dataset.restore) }); } catch { /* not restorable */ }
+}
 /** Side-by-side mode: the page holds a `<logbuch-split>` and one viewer per file. */
 const split = document.querySelector('logbuch-split') as LogbuchSplit | null;
 const single = document.querySelector('logbuch-viewer') as LogbuchViewer | null;
@@ -27,6 +31,14 @@ const current = (): LogbuchViewer | undefined => (split ? (focusedPane ? split.v
 const target = (pane?: string): LogbuchViewer | undefined => (split ? (pane ? split.viewer(pane) : undefined) : single ?? undefined);
 
 let buffer: string[] = [];
+/** Lines of a large file the host did not read (only the last maxLines lines are loaded). */
+let skippedOnLoad = 0;
+const fmtN = (n: number) => n.toLocaleString('en-US');
+const sayLarge = (v: LogbuchViewer | undefined, skipped?: number) => {
+  skippedOnLoad = skipped ?? 0;
+  if (v && skipped) v.showMessage(`Large file: showing the last ${fmtN(v.store.maxLines)} lines – ${fmtN(skipped)} earlier lines were not read. Raise maxLines in logbuch.config.json to keep more.`, 12000);
+};
+let skippedFirst = 0;
 let detailsMode: 'panel' | 'editor' | 'off' = 'panel';
 let lastConfig: Extract<HostMessage, { type: 'config' }> | undefined;
 let theme = 'dark';
@@ -71,7 +83,9 @@ function wire(viewer: LogbuchViewer, pane?: string) {
   viewer.addEventListener('logbuch:export', (ev) => {
     ev.preventDefault();
     const d = (ev as CustomEvent<ExportDetail>).detail;
-    send({ type: 'export', filename: d.filename, content: d.content, lines: d.lines });
+    // honest exports: lines dropped by the line limit (or not read from a large file) are not in the content
+    const dropped = viewer.store.dropped + skippedOnLoad;
+    send({ type: 'export', filename: d.filename, content: d.content, lines: d.lines, redacted: !!d.redacted, dropped, maxLines: viewer.store.maxLines });
   });
   viewer.addEventListener('logbuch:pick-compare', (ev) => { ev.preventDefault(); send({ type: 'pickCompare' }); });
   viewer.addEventListener('logbuch:pick-files', (ev) => { ev.preventDefault(); send({ type: 'pickFiles' }); });
@@ -108,12 +122,14 @@ window.addEventListener('message', (ev: MessageEvent<HostMessage>) => {
       if (m.state) target(m.pane)?.setState(m.state);
       break;
     case 'load':
-      if (m.first) buffer = [];
-      buffer.push(...m.lines);
-      if (m.done) { void single?.load(buffer); buffer = []; }
+      if (m.first) { buffer = []; skippedFirst = m.skipped ?? 0; }
+      // no spread: a chunk may hold more lines than a call accepts arguments
+      buffer = buffer.length ? buffer.concat(m.lines) : m.lines;
+      if (m.done) { const lines = buffer, skipped = skippedFirst; buffer = []; void single?.load(lines).then(() => sayLarge(single ?? undefined, skipped)); }
       break;
     case 'loadSources':
       single?.loadSources(m.sources);
+      sayLarge(single ?? undefined, m.skipped);
       break;
     case 'loadSplit':
       if (!split) break;
@@ -124,6 +140,7 @@ window.addEventListener('message', (ev: MessageEvent<HostMessage>) => {
         if (lastConfig) applyConfig(v, lastConfig);
         void v.load(src.text, src.name); // origin = pane name, so time.offsets can address it
       }
+      if (m.skipped) sayLarge(split.viewer(split.names[0]) ?? undefined, m.skipped);
       break;
     case 'live': {
       if (!single) break;
@@ -146,7 +163,7 @@ window.addEventListener('message', (ev: MessageEvent<HostMessage>) => {
       break;
     case 'command': {
       const v = m.pane ? target(m.pane) : current();
-      if (v) runCommand(v, m.name, m.text);
+      if (v) runCommand(v, m.name, m.text, m);
       break;
     }
     case 'error':
@@ -156,9 +173,10 @@ window.addEventListener('message', (ev: MessageEvent<HostMessage>) => {
 });
 
 /** Commands from the command palette and keybindings of VS Code. */
-function runCommand(v: LogbuchViewer, name: string, text?: string) {
+function runCommand(v: LogbuchViewer, name: string, text?: string, m: { scope?: ExportScope; kind?: ExportKind; redact?: boolean } = {}) {
   switch (name) {
     case 'exportVisible': v.export('raw', 'visible'); break;
+    case 'export': v.export(m.kind ?? 'raw', m.scope ?? 'visible', { redact: !!m.redact }); break;
     case 'report': v.showReportDialog(); break;
     case 'focusSearch': v.focusSearch(); break;
     case 'nextError': v.jumpLevel('error', 1); break;

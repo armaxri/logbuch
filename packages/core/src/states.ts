@@ -81,10 +81,15 @@ export function collectStates(entries: LogEntry[], machines: CompiledMachine[], 
   return machines.map((m) => {
     const inst = new Map<string, MachineInstance & { current?: StateSegment }>();
     const seen = new Set<string>(m.def.states ?? []);
+    // states are told apart without case (`running` = `RUNNING`, as in `transitions`); the configured or first
+    // spelling names the state
+    const spelling = new Map((m.def.states ?? []).map((x) => [x.toUpperCase(), x]));
     let last = -Infinity;
     for (const e of entries) {
       const s = stateOf(m, e);
       if (!s) continue;
+      const u = s.state.toUpperCase();
+      s.state = spelling.get(u) ?? (spelling.set(u, s.state), s.state);
       const t = timeKey(e);
       if (t == null) continue;
       if (t > last) last = t;

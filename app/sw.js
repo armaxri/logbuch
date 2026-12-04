@@ -1,7 +1,9 @@
 // Offline use of the installed app: the page and its files come from the network when possible (so a new version
 // shows up at once) and from the cache otherwise. Logs never pass through here – they are read from disk.
 const CACHE = 'logbuch-__VERSION__';
-const FILES = ['./', './index.html', './app.js', './app.css', './icon.svg', './icon-maskable.svg', './manifest.webmanifest'];
+const FILES = ['./', './index.html', './app.js', './app.css', './icon.svg', './icon-maskable.svg', './manifest.webmanifest',
+  // the examples of the start page, so "Try an example" works offline too
+  './examples/gateway.log', './examples/gateway.config.json', './examples/mixed.log'];
 
 self.addEventListener('install', (ev) => {
   ev.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

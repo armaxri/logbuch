@@ -25,11 +25,11 @@ describe('package.json contributions', () => {
   const c = pkg.contributes;
   it('offers .txt in the explorer and in the custom editor selector', () => {
     expect(c.customEditors[0].selector.map((s) => s.filenamePattern)).toContain('*.txt');
-    expect(c.menus['explorer/context'].find((m) => m.command === 'logbuch.open')!.when).toContain('txt');
+    expect((c.menus['logbuch.explorer'] as { command: string; when: string }[]).find((m) => m.command === 'logbuch.open')!.when).toContain('txt');
   });
   it('offers merge and side by side for archives and rotated parts', () => {
     for (const cmd of ['logbuch.openMerged', 'logbuch.openSideBySide']) {
-      const when = c.menus['explorer/context'].find((m) => m.command === cmd)!.when;
+      const when = (c.menus['logbuch.explorer'] as { command: string; when: string }[]).find((m) => m.command === cmd)!.when;
       const rx = new RegExp(/=~ \/(.*)\/$/.exec(when)![1]);
       for (const f of ['a.log', 'a.txt', 'a.gz', 'a.zip', 'a.tgz', 'a.tar', 'app.log.1', 'app.log.2.gz']) expect(rx.test(f), `${cmd} ${f}`).toBe(true);
       expect(rx.test('a.ts')).toBe(false);

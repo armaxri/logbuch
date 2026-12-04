@@ -3,3 +3,6 @@ build.mjs
 tsconfig.json
 **/*.map
 node_modules/**
+test/**
+vitest*
+**/*.test.ts

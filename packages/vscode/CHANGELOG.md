@@ -1,0 +1,20 @@
+# Changelog
+
+## Unreleased
+
+- Works in Restricted Mode (untrusted folders) and virtual workspaces: logs are shown; decoders and `$ command` streams stay disabled until the folder is trusted. Trusting the folder loads decoders right away.
+- **Record Stream to File…** writes every line of a live stream to a file, beyond the line limit; a status bar entry shows the stream and the recording.
+- **Export…** asks which lines (visible, selected, all) and in which form (raw, as shown, JSON, optionally redacted). Exports start in the workspace folder for streams, say when the export was redacted, when lines were dropped by the line limit, and report write errors.
+- Large local files (above 64 MB) are read as a stream; only the last `maxLines` lines are loaded.
+- Merged, side-by-side, rotated, file and stream panels come back after a reload (streams reconnect only after asking).
+- Calmer UI: shorter command titles, an Explorer submenu **Logbuch**, Toggle Log View and Reopen as Text in the editor title, commands that need a log hidden without one, settings in a useful order, the Line details view only when `logbuch.details` is `panel`, one notification per configuration error, and watch notifications with **Show** and **Mute**.
+- Keybindings only act while a Logbuch editor has the focus; Go to Line or Time is `Ctrl+G` on macOS too (like VS Code's Go to Line).
+- Settings that depend on the log can be set per folder; recent streams are only kept in the user settings.
+- Use as Default Editor also covers rotated parts (`*.log.*`); decoder paths in `.vscode/logbuch.json` are relative to the workspace folder.
+- High-contrast themes: active toggles and selection follow the contrast colours.
+- JSON schema: descriptions for all keys; unknown top-level keys are flagged.
+- Marketplace: icon, README, this changelog.
+
+## 0.1.0
+
+- First version: custom editor for `*.log`, `*.txt` and archives, follow, merged and side-by-side logs, live streams, exports and reports, `logbuch.config.json` with JSON schema.

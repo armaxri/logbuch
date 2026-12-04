@@ -12,42 +12,48 @@
 </head>
 <body>
 <header class="bar">
-  <button id="home" class="brand" title="Start page: open a log, recent logs" aria-pressed="true"><span aria-hidden="true">⚓</span> Logbuch</button>
-  <button id="openBtn" aria-haspopup="menu" aria-expanded="false">Open ▾</button>
+  <button id="home" class="brand" title="Start page: open a log, recent logs" aria-label="Logbuch – start page"><span aria-hidden="true">⚓</span><span class="lbl"> Logbuch</span></button>
+  <button id="openBtn" aria-haspopup="menu" aria-expanded="false" hidden>Open ▾</button>
   <span id="title" class="title"></span>
-  <span id="status" class="status" role="status" hidden></span>
-  <span class="grow"></span>
+  <span id="live" class="live" role="group" aria-label="Live stream connection" hidden>
+    <span id="liveRec" class="rec" hidden></span>
+    <button id="liveStop" title="Stop the stream – the lines received so far stay"><span aria-hidden="true">■</span><span class="lbl"> Stop</span></button>
+  </span>
   <label class="follow" hidden title="Show lines added to the file while it is open"><input id="follow" type="checkbox" checked> Follow file</label>
-  <button id="shareBtn" title="Copy a link to this view (search, filters, time range)">Share link</button>
-  <button id="sessionBtn" title="Save log, filters, bookmarks, notes and configuration in one file">Save session</button>
-  <button id="configBtn" aria-haspopup="menu" aria-expanded="false" title="Formats, watches, charts and views saved in this browser">Configuration ▾</button>
-  <a class="help" href="https://github.com/armaxri/logbuch#readme" target="_blank" rel="noopener" title="Documentation on GitHub">Help</a>
+  <span id="status" class="status" role="status"></span>
+  <span class="grow"></span>
+  <button id="shareBtn" aria-haspopup="menu" aria-expanded="false" hidden title="Send this log or this view to someone">Share ▾</button>
+  <button id="configBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Settings" title="Settings: formats, watches, charts and views saved in this browser"><span class="lbl">Settings </span><span aria-hidden="true">⚙</span></button>
+  <button id="helpBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Help" title="Help: keyboard shortcuts and documentation"><span class="lbl">Help </span><span aria-hidden="true">?</span></button>
 </header>
 
 <main>
   <logbuch-viewer hidden></logbuch-viewer>
+  <div id="waiting" class="waiting" hidden><div class="card-box" role="status"><p id="waitingText"></p><p class="acts"><button id="waitRetry" class="primary-btn" hidden>Retry</button> <button id="waitEdit">Edit address</button> <button id="waitStop">Stop</button></p></div></div>
 
   <section id="start" class="start" aria-labelledby="startTitle">
+    <div id="startNotes" class="notes"></div>
     <div class="intro">
       <h1 id="startTitle">Look into a log</h1>
-      <p>Filter, search, chart and compare log files right here. Nothing is uploaded – logs, settings and notes stay in this browser.</p>
+      <p>Nothing is uploaded – logs, settings and notes stay in this browser.</p>
     </div>
-    <div class="cards">
-      <button id="startOpen" class="card"><span class="ic" aria-hidden="true">📂</span><b>Open files</b><span>.log, .txt, .gz, .zip, .tar – or drop them anywhere</span></button>
-      <button id="startPaste" class="card"><span class="ic" aria-hidden="true">📋</span><b>Paste a log</b><span>Lines from a chat, a ticket or a terminal (Ctrl/⌘ V)</span></button>
-      <button id="startUrl" class="card"><span class="ic" aria-hidden="true">🌐</span><b>Open from URL</b><span>A log on a web server</span></button>
-      <button id="startStream" class="card"><span class="ic" aria-hidden="true">📡</span><b>Live stream</b><span>WebSocket or Server-Sent Events</span></button>
+    <button id="startOpen" class="card primary"><span class="ic" aria-hidden="true">📂</span><b>Open log files</b><span>or drop them anywhere · .log .txt .gz .zip .tar · saved sessions (.logbuch.json)</span></button>
+    <div class="ways">
+      <button id="startPaste" class="way"><span class="ic" aria-hidden="true">📋</span><b>Paste a log</b><span>Ctrl/⌘ V</span></button>
+      <button id="startUrl" class="way"><span class="ic" aria-hidden="true">🌐</span><b>From a URL…</b><span>a log on a web server</span></button>
+      <button id="startStream" class="way"><span class="ic" aria-hidden="true">📡</span><b>Live stream…</b><span>WebSocket or Server-Sent Events</span></button>
     </div>
     <section id="recent" class="recent" hidden aria-labelledby="recentTitle">
       <h2 id="recentTitle">Recent logs <button id="forgetAll" class="link">Forget all</button></h2>
       <ul id="recentList"></ul>
     </section>
-    <p class="examples">No log at hand? Try an example: <button id="exGateway" class="link">IoT gateway with charts and states</button> · <button id="exMixed" class="link">many built-in formats</button></p>
+    <p class="examples">New here? Try an example: <button id="exGateway" class="link">IoT gateway (charts &amp; states)</button> · <button id="exMixed" class="link">many log formats</button></p>
   </section>
 </main>
 
+<div id="msg" class="toast" role="status" aria-live="polite" aria-atomic="true"><span id="msgText"></span><span id="msgActs" class="acts"></span><button type="button" id="msgClose" class="x" aria-label="Dismiss message" title="Dismiss">✕</button></div>
 <div id="menu" class="menu" role="menu" hidden></div>
-<dialog id="dlg" aria-labelledby="dlgTitle"><form method="dialog"><h2 id="dlgTitle"></h2><div id="dlgBody"></div><div id="dlgFoot"></div></form></dialog>
+<dialog id="dlg" aria-labelledby="dlgTitle"><form method="dialog"><div class="dlg-head"><h2 id="dlgTitle"></h2><button type="button" id="dlgClose" class="x" aria-label="Close" title="Close (Esc)">✕</button></div><div id="dlgBody"></div><div id="dlgFoot"></div></form></dialog>
 <div class="dropzone" aria-hidden="true">Drop log files to open them</div>
 <script src="app.js"></script>
 </body>

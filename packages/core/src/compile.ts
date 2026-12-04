@@ -1,4 +1,5 @@
 import { levelAlias, mergeLevels } from './levels';
+import { isValidZone } from './time';
 import type {
   CompiledFormat, CompiledMapping, FormatDefinition, LevelDefinition, LogbuchConfig,
   MappingSet, Variant,
@@ -121,7 +122,7 @@ function validateFormat(def: FormatDefinition, custom: boolean) {
 
 function compileFormat(def: FormatDefinition, slot: FormatSlot, config: LogbuchConfig, levels: LevelDefinition[], names: Record<string, string>): CompiledFormat {
   const variant = slot.variant as 'plain' | 'emoji';
-  const re = (src: string, flags = def.flags ?? '') => {
+  const re = (src: string, flags = (def.flags ?? '').replace(/[gy]/g, '')) => {
     try { return new RegExp(src, flags); } catch (e) { throw new Error(`Format "${def.id}": invalid regex ${src} – ${(e as Error).message}`); }
   };
   const gm = config.mappings ?? {};
@@ -163,6 +164,13 @@ function compileFormat(def: FormatDefinition, slot: FormatSlot, config: LogbuchC
 export function compileConfig(config: LogbuchConfig, builtins: FormatDefinition[] = []): CompiledConfig {
   const levels = mergeLevels(config.extraLevels);
   const def = config.defaultVariant ?? 'emoji';
+  // a typo in a zone would otherwise read every time silently as UTC
+  const zone = (what: string, z: string | undefined, extra: string[] = []) => {
+    if (z != null && !extra.includes(z.toLowerCase()) && !isValidZone(z)) throw new Error(`${what}: unknown time zone "${z}" (use UTC, local or an IANA zone like Europe/Berlin)`);
+  };
+  zone('time.sourceTimeZone', config.time?.sourceTimeZone);
+  zone('time.display', config.time?.display, ['source']);
+  for (const f of config.formats ?? []) zone(`Format "${f.id}" timeZone`, f.timeZone);
   const slots: FormatSlot[] = [
     ...(config.formats ?? []).map((f, i) => ({ def: f, custom: true, index: i, variant: f.variant ?? def })),
     ...builtins.map((f, i) => ({ def: f, custom: false, index: i, variant: config.builtins?.[f.id] ?? def })),
@@ -187,7 +195,7 @@ export function compileConfig(config: LogbuchConfig, builtins: FormatDefinition[
     formats,
     levels,
     levelOrder: levels.map((l) => l.id),
-    highlights: (config.highlights ?? []).map((h) => ({ field: h.field, re: new RegExp(h.regex, h.flags ?? ''), background: h.background })),
+    highlights: (config.highlights ?? []).map((h) => ({ field: h.field, re: new RegExp(h.regex, (h.flags ?? '').replace(/[gy]/g, '')), background: h.background })),
     maxLines: config.maxLines ?? 200_000,
     sourceTimeZone: config.time?.sourceTimeZone ?? 'UTC',
     year: config.time?.year ?? new Date().getFullYear(),

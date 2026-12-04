@@ -1,7 +1,10 @@
 import * as vscode from 'vscode';
+import { randomBytes } from 'node:crypto';
 import type { EntryDetail } from '@logbuch/web';
 import { jsonTreeHtml } from '../../web/src/jsontree';
 
+/** JSON for an inline script: `</script>` (or `<!--`) in a log line must not end the script element. */
+const scriptJson = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
 /** "Line details" view in the bottom panel, next to the terminal. */
@@ -15,7 +18,7 @@ export class DetailsViewProvider implements vscode.WebviewViewProvider {
 
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
-    view.webview.options = { enableScripts: true };
+    view.webview.options = { enableScripts: true, localResourceRoots: [] };
     view.webview.onDidReceiveMessage((m: { type: string; text?: string }) => {
       if (m.type === 'copy' && m.text != null) {
         vscode.env.clipboard.writeText(m.text);
@@ -41,7 +44,7 @@ export class DetailsViewProvider implements vscode.WebviewViewProvider {
 
   private render() {
     if (!this.view) return;
-    const nonce = Math.random().toString(36).slice(2);
+    const nonce = randomBytes(16).toString('hex');
     const d = this.last;
     const body = !d
       ? '<p class="muted">Select a line in a Logbuch editor to see its details here.</p>'
@@ -75,7 +78,7 @@ pre{white-space:pre-wrap;word-break:break-all;background:var(--vscode-textCodeBl
 </style></head><body>${body}
 <script nonce="${nonce}">
 const vscode = acquireVsCodeApi();
-const raw = ${JSON.stringify(d?.raw ?? '')}, json = ${JSON.stringify(json)};
+const raw = ${scriptJson(d?.raw ?? '')}, json = ${scriptJson(json)};
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.copy) vscode.postMessage({ type: 'copy', text: b.dataset.copy === 'json' ? json : raw });

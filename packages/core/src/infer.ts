@@ -227,6 +227,20 @@ export function inferFormat(lines: string[], options: { id?: string; name?: stri
     for (const l of sample) for (const re of res) { const v = re.exec(l)?.groups?.[group]; if (v != null) { out.add(v); break; } }
     return out;
   };
+  // without a time the level is all there is: most matched lines must have a real level word there, else prose
+  // (“Error loading config” among other sentences) would make every first word a level
+  if (!patterns.some((p) => p.includes('(?<time>'))) {
+    const res = patterns.map((p) => new RegExp(p));
+    let matched = 0, real = 0;
+    for (const l of sample) for (const re of res) {
+      const m = re.exec(l);
+      if (!m) continue;
+      matched++;
+      if (m.groups?.level != null && LEVEL_WORD.test(m.groups.level)) real++;
+      break;
+    }
+    if (real < matched * 0.5) return null;
+  }
   // several one-letter columns (verbosity and level …): the level is the one with the most level letters
   const levelScore = (g: string) => [...valuesOf(g)].filter((v) => LEVEL_WORD.test(v)).length;
   const groups = [...new Set(patterns.join(' ').match(/\(\?<(\w+)>/g)?.map((g) => g.slice(3, -1)) ?? [])];

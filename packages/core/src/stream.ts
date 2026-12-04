@@ -23,23 +23,32 @@ export interface LogSource {
 
 /** Splits text chunks into lines, keeping an unfinished line until more data arrives. */
 export class LineSplitter {
-  private buffer = '';
+  /** Pieces of the unfinished line; joined only once its newline arrives (linear for long lines). */
+  private parts: string[] = [];
 
   push(chunk: string): string[] {
-    this.buffer += chunk;
-    const parts = this.buffer.split(/\r?\n/);
-    this.buffer = parts.pop() ?? '';
-    return parts;
+    if (chunk.indexOf('\n') < 0) {
+      if (chunk) this.parts.push(chunk);
+      return [];
+    }
+    const text = this.parts.length ? this.parts.join('') + chunk : chunk;
+    const lines = text.split(/\r?\n/);
+    const rest = lines.pop() ?? '';
+    this.parts = rest ? [rest] : [];
+    return lines;
   }
 
   /** Return any unfinished line and clear the buffer. */
   flush(): string[] {
-    const rest = this.buffer;
-    this.buffer = '';
+    const rest = this.pending;
+    this.parts = [];
     return rest ? [rest] : [];
   }
 
-  get pending(): string { return this.buffer; }
+  get pending(): string {
+    if (this.parts.length > 1) this.parts = [this.parts.join('')];
+    return this.parts[0] ?? '';
+  }
 }
 
 export interface WebSocketSourceOptions {
@@ -166,21 +175,27 @@ export function connectSource(
   let batch: string[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   const interval = options.intervalMs ?? 100;
+  // Never spread unbounded arrays into push(): V8 throws RangeError above ~120k arguments.
+  const add = (lines: string[]) => {
+    if (!lines.length) return;
+    if (!batch.length) { batch = lines.slice(); return; }
+    for (let i = 0; i < lines.length; i++) batch.push(lines[i]);
+  };
   const schedule = () => {
     if (timer) return;
     timer = setTimeout(() => { timer = undefined; const b = batch; batch = []; if (b.length) onLines(b); }, interval);
   };
   const stop = source.start({
     lines(lines) {
-      const pending = splitter.flush();
-      batch.push(...pending, ...lines);
+      add(splitter.flush());
+      add(lines);
       schedule();
     },
-    text(chunk) { batch.push(...splitter.push(chunk)); schedule(); },
+    text(chunk) { add(splitter.push(chunk)); schedule(); },
     status(s, d) {
-      if (s === 'closed') { batch.push(...splitter.flush()); schedule(); }
+      if (s === 'closed') { add(splitter.flush()); schedule(); }
       options.onStatus?.(s, d);
     },
   });
-  return () => { stop(); clearTimeout(timer); const b = [...batch, ...splitter.flush()]; batch = []; if (b.length) onLines(b); };
+  return () => { stop(); clearTimeout(timer); add(splitter.flush()); const b = batch; batch = []; if (b.length) onLines(b); };
 }

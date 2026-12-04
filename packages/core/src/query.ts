@@ -1,16 +1,28 @@
 import { levelAlias } from './levels';
 import { wallToEpoch } from './time';
-import type { CompareOp, QueryTerm } from './types';
+import type { CompareOp, QueryTerm, SearchOptions } from './types';
 
 export interface ParsedQuery {
   /** Terms that act as filters; all of them must hold (a term with `any` is an OR group). */
   terms: QueryTerm[];
-  /** Remaining free text, used as highlighting search (joined with spaces). */
+  /** Remaining free text, used as highlighting search (the words joined with spaces). */
   free: string;
+  /**
+   * The free words and quoted phrases outside groups, each on its own: a line matches the search when it contains
+   * every one of them (`mqtt timeout` finds “mqtt keepalive timeout”); each is highlighted. Pass them on as
+   * `SearchOptions.words` (see `querySearch`).
+   */
+  words: string[];
   /** `/regex/` given without field: used as search regex. */
   freeRegex: RegExp | null;
   /** Syntax errors. When there are any, callers should not filter with `terms` but show the first error. */
   errors: string[];
+  /**
+   * Notes on how a part of the query was read, where it may not be what the user meant (the query is still applied):
+   * e.g. `client.c:46` searched as text because there is no field `client.c`, lowercase `or` read as OR,
+   * lowercase `not` searched as a word. Show them next to the search box.
+   */
+  hints: string[];
   /** Times without a date (`time:>09:12`) that were resolved to `options.day`: the term text and the epoch ms. */
   resolvedTimes: { text: string; time: number }[];
 }
@@ -32,12 +44,20 @@ export interface ParseQueryOptions {
 
 type Tok =
   | { t: '(' ; neg: boolean; pos: number }
-  | { t: ')' | 'OR'; pos: number }
-  | { t: 'term'; neg: boolean; field?: string; op?: CompareOp; value: string; quoted: boolean; pos: number };
+  | { t: ')' | 'NOT'; pos: number }
+  | { t: 'OR' | 'AND'; pos: number; word: string }
+  /** Loki-style line filter: `|= "text"`, `!= "text"`, `|~ "regex"`, `!~ "regex"` */
+  | { t: 'pipe'; neg: boolean; regex: boolean; pos: number; word: string }
+  | { t: 'term'; neg: boolean; field?: string; op?: CompareOp; value: string; quoted: boolean; pos: number; raw: string };
+type TermTok = Extract<Tok, { t: 'term' }>;
 
 const TERM = /(-)?(?:([\w.@-]+):)?(>=|<=|>|<)?("(?:[^"\\]|\\.)*"|\/(?:[^/\\]|\\.)+\/[a-z]*|[^\s"]+)/y;
+const PIPE = /(\|=|!=|\|~|!~)/y;
 
-function unquote(s: string) { return s.startsWith('"') ? s.slice(1, -1).replace(/\\"/g, '"') : s; }
+/** Fields that exist without a format naming them. */
+const BUILTIN_FIELDS = new Set(['time', 'level', 'msg', 'fmt', 'pattern']);
+
+function unquote(s: string) { return s.startsWith('"') ? s.slice(1, -1).replace(/\\(["\\])/g, '$1') : s; }
 
 function lex(input: string, errors: string[]): Tok[] {
   const out: Tok[] = [];
@@ -47,6 +67,9 @@ function lex(input: string, errors: string[]): Tok[] {
     if (/\s/.test(c)) { i++; continue; }
     if (c === '(' || (c === '-' && input[i + 1] === '(')) { out.push({ t: '(', neg: c === '-', pos: i }); i += c === '-' ? 2 : 1; continue; }
     if (c === ')') { out.push({ t: ')', pos: i }); i++; continue; }
+    PIPE.lastIndex = i;
+    const pm = PIPE.exec(input);
+    if (pm) { out.push({ t: 'pipe', neg: pm[1][0] === '!', regex: pm[1][1] === '~', pos: i, word: pm[1] }); i += 2; continue; }
     TERM.lastIndex = i;
     const m = TERM.exec(input);
     if (!m) {
@@ -68,8 +91,11 @@ function lex(input: string, errors: string[]): Tok[] {
     }
     if (op && !field) { value = op + value; op = undefined; }
     if (field && !op && !quoted && /^[<>]=?$/.test(value)) { op = value as CompareOp; value = ''; }
-    if (!field && !neg && !quoted && !op && value === 'OR') out.push({ t: 'OR', pos: i });
-    else if (!(!field && !neg && !quoted && value === 'AND')) out.push({ t: 'term', neg: !!neg, field, op: op as CompareOp | undefined, value, quoted, pos: i });
+    const bare = !field && !neg && !quoted && !op;
+    if (bare && /^(?:OR|or|\|\|)$/.test(value)) out.push({ t: 'OR', pos: i, word: value });
+    else if (bare && /^(?:AND|and|&&)$/.test(value)) out.push({ t: 'AND', pos: i, word: value });
+    else if (bare && value === 'NOT') out.push({ t: 'NOT', pos: i });
+    else out.push({ t: 'term', neg: !!neg, field, op: op as CompareOp | undefined, value, quoted, pos: i, raw: neg ? all.slice(1) : all });
     i += all.length;
   }
   return out;
@@ -92,7 +118,9 @@ export function parseQueryTime(text: string, zone = 'UTC'): { tod: number } | { 
   m = DATE_Q.exec(text);
   if (!m) return null;
   const parts = [+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0), ms3(m[7])] as const;
-  if (parts[1] > 11 || parts[2] < 1 || parts[2] > 31 || parts[3] > 23 || parts[4] > 59 || parts[5] > 59) return null;
+  if (parts[1] < 0 || parts[1] > 11 || parts[2] < 1 || parts[3] > 23 || parts[4] > 59 || parts[5] > 59) return null;
+  // no Feb 30 (Date.UTC would roll it over into March)
+  if (parts[2] > new Date(Date.UTC(parts[0], parts[1] + 1, 0)).getUTCDate()) return null;
   if (m[8]) {
     const off = m[8].toUpperCase() === 'Z' ? 0 : (() => { const o = /^([+-])(\d{2}):?(\d{2})$/.exec(m![8])!; return (o[1] === '-' ? -1 : 1) * (+o[2] * 60 + +o[3]) * 60000; })();
     return { time: Date.UTC(...parts) - off };
@@ -104,32 +132,60 @@ export function parseQueryTime(text: string, zone = 'UTC'): { tod: number } | { 
  * Parse the search box query language.
  *
  *   level:error              field equals (case-insensitive, also matches the mapped text)
- *   app:mqtt,net             any of several values
+ *   app:mqtt,net             any of several values (`msg:"a,b"` in quotes: one value with a comma)
  *   thread:worker-*          wildcard
- *   -level:debug             exclude
+ *   -level:debug             exclude; also `NOT level:debug`
  *   file:/client\.c$/        regex on a field
  *   status:>=500             numeric comparison (> >= < <=); `level:>=warn` follows the level order,
  *   time:>09:12:30           `time:` compares clock times or dates (`time:<2026-11-13T09:13`)
- *   a OR b, ( … ), -( … )    alternatives and groups (terms side by side must all hold)
+ *   a OR b, ( … ), -( … )    alternatives and groups (terms side by side must all hold); `or`, `and`, `NOT ( … )`
  *   -"queue full"            hide lines containing the text
- *   timeout  "two words"     free text → highlighted search (inside groups: the line must contain it)
+ *   |= "text"  != "text"     Loki-style line filters (`|~ "re"`, `!~ "re"`): keep / hide lines with the text
+ *   timeout  "two words"     free text → highlighted search; several words: a line matches when it contains all of
+ *                            them (inside groups: the line must contain it)
  *
- * `fields` maps lowercase aliases (labels) to field names.
+ * `fields` maps lowercase aliases (labels and known field names, see `LogStore.fieldAliases`) to field names.
+ * `09:12:30` and URLs are always free text; with `fields`, so is a dotted name no line has (`client.c:46`), and an
+ * unknown plain name (`levle:error`) stays a field term with a hint in `hints`.
  */
 export function parseQuery(input: string, fields: Record<string, string> = {}, options: ParseQueryOptions = {}): ParsedQuery {
   const errors: string[] = [];
+  const hints: string[] = [];
+  const hint = (h: string) => { if (!hints.includes(h)) hints.push(h); };
   const toks = lex(input, errors);
   const levels = options.levels?.map((l) => l.toUpperCase());
   const resolvedTimes: { text: string; time: number }[] = [];
+  const fieldInfo = Object.keys(fields).length > 0;
+  const targets = new Set(Object.values(fields).map((f) => f.toLowerCase()));
+  const knownField = (name: string) => {
+    const l = name.toLowerCase();
+    return !fieldInfo || l in fields || targets.has(l) || BUILTIN_FIELDS.has(l);
+  };
   let p = 0;
 
-  const termOf = (tk: Extract<Tok, { t: 'term' }>): Item | null => {
-    const { neg, op, quoted } = tk;
+  /** Is `name:value` meant as a field term? Not for clock times, URLs and (with field info) unknown dotted names. */
+  const isFieldTerm = (tk: TermTok): boolean => {
+    const name = tk.field!;
+    if (/^\d/.test(name)) return false;
+    if (!tk.op && !tk.quoted && tk.value.startsWith('//')) return false;
+    if (knownField(name)) return true;
+    // `client.c:46`, `Foo.java:12`: a dotted name that no line has is a location, not a nested field
+    if (name.includes('.')) { hint(`“${tk.raw}” is searched as text – no line has a field “${name}”`); return false; }
+    hint(`No line has a field “${name}” – write "${tk.raw}" in quotes to search it as text`);
+    return true;
+  };
+
+  const termOf = (tk: TermTok, neg: boolean): Item | null => {
+    const { op, quoted } = tk;
+    if (tk.field && !isFieldTerm(tk)) {
+      const text = tk.raw;
+      return neg ? { term: { text, negate: true } } : { free: text };
+    }
     const isRegex = !quoted && tk.value.length > 2 && /^\/.*\/[a-z]*$/.test(tk.value);
     let regex: RegExp | undefined;
     if (isRegex) {
       const last = tk.value.lastIndexOf('/');
-      try { regex = new RegExp(tk.value.slice(1, last), tk.value.slice(last + 1).replace('g', '') || 'i'); }
+      try { regex = new RegExp(tk.value.slice(1, last), tk.value.slice(last + 1).replace(/[gy]/g, '') || 'i'); }
       catch (e) { errors.push(`${tk.value}: ${(e as Error).message}`); return null; }
     }
     const value = unquote(tk.value);
@@ -157,62 +213,120 @@ export function parseQuery(input: string, fields: Record<string, string> = {}, o
         return { term: { field, op, num, negate: neg } };
       }
       if (regex) return { term: { field, regex, negate: neg } };
-      const values = value.split(',').filter(Boolean);
-      if (!values.length) { errors.push(`${tk.field}: needs a value`); return null; }
+      // a quoted value is one value, also with commas: `msg:"a,b"`
+      const values = quoted ? [value] : value.split(',').filter(Boolean);
+      if (!values.length || (quoted && !value)) { errors.push(`${tk.field}: needs a value`); return null; }
       return { term: { field, values, negate: neg } };
     }
     if (neg) return { term: regex ? { regex, negate: true } : { text: value, negate: true } };
     return regex ? { freeRegex: regex } : { free: value };
   };
 
+  /** `|= "text"` and friends: always a filter on the whole line. */
+  const pipeOf = (pipe: Extract<Tok, { t: 'pipe' }>, tk: TermTok, neg: boolean): Item | null => {
+    if (tk.field || tk.op || tk.neg) { errors.push(`${pipe.word} needs a text in quotes after it, e.g. ${pipe.word} "timeout"`); return null; }
+    const negate = pipe.neg !== neg;
+    if (!pipe.regex) return { term: { text: unquote(tk.value), negate } };
+    const isRegex = !tk.quoted && /^\/.*\/[a-z]*$/.test(tk.value) && tk.value.length > 2;
+    const src = isRegex ? tk.value.slice(1, tk.value.lastIndexOf('/')) : unquote(tk.value);
+    try { return { term: { regex: new RegExp(src, 'i'), negate } }; }
+    catch (e) { errors.push(`${pipe.word} ${tk.value}: ${(e as Error).message}`); return null; }
+  };
+
   const asTerm = (it: Item): QueryTerm => ('term' in it ? it.term : 'free' in it ? { text: it.free, negate: false } : { regex: it.freeRegex, negate: false });
+
+  /** A keyword in lowercase (`or`, `and`) at the edge of the query or a group is a plain word. */
+  const wordTok = (tk: Extract<Tok, { t: 'OR' | 'AND' }>): TermTok => ({ t: 'term', neg: false, value: tk.word, quoted: false, pos: tk.pos, raw: tk.word });
+  const operandAfter = (q: number) => { const n = toks[q]; return !!n && n.t !== ')' && n.t !== 'OR' && n.t !== 'AND'; };
 
   /** Alternatives, each a list of items that must all hold. */
   const parseOr = (depth: number): Item[][] => {
     const branches: Item[][] = [[]];
+    /** A `NOT` waits for its term or group. */
+    let not = false;
+    let pipe: Extract<Tok, { t: 'pipe' }> | null = null;
+    const dangling = () => {
+      if (not) { errors.push('NOT needs a term or a group after it, e.g. NOT level:debug'); not = false; }
+      if (pipe) { errors.push(`${pipe.word} needs a text in quotes after it, e.g. ${pipe.word} "timeout"`); pipe = null; }
+    };
     while (p < toks.length) {
-      const tk = toks[p];
+      let tk = toks[p];
       if (tk.t === ')') {
         if (depth === 0) { errors.push('Unexpected ")" – no group is open'); p++; continue; }
         break;
       }
+      const cur = branches[branches.length - 1];
+      if ((tk.t === 'OR' || tk.t === 'AND') && tk.word !== tk.word.toUpperCase() && (!cur.length || not || pipe || !operandAfter(p + 1))) tk = wordTok(tk);
       p++;
+      if (tk.t === 'AND') { if (not || pipe) dangling(); continue; }
       if (tk.t === 'OR') {
-        if (!branches[branches.length - 1].length) errors.push('OR needs a term on both sides');
+        dangling();
+        if (!cur.length) errors.push('OR needs a term on both sides');
+        if (tk.word === 'or') hint('“or” is read as OR – write "or" in quotes to search the word');
         branches.push([]);
         continue;
       }
+      if (tk.t === 'NOT') {
+        if (pipe) dangling();
+        not = !not;
+        continue;
+      }
+      if (tk.t === 'pipe') {
+        if (pipe) dangling();
+        pipe = tk;
+        continue;
+      }
+      const neg = not;
+      not = false;
       if (tk.t === '(') {
+        if (pipe) dangling();
         const sub = parseOr(depth + 1);
         if (toks[p]?.t === ')') p++; else errors.push('Missing ")" – a group is not closed');
         const subTerms = sub.filter((b) => b.length).map((b) => b.map(asTerm));
         if (!subTerms.length) { errors.push('Empty group "()"'); continue; }
-        const cur = branches[branches.length - 1];
-        if (subTerms.length === 1 && !tk.neg) for (const t of subTerms[0]) cur.push({ term: t });
-        else cur.push({ term: { any: subTerms, negate: tk.neg } });
+        const groupNeg = tk.neg !== neg;
+        if (subTerms.length === 1 && !groupNeg) for (const t of subTerms[0]) cur.push({ term: t });
+        else cur.push({ term: { any: subTerms, negate: groupNeg } });
         continue;
       }
-      const it = tk.t === 'term' ? termOf(tk) : null;
-      if (it) branches[branches.length - 1].push(it);
+      if (tk.t !== 'term') continue;
+      if (!tk.field && !tk.neg && !tk.quoted && tk.value === 'not' && !neg && !pipe && operandAfter(p)) {
+        hint('“not” is searched as a word – write NOT (or -term) to exclude');
+      }
+      let it: Item | null;
+      if (pipe) { it = pipeOf(pipe, tk, neg); pipe = null; }
+      else it = termOf(tk, tk.neg !== neg);
+      if (it) cur.push(it);
     }
+    dangling();
     if (branches.length > 1 && !branches[branches.length - 1].length) errors.push('OR needs a term on both sides');
     return branches;
   };
 
   const branches = parseOr(0).filter((b) => b.length);
   const terms: QueryTerm[] = [];
-  const free: string[] = [];
+  const words: string[] = [];
   let freeRegex: RegExp | null = null;
   if (branches.length === 1) {
     for (const it of branches[0]) {
       if ('term' in it) terms.push(it.term);
-      else if ('free' in it) free.push(it.free);
+      else if ('free' in it) words.push(it.free);
       else freeRegex = it.freeRegex;
     }
   } else if (branches.length > 1) {
     terms.push({ any: branches.map((b) => b.map(asTerm)), negate: false });
   }
-  return { terms, free: free.join(' '), freeRegex, errors, resolvedTimes };
+  return { terms, free: words.join(' '), words, freeRegex, errors, hints, resolvedTimes };
+}
+
+/**
+ * The search options for the free text of a parsed query: its `/regex/`, else its words (a line matches when it
+ * contains all of them). `base` carries the toggles (match case, whole word, regex).
+ */
+export function querySearch<T extends SearchOptions>(pq: ParsedQuery, base: T): T & SearchOptions {
+  if (pq.errors.length) return { ...base, query: '', words: undefined };
+  if (pq.freeRegex) return { ...base, query: pq.freeRegex.source, regex: true, caseSensitive: !pq.freeRegex.flags.includes('i'), words: undefined };
+  return { ...base, query: pq.free, words: pq.words.length > 1 ? pq.words : undefined };
 }
 
 /** What a parsed query does: filter lines, highlight free text, or both – for hints next to the search box. */

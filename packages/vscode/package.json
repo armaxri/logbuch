@@ -1,11 +1,20 @@
 {
   "name": "logbuch-vscode",
   "displayName": "Logbuch – Log Viewer",
-  "description": "Configurable log viewer for .log files: built-in formats, custom regex formats, filters, mappings and live tail.",
+  "description": "Log viewer for VS Code: open .log files as a filterable table, follow them live, merge logs by time, connect to streams and export – with built-in and custom formats.",
   "version": "0.1.0",
   "publisher": "armaxri",
   "license": "MIT",
   "private": true,
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#161b22",
+    "theme": "dark"
+  },
+  "homepage": "https://armaxri.github.io/logbuch/",
+  "bugs": {
+    "url": "https://github.com/armaxri/logbuch/issues"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/armaxri/logbuch"
@@ -20,19 +29,39 @@
   "keywords": [
     "log",
     "log viewer",
+    "logs",
     "syslog",
     "logfmt",
-    "tail"
+    "tail",
+    "json lines",
+    "jsonl",
+    "logcat",
+    "access log",
+    "live",
+    "websocket"
   ],
   "main": "./dist/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In Restricted Mode Logbuch shows logs, but does not load decoders from the workspace and does not run `$ command` streams.",
+      "restrictedConfigurations": [
+        "logbuch.config",
+        "logbuch.recentStreams",
+        "logbuch.commandRestart"
+      ]
+    },
+    "virtualWorkspaces": {
+      "supported": "limited",
+      "description": "Logs on virtual file systems are shown and polled; decoders and `$ command` streams need a local or remote file system."
+    }
+  },
   "activationEvents": [
-    "onCommand:logbuch.openFile",
-    "onCommand:logbuch.toggle",
-    "onCommand:logbuch.openMerged",
-    "onCommand:logbuch.openRotated",
-    "onCommand:logbuch.openSideBySide",
-    "onView:logbuch.details",
-    "onCommand:logbuch.connect"
+    "onWebviewPanel:logbuch.viewer.file",
+    "onWebviewPanel:logbuch.viewer.merged",
+    "onWebviewPanel:logbuch.viewer.split",
+    "onWebviewPanel:logbuch.viewer.rotated",
+    "onWebviewPanel:logbuch.viewer.live"
   ],
   "contributes": {
     "customEditors": [
@@ -68,13 +97,14 @@
     "commands": [
       {
         "command": "logbuch.open",
-        "title": "Open with Logbuch",
+        "title": "Open in Log View",
         "category": "Logbuch"
       },
       {
         "command": "logbuch.toggle",
-        "title": "Toggle Log View (Text ↔ Logbuch)",
-        "category": "Logbuch"
+        "title": "Toggle Log View",
+        "category": "Logbuch",
+        "icon": "$(list-flat)"
       },
       {
         "command": "logbuch.reopenAsText",
@@ -83,103 +113,129 @@
         "icon": "$(file-text)"
       },
       {
-        "command": "logbuch.setDefault",
-        "title": "Use Logbuch as default editor for .log files",
-        "category": "Logbuch"
-      },
-      {
-        "command": "logbuch.unsetDefault",
-        "title": "Stop using Logbuch as default editor for .log files",
-        "category": "Logbuch"
-      },
-      {
-        "command": "logbuch.openConfig",
-        "title": "Open workspace configuration",
-        "category": "Logbuch"
-      },
-      {
-        "command": "logbuch.openMerged",
-        "title": "Open logs merged by time…",
-        "category": "Logbuch"
-      },
-      {
-        "command": "logbuch.openSideBySide",
-        "title": "Open logs side by side (time in sync)…",
-        "category": "Logbuch"
-      },
-      {
-        "command": "logbuch.resetState",
-        "title": "Forget remembered filters, columns and bookmarks",
-        "category": "Logbuch"
-      },
-      {
-        "command": "logbuch.openRotated",
-        "title": "Open with rotated parts (app.log.1, …)",
-        "category": "Logbuch"
-      },
-      {
         "command": "logbuch.openFile",
-        "title": "Open file(s)… (also .gz, .zip, .tar, own formats)",
+        "title": "Open Log Files…",
         "category": "Logbuch"
       },
       {
         "command": "logbuch.connect",
-        "title": "Connect to a stream… (WebSocket, SSE, TCP, command)",
+        "title": "Connect to Stream…",
         "category": "Logbuch"
       },
       {
-        "command": "logbuch.exportVisible",
-        "title": "Export visible lines…",
+        "command": "logbuch.openMerged",
+        "title": "Open Logs Merged by Time…",
+        "category": "Logbuch"
+      },
+      {
+        "command": "logbuch.openSideBySide",
+        "title": "Open Logs Side by Side…",
+        "category": "Logbuch"
+      },
+      {
+        "command": "logbuch.openRotated",
+        "title": "Open with Rotated Parts",
+        "category": "Logbuch"
+      },
+      {
+        "command": "logbuch.openConfig",
+        "title": "Open Workspace Configuration",
+        "category": "Logbuch"
+      },
+      {
+        "command": "logbuch.setDefault",
+        "title": "Use as Default Editor for .log Files",
+        "category": "Logbuch"
+      },
+      {
+        "command": "logbuch.unsetDefault",
+        "title": "Stop Using as Default Editor",
+        "category": "Logbuch"
+      },
+      {
+        "command": "logbuch.resetState",
+        "title": "Forget Remembered View State",
+        "category": "Logbuch"
+      },
+      {
+        "command": "logbuch.export",
+        "title": "Export…",
         "category": "Logbuch",
         "enablement": "logbuch.active"
       },
       {
+        "command": "logbuch.exportVisible",
+        "title": "Export Visible Lines…",
+        "category": "Logbuch",
+        "enablement": "logbuch.active"
+      },
+      {
+        "command": "logbuch.recordStream",
+        "title": "Record Stream to File…",
+        "category": "Logbuch",
+        "icon": "$(record)",
+        "enablement": "logbuch.activeLive"
+      },
+      {
+        "command": "logbuch.stopRecording",
+        "title": "Stop Recording",
+        "category": "Logbuch",
+        "icon": "$(debug-stop)",
+        "enablement": "logbuch.recording"
+      },
+      {
         "command": "logbuch.report",
-        "title": "Report (Markdown or interactive HTML)…",
+        "title": "Create Report…",
         "category": "Logbuch",
         "enablement": "logbuch.active"
       },
       {
         "command": "logbuch.focusSearch",
-        "title": "Focus search",
+        "title": "Focus Search",
         "category": "Logbuch",
         "enablement": "logbuch.active"
       },
       {
         "command": "logbuch.compareWith",
-        "title": "Compare with file…",
+        "title": "Compare with File…",
         "category": "Logbuch",
         "enablement": "logbuch.active"
       },
       {
         "command": "logbuch.nextError",
-        "title": "Next error",
+        "title": "Next Error",
         "category": "Logbuch",
         "enablement": "logbuch.active"
       },
       {
         "command": "logbuch.previousError",
-        "title": "Previous error",
+        "title": "Previous Error",
         "category": "Logbuch",
         "enablement": "logbuch.active"
       },
       {
         "command": "logbuch.goTo",
-        "title": "Go to line or time…",
+        "title": "Go to Line or Time…",
         "category": "Logbuch",
         "enablement": "logbuch.active"
       },
       {
         "command": "logbuch.toggleFollow",
-        "title": "Toggle follow (tail)",
+        "title": "Toggle Follow",
         "category": "Logbuch",
         "enablement": "logbuch.active"
       },
       {
         "command": "logbuch.formatStudio",
-        "title": "Format studio…",
+        "title": "Format Studio…",
         "category": "Logbuch",
         "enablement": "logbuch.active"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "logbuch.explorer",
+        "label": "Logbuch"
       }
     ],
     "menus": {
@@ -188,34 +244,85 @@
           "command": "logbuch.reopenAsText",
           "when": "activeCustomEditorId == logbuch.viewer",
           "group": "navigation"
+        },
+        {
+          "command": "logbuch.reopenAsText",
+          "when": "activeWebviewPanelId == logbuch.viewer.file",
+          "group": "navigation"
+        },
+        {
+          "command": "logbuch.toggle",
+          "when": "!activeCustomEditorId && !activeWebviewPanelId && resourceFilename =~ /\\.(log|txt)(\\.\\d+)?$/",
+          "group": "navigation"
+        },
+        {
+          "command": "logbuch.recordStream",
+          "when": "activeWebviewPanelId == logbuch.viewer.live && !logbuch.recording",
+          "group": "navigation"
+        },
+        {
+          "command": "logbuch.stopRecording",
+          "when": "activeWebviewPanelId == logbuch.viewer.live && logbuch.recording",
+          "group": "navigation"
         }
       ],
       "explorer/context": [
         {
+          "submenu": "logbuch.explorer",
+          "when": "!explorerResourceIsFolder && resourceFilename =~ /\\.(log|txt)(\\.\\d+)?(\\.gz)?$|\\.(gz|zip|tgz|tar)$/",
+          "group": "navigation@90"
+        }
+      ],
+      "logbuch.explorer": [
+        {
           "command": "logbuch.open",
           "when": "!explorerResourceIsFolder && resourceFilename =~ /\\.(log|txt)(\\.\\d+)?(\\.gz)?$|\\.(gz|zip|tgz|tar)$/",
-          "group": "navigation"
-        },
-        {
-          "command": "logbuch.openMerged",
-          "when": "listMultiSelection && !explorerResourceIsFolder && resourceFilename =~ /\\.(log|txt)(\\.\\d+)?(\\.gz)?$|\\.(gz|zip|tgz|tar)$/",
-          "group": "navigation"
-        },
-        {
-          "command": "logbuch.openSideBySide",
-          "when": "listMultiSelection && !explorerResourceIsFolder && resourceFilename =~ /\\.(log|txt)(\\.\\d+)?(\\.gz)?$|\\.(gz|zip|tgz|tar)$/",
-          "group": "navigation"
+          "group": "1_open@1"
         },
         {
           "command": "logbuch.openRotated",
           "when": "!explorerResourceIsFolder && resourceFilename =~ /\\.log(\\.\\d+)?(\\.gz)?$/",
-          "group": "navigation"
+          "group": "1_open@2"
+        },
+        {
+          "command": "logbuch.openMerged",
+          "when": "listMultiSelection && !explorerResourceIsFolder && resourceFilename =~ /\\.(log|txt)(\\.\\d+)?(\\.gz)?$|\\.(gz|zip|tgz|tar)$/",
+          "group": "2_multi@1"
+        },
+        {
+          "command": "logbuch.openSideBySide",
+          "when": "listMultiSelection && !explorerResourceIsFolder && resourceFilename =~ /\\.(log|txt)(\\.\\d+)?(\\.gz)?$|\\.(gz|zip|tgz|tar)$/",
+          "group": "2_multi@2"
         }
       ],
       "commandPalette": [
         {
+          "command": "logbuch.reopenAsText",
+          "when": "logbuch.active"
+        },
+        {
+          "command": "logbuch.openRotated",
+          "when": "resourceFilename =~ /\\.log(\\.\\d+)?(\\.gz)?$/ || logbuch.active"
+        },
+        {
+          "command": "logbuch.resetState",
+          "when": "logbuch.active"
+        },
+        {
+          "command": "logbuch.export",
+          "when": "logbuch.active"
+        },
+        {
           "command": "logbuch.exportVisible",
           "when": "logbuch.active"
+        },
+        {
+          "command": "logbuch.recordStream",
+          "when": "logbuch.activeLive"
+        },
+        {
+          "command": "logbuch.stopRecording",
+          "when": "logbuch.recording"
         },
         {
           "command": "logbuch.report",
@@ -254,21 +361,6 @@
     "configuration": {
       "title": "Logbuch",
       "properties": {
-        "logbuch.config": {
-          "type": "object",
-          "default": {},
-          "markdownDescription": "Logbuch configuration (formats, builtins, mappings, columns, …). A `logbuch.config.json` in the workspace root or `.vscode/logbuch.json` is merged on top."
-        },
-        "logbuch.follow": {
-          "type": "boolean",
-          "default": true,
-          "description": "Watch opened files and append new lines (tail -f)."
-        },
-        "logbuch.timeZone": {
-          "type": "string",
-          "default": "",
-          "markdownDescription": "Override how times are shown: `source`, `utc`, `local` or an IANA zone like `Europe/Berlin`. Empty uses the configuration."
-        },
         "logbuch.details": {
           "type": "string",
           "enum": [
@@ -282,18 +374,65 @@
             "Show line details below the table inside the editor.",
             "Do not show line details."
           ],
-          "description": "Where to show the details of the selected log line."
+          "description": "Where to show the details of the selected log line.",
+          "scope": "resource",
+          "order": 1
+        },
+        "logbuch.follow": {
+          "type": "boolean",
+          "default": true,
+          "description": "Watch opened files and append new lines (tail -f).",
+          "scope": "resource",
+          "order": 2
+        },
+        "logbuch.timeZone": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Override how times are shown: `source`, `utc`, `local` or an IANA zone like `Europe/Berlin`. Empty uses the configuration.",
+          "scope": "resource",
+          "order": 3,
+          "examples": [
+            "source",
+            "utc",
+            "local",
+            "Europe/Berlin"
+          ]
+        },
+        "logbuch.config": {
+          "type": "object",
+          "default": {},
+          "markdownDescription": "Logbuch configuration (formats, built-ins, mappings, columns, …) – the same keys as `logbuch.config.json`. A `logbuch.config.json` in the workspace folder (or `.vscode/logbuch.json`) is merged on top and gets validation and completion. `decoders` are only read from those files.",
+          "scope": "resource",
+          "order": 4
+        },
+        "logbuch.streamReconnect": {
+          "type": "boolean",
+          "default": true,
+          "description": "Reconnect WebSocket, Server-Sent Events and TCP streams after they closed or failed (with a growing delay up to 30 s).",
+          "scope": "window",
+          "order": 5
+        },
+        "logbuch.commandRestart": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Start a `$ command` stream again when the command ended (e.g. `tail -n 0 -F` behind a flaky connection), with a growing delay up to 30 s; the delay starts over after a run of at least 10 s.",
+          "scope": "machine",
+          "order": 6
         },
         "logbuch.notifyWatches": {
           "type": "boolean",
           "default": false,
-          "markdownDescription": "Show a notification for every watch hit in live logs (otherwise only for watches with `\"notify\": true`)."
+          "markdownDescription": "Show a notification for every watch hit in live logs (otherwise only for watches with `\"notify\": true`).",
+          "scope": "resource",
+          "order": 7
         },
         "logbuch.pollInterval": {
           "type": "number",
           "default": 2000,
           "minimum": 500,
-          "markdownDescription": "How often (ms) files on other file systems (remote, virtual) are checked for new lines while following. Local files are watched directly."
+          "markdownDescription": "How often (ms) files on other file systems (remote, virtual) are checked for new lines while following. Local files are watched directly.",
+          "scope": "resource",
+          "order": 8
         },
         "logbuch.recentStreams": {
           "type": "array",
@@ -301,17 +440,9 @@
             "type": "string"
           },
           "default": [],
-          "markdownDescription": "Streams used with **Logbuch: Connect to a stream…**, newest first (kept automatically, at most 10). `ws://`/`wss://` (WebSocket), `http(s)://` (Server-Sent Events), `host:port` (TCP) or `$ command`."
-        },
-        "logbuch.commandRestart": {
-          "type": "boolean",
-          "default": false,
-          "markdownDescription": "Start a `$ command` stream again when the command ended (e.g. `tail -n 0 -F` behind a flaky connection), with a growing delay up to 30 s; the delay starts over after a run of at least 10 s."
-        },
-        "logbuch.streamReconnect": {
-          "type": "boolean",
-          "default": true,
-          "description": "Reconnect WebSocket, Server-Sent Events and TCP streams after they closed or failed (with a growing delay up to 30 s)."
+          "markdownDescription": "Streams used with **Logbuch: Connect to Stream…**, newest first (kept automatically, at most 10). `ws://`/`wss://` (WebSocket), `http(s)://` (Server-Sent Events), `host:port` (TCP) or `$ command`. Only stored in your user settings.",
+          "scope": "application",
+          "order": 9
         }
       }
     },
@@ -339,7 +470,8 @@
         {
           "type": "webview",
           "id": "logbuch.details",
-          "name": "Line details"
+          "name": "Line details",
+          "when": "config.logbuch.details == panel"
         }
       ]
     },
@@ -348,30 +480,86 @@
         "command": "logbuch.focusSearch",
         "key": "ctrl+f",
         "mac": "cmd+f",
-        "when": "logbuch.active && !inputFocus && !panelFocus && !sideBarFocus && !auxiliaryBarFocus"
+        "when": "logbuch.active && (activeCustomEditorId == logbuch.viewer || activeWebviewPanelId =~ /^logbuch\\.viewer/) && !inputFocus && !panelFocus && !sideBarFocus && !auxiliaryBarFocus"
       },
       {
         "command": "logbuch.goTo",
         "key": "ctrl+g",
-        "mac": "cmd+g",
-        "when": "logbuch.active && !inputFocus && !panelFocus && !sideBarFocus && !auxiliaryBarFocus"
+        "mac": "ctrl+g",
+        "when": "logbuch.active && (activeCustomEditorId == logbuch.viewer || activeWebviewPanelId =~ /^logbuch\\.viewer/) && !inputFocus && !panelFocus && !sideBarFocus && !auxiliaryBarFocus"
       },
       {
         "command": "logbuch.nextError",
         "key": "f8",
-        "when": "logbuch.active && !inputFocus && !panelFocus && !sideBarFocus && !auxiliaryBarFocus"
+        "when": "logbuch.active && (activeCustomEditorId == logbuch.viewer || activeWebviewPanelId =~ /^logbuch\\.viewer/) && !inputFocus && !panelFocus && !sideBarFocus && !auxiliaryBarFocus"
       },
       {
         "command": "logbuch.previousError",
         "key": "shift+f8",
-        "when": "logbuch.active && !inputFocus && !panelFocus && !sideBarFocus && !auxiliaryBarFocus"
+        "when": "logbuch.active && (activeCustomEditorId == logbuch.viewer || activeWebviewPanelId =~ /^logbuch\\.viewer/) && !inputFocus && !panelFocus && !sideBarFocus && !auxiliaryBarFocus"
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "logbuch.start",
+        "title": "Get Started with Logbuch",
+        "description": "Open a log as a filterable table, make Logbuch your log viewer and teach it your own format.",
+        "steps": [
+          {
+            "id": "open",
+            "title": "Open a log",
+            "description": "Open any `.log` or `.txt` file and click **Toggle Log View** in the editor title, or right-click it in the Explorer → **Logbuch → Open in Log View**.\n[Open Log Files…](command:logbuch.openFile)",
+            "media": {
+              "markdown": "media/walkthrough/open.md"
+            },
+            "completionEvents": [
+              "onCommand:logbuch.openFile",
+              "onCommand:logbuch.toggle",
+              "onCommand:logbuch.open"
+            ]
+          },
+          {
+            "id": "default",
+            "title": "Use Logbuch for .log files",
+            "description": "Open `.log` files (and rotated parts like `app.log.1`) in Logbuch by default. **Reopen as Text** in the editor title switches back at any time.\n[Use as Default Editor](command:logbuch.setDefault)",
+            "media": {
+              "markdown": "media/walkthrough/default.md"
+            },
+            "completionEvents": [
+              "onCommand:logbuch.setDefault"
+            ]
+          },
+          {
+            "id": "format",
+            "title": "Add your own format",
+            "description": "Logbuch knows many formats and builds one from unknown logs. Your own formats, columns and views live in `logbuch.config.json` – shared with your team.\n[Open Workspace Configuration](command:logbuch.openConfig)",
+            "media": {
+              "markdown": "media/walkthrough/format.md"
+            },
+            "completionEvents": [
+              "onCommand:logbuch.openConfig",
+              "onCommand:logbuch.formatStudio"
+            ]
+          },
+          {
+            "id": "live",
+            "title": "Follow and record streams",
+            "description": "Logbuch follows growing files. **Connect to Stream…** shows WebSocket, Server-Sent Events, TCP or the output of a command. **Record Stream to File…** keeps every line, beyond the line limit.\n[Connect to Stream…](command:logbuch.connect)",
+            "media": {
+              "markdown": "media/walkthrough/live.md"
+            },
+            "completionEvents": [
+              "onCommand:logbuch.connect"
+            ]
+          }
+        ]
       }
     ]
   },
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc -p tsconfig.json",
-    "package": "vsce package --no-dependencies --allow-missing-repository"
+    "package": "vsce package --no-dependencies --baseContentUrl https://github.com/armaxri/logbuch/blob/main/packages/vscode --baseImagesUrl https://github.com/armaxri/logbuch/raw/main/packages/vscode"
   },
   "devDependencies": {
     "@logbuch/core": "workspace:*",

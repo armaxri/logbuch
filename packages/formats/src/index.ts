@@ -40,7 +40,11 @@ export const BUILTIN_FORMATS: FormatDefinition[] = [
   },
   {
     id: 'syslog3164', name: 'Syslog RFC 3164 / /var/log/syslog', kind: 'regex',
-    patterns: [R`^(?:<(?<pri>\d{1,3})>)?(?<time>[A-Z][a-z]{2} [ \d]\d \d{2}:\d{2}:\d{2}) (?<host>\S+) (?<app>[^\s\[:]+)(?:\[(?<pid>\d+)\])?: (?<msg>.*)$`],
+    patterns: [
+      R`^(?:<(?<pri>\d{1,3})>)?(?<time>[A-Z][a-z]{2} [ \d]\d \d{2}:\d{2}:\d{2}) (?<host>\S+) (?<app>[^\s\[:]+)(?:\[(?<pid>\d+)\])?: (?<msg>.*)$`,
+      // rsyslog high-precision RFC 3339 stamps (default of /var/log/syslog on Ubuntu 24.04)
+      R`^(?:<(?<pri>\d{1,3})>)?(?<time>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})) (?!(?:TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL)\b)(?<host>\S+) (?<app>[^\s\[:]+)(?:\[(?<pid>\d+)\])?: (?<msg>.*)$`,
+    ],
     derive: ['syslogPri'],
     mappings: { emoji: {
       app: { mode: 'replace', values: { sshd: '🔐 sshd', CRON: '⏰ CRON', kernel: '🧠 kernel', systemd: '⚙️ systemd', dockerd: '🐳 dockerd' } },
@@ -53,7 +57,7 @@ export const BUILTIN_FORMATS: FormatDefinition[] = [
   },
   {
     id: 'clf', name: 'Access log (Apache/Nginx combined)', kind: 'regex',
-    patterns: [R`^(?<host>\S+) \S+ (?<user>\S+) \[(?<time>[^\]]+)\] "(?<method>[A-Z]+) (?<path>\S+) (?<proto>[^"]*)" (?<status>\d{3}) (?<bytes>\d+|-)(?: "(?<referer>[^"]*)" "(?<agent>[^"]*)")?$`],
+    patterns: [R`^(?<host>\S+) \S+ (?<user>\S+) \[(?<time>[^\]]+)\] "(?:(?<method>[A-Z]+) (?<path>\S+) (?<proto>[^"]*)|-)" (?<status>\d{3}) (?<bytes>\d+|-)(?: "(?<referer>[^"]*)" "(?<agent>[^"]*)")?$`],
     compose: { msg: '{method} {path} → {status} · {bytes} B', app: 'http' },
     derive: ['httpStatusLevel'],
     mappings: {
@@ -76,8 +80,9 @@ export const BUILTIN_FORMATS: FormatDefinition[] = [
   {
     id: 'jvm', name: 'JVM (Log4j, Logback, Spring Boot)', kind: 'regex',
     patterns: [
-      R`^(?<time>(?:\d{4}-\d{2}-\d{2}[ T])?\d{2}:\d{2}:\d{2}[.,]\d{3}) \[(?<thread>[^\]]+)\] (?<level>[A-Z]+)\s+(?<app>\S+) - (?<msg>.*)$`,
-      R`^(?<time>\d{4}-\d{2}-\d{2}T\S+)\s+(?<level>[A-Z]+)\s+(?<pid>\d+) --- (?:\[[^\]]*\] )?\[\s*(?<thread>[^\]]+)\] (?<app>\S+)\s+: (?<msg>.*)$`,
+      R`^(?<time>(?:\d{4}-\d{2}-\d{2}[ T])?\d{2}:\d{2}:\d{2}[.,]\d{3}) \[(?<thread>[^\]]+)\] (?<level>TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL|SEVERE|CONFIG|FINE|FINER|FINEST)\s+(?<app>\S+) - (?<msg>.*)$`,
+      // Spring Boot 3 (`T`) and 2.x (space between date and time)
+      R`^(?<time>\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}\S*)\s+(?<level>TRACE|DEBUG|INFO|WARN|ERROR|FATAL)\s+(?<pid>\d+) --- (?:\[[^\]]*\] )?\[\s*(?<thread>[^\]]+)\] (?<app>\S+)\s+: (?<msg>.*)$`,
     ],
     transform: { level: 'levelAlias' },
     continuation: R`^(\s+at |\s*\.\.\. \d+ more|Caused by: |[\w.$]+(Exception|Error)(: |$))`,
@@ -130,7 +135,7 @@ export const BUILTIN_FORMATS: FormatDefinition[] = [
   },
   {
     id: 'generic', name: 'Generic (timestamp + level)', kind: 'regex',
-    patterns: [R`^(?<time>\d{4}[-/]\d{2}[-/]\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?)\s+\[?(?<level>TRACE|DEBUG|INFO|NOTICE|WARN(?:ING)?|ERROR|ERR|FATAL|CRITICAL)\]?\s*[:\-]?\s*(?<msg>.*)$`],
+    patterns: [R`^(?<time>\d{4}[-/]\d{2}[-/]\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?)\s+\[?(?<level>TRACE|DEBUG|INFO|NOTICE|WARN(?:ING)?|ERROR|ERR|FATAL|CRITICAL|trace|debug|info|notice|warn(?:ing)?|error|err|fatal|critical)\]?\s*[:\-]?\s*(?<msg>.*)$`],
     transform: { level: 'levelAlias' },
     samples: ['2026-11-13 09:12:05.100 [WARN] free space low'],
   },

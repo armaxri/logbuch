@@ -21,7 +21,8 @@
       "type": "object",
       "properties": {
         "mode": {
-          "$ref": "#/definitions/mapMode"
+          "$ref": "#/definitions/mapMode",
+          "markdownDescription": "How the mapped text is combined with the value: `append` (default, `0x21 · mqtt`), `replace` or `prefix`."
         },
         "values": {
           "type": "object",
@@ -37,21 +38,26 @@
                 ],
                 "properties": {
                   "text": {
-                    "type": "string"
+                    "type": "string",
+                    "markdownDescription": "Text shown for the value."
                   },
                   "mode": {
-                    "$ref": "#/definitions/mapMode"
+                    "$ref": "#/definitions/mapMode",
+                    "markdownDescription": "Overrides the mapping's `mode` for this value."
                   },
                   "badge": {
-                    "type": "string"
+                    "type": "string",
+                    "markdownDescription": "Short text shown in a badge (levels)."
                   },
                   "color": {
-                    "type": "string"
+                    "type": "string",
+                    "markdownDescription": "CSS colour of the badge."
                   }
                 }
               }
             ]
-          }
+          },
+          "markdownDescription": "Value → text (or `{ \"text\", \"badge\", \"color\", \"mode\" }`), e.g. `{ \"0x21\": \"📡 mqtt\" }`."
         },
         "patterns": {
           "type": "array",
@@ -63,16 +69,20 @@
             ],
             "properties": {
               "regex": {
-                "type": "string"
+                "type": "string",
+                "markdownDescription": "Regular expression (JavaScript syntax)."
               },
               "flags": {
-                "type": "string"
+                "type": "string",
+                "markdownDescription": "Regex flags, e.g. `i`."
               },
               "replace": {
-                "type": "string"
+                "type": "string",
+                "markdownDescription": "Replacement; supports `$1`, `$<name>` and `$&`."
               }
             }
-          }
+          },
+          "markdownDescription": "Regex rewrites applied when no value matched: `{ \"regex\": \"^conn(\\\\d+)$\", \"replace\": \"connection $1\" }`."
         },
         "valuesFrom": {
           "type": "string",
@@ -101,13 +111,16 @@
       "type": "object",
       "properties": {
         "*": {
-          "$ref": "#/definitions/mappingSet"
+          "$ref": "#/definitions/mappingSet",
+          "markdownDescription": "Mappings for both variants (`plain` and `emoji`)."
         },
         "plain": {
-          "$ref": "#/definitions/mappingSet"
+          "$ref": "#/definitions/mappingSet",
+          "markdownDescription": "Mappings for the `plain` variant only."
         },
         "emoji": {
-          "$ref": "#/definitions/mappingSet"
+          "$ref": "#/definitions/mappingSet",
+          "markdownDescription": "Mappings for the `emoji` variant only."
         }
       },
       "additionalProperties": false
@@ -120,13 +133,16 @@
       ],
       "properties": {
         "id": {
-          "type": "string"
+          "type": "string",
+          "markdownDescription": "Unique id of the format (used in `builtins`, `availableFormats` and the format selector)."
         },
         "name": {
-          "type": "string"
+          "type": "string",
+          "markdownDescription": "Name shown in the viewer."
         },
         "description": {
-          "type": "string"
+          "type": "string",
+          "markdownDescription": "Short description shown in the format selector."
         },
         "kind": {
           "enum": [
@@ -134,7 +150,8 @@
             "json",
             "logfmt"
           ],
-          "default": "regex"
+          "default": "regex",
+          "markdownDescription": "`regex` (default): named groups of `patterns` become fields. `json`: JSON Lines. `logfmt`: `key=value` pairs."
         },
         "patterns": {
           "type": "array",
@@ -144,7 +161,8 @@
           "description": "Regex with named groups; groups become fields (time, level, host, app, pid, thread, file, line, msg, …)."
         },
         "flags": {
-          "type": "string"
+          "type": "string",
+          "markdownDescription": "Regex flags for `patterns`, e.g. `i`."
         },
         "fields": {
           "type": "object",
@@ -153,7 +171,8 @@
             "items": {
               "type": "string"
             }
-          }
+          },
+          "markdownDescription": "For `json` and `logfmt`: field → candidate keys, the first present key wins, e.g. `{ \"msg\": [\"message\", \"msg\", \"text\"] }`."
         },
         "compose": {
           "type": "object",
@@ -184,12 +203,14 @@
                     "type": "object",
                     "additionalProperties": {
                       "type": "string"
-                    }
+                    },
+                    "markdownDescription": "Value → replacement."
                   }
                 }
               }
             ]
-          }
+          },
+          "markdownDescription": "Field → transform: `upper`, `lower`, `trim`, `levelAlias` (e.g. `E` → `error`) or `{ \"map\": { \"W\": \"warn\" } }`."
         },
         "derive": {
           "type": "array",
@@ -199,7 +220,8 @@
               "syslogPri",
               "httpStatusLevel"
             ]
-          }
+          },
+          "markdownDescription": "Named derive rules, e.g. `syslogPri` (level from the syslog priority) or `httpStatusLevel` (level from the HTTP status)."
         },
         "continuation": {
           "type": "string",
@@ -217,37 +239,80 @@
           ],
           "properties": {
             "start": {
-              "type": "string"
+              "type": "string",
+              "markdownDescription": "A line matching this regex opens a multi-line entry."
             },
             "end": {
-              "type": "string"
+              "type": "string",
+              "markdownDescription": "The entry is complete when a line matches this regex."
             },
             "maxLines": {
               "type": "integer",
-              "minimum": 1
+              "minimum": 1,
+              "markdownDescription": "Safety limit: the block is closed after this many lines (default 200)."
             },
             "join": {
-              "type": "string"
+              "type": "string",
+              "markdownDescription": "Separator used to join the lines before matching (default `\\n`)."
             }
-          }
+          },
+          "markdownDescription": "Multi-line entries delimited by a start and an end line."
         },
         "timeZone": {
           "type": "string",
           "description": "UTC, local or an IANA zone for timestamps without offset."
         },
         "variant": {
-          "$ref": "#/definitions/variant"
+          "$ref": "#/definitions/variant",
+          "markdownDescription": "Variant of this format: `emoji`, `plain` or `off` (default: `defaultVariant`)."
         },
         "mappings": {
-          "$ref": "#/definitions/variantMappings"
+          "$ref": "#/definitions/variantMappings",
+          "markdownDescription": "Value mappings for logs of this format, per variant."
         },
         "samples": {
           "type": "array",
           "items": {
             "type": "string"
+          },
+          "markdownDescription": "Example lines (used by the format studio, docs and tests)."
+        }
+      },
+      "additionalProperties": false,
+      "defaultSnippets": [
+        {
+          "label": "regex format",
+          "body": {
+            "id": "${1:myapp}",
+            "name": "${2:My app}",
+            "patterns": [
+              "^(?<time>\\\\S+) (?<level>\\\\w+) (?<msg>.*)$"
+            ]
+          }
+        },
+        {
+          "label": "JSON Lines format",
+          "body": {
+            "id": "${1:myjson}",
+            "name": "${2:My JSON}",
+            "kind": "json",
+            "fields": {
+              "msg": [
+                "message",
+                "msg"
+              ],
+              "level": [
+                "level",
+                "severity"
+              ],
+              "time": [
+                "time",
+                "timestamp"
+              ]
+            }
           }
         }
-      }
+      ]
     },
     "matchRule": {
       "type": "object",
@@ -257,20 +322,28 @@
       "properties": {
         "field": {
           "type": "string",
-          "default": "msg"
+          "default": "msg",
+          "markdownDescription": "Field to test (default `msg`)."
         },
         "regex": {
-          "type": "string"
+          "type": "string",
+          "markdownDescription": "Regular expression (JavaScript syntax)."
         },
         "flags": {
-          "type": "string"
+          "type": "string",
+          "markdownDescription": "Regex flags, e.g. `i`."
         }
       }
     }
   },
   "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "URL of the JSON schema (optional; VS Code validates logbuch.config.json without it)."
+    },
     "name": {
-      "type": "string"
+      "type": "string",
+      "markdownDescription": "Name of this configuration (shown in the viewer)."
     },
     "detectFormat": {
       "type": "boolean",
@@ -278,12 +351,15 @@
       "description": "When most lines of a log match no format, build one from the lines and use it (the viewer offers to edit, keep or drop it)."
     },
     "defaultVariant": {
-      "$ref": "#/definitions/variant"
+      "$ref": "#/definitions/variant",
+      "markdownDescription": "Variant for built-in formats (and custom formats) without an own setting: `emoji` (default), `plain` (text mappings only) or `off`.",
+      "default": "emoji"
     },
     "maxLines": {
       "type": "integer",
       "minimum": 1000,
-      "default": 200000
+      "default": 200000,
+      "markdownDescription": "Line limit (ring buffer): the newest lines that are kept; older ones are dropped. Default 200000. Large files are read only up to this many lines from the end. Raise it to keep more (needs more memory)."
     },
     "extraLevels": {
       "type": "array",
@@ -298,31 +374,39 @@
         ],
         "properties": {
           "id": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Level id as found in the `level` field (lower case)."
           },
           "label": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Label shown in facets and badges."
           },
           "color": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "CSS colour of the badge."
           },
           "plain": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Text shown in the `plain` variant."
           },
           "emoji": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Emoji shown in the `emoji` variant."
           },
           "after": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Insert after this level id (order of the level filter and of `level:>=…`)."
           }
         }
-      }
+      },
+      "markdownDescription": "Own log levels in addition to error, warn, info, debug, trace, e.g. `{ \"id\": \"notice\", \"label\": \"NOTICE\", \"color\": \"#3fb950\", \"plain\": \"NOTICE\", \"emoji\": \"📣\", \"after\": \"info\" }`."
     },
     "formats": {
       "type": "array",
       "items": {
         "$ref": "#/definitions/format"
-      }
+      },
+      "markdownDescription": "Your own formats, tried before the built-ins in this order; the first format that matches a line wins. Example: `{ \"id\": \"myapp\", \"name\": \"My app\", \"patterns\": [\"^(?<time>\\\\S+) (?<level>\\\\w+) (?<msg>.*)$\"] }`."
     },
     "builtins": {
       "type": "object",
@@ -343,10 +427,12 @@
           "logcat",
           "generic"
         ]
-      }
+      },
+      "markdownDescription": "Built-in format id → variant (`emoji`, `plain` or `off`), e.g. `{ \"logcat\": \"off\", \"jsonl\": \"plain\" }`."
     },
     "mappings": {
-      "$ref": "#/definitions/variantMappings"
+      "$ref": "#/definitions/variantMappings",
+      "markdownDescription": "Global value mappings per variant (`*` applies to `plain` and `emoji`): field name → mapping, e.g. `{ \"*\": { \"app\": { \"values\": { \"0x21\": \"mqtt\" } } } }`."
     },
     "facets": {
       "type": "array",
@@ -357,16 +443,20 @@
         ],
         "properties": {
           "field": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Field whose values are listed."
           },
           "label": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Heading of the list (default: the field name)."
           },
           "search": {
-            "type": "boolean"
+            "type": "boolean",
+            "markdownDescription": "Show a text filter above the value list."
           }
         }
-      }
+      },
+      "markdownDescription": "Filter lists in the sidebar, in this order: `{ \"field\": \"host\", \"label\": \"Host\", \"search\": true }`."
     },
     "columns": {
       "type": "array",
@@ -374,10 +464,12 @@
         "type": "object",
         "properties": {
           "field": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Field shown in the column."
           },
           "label": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Column heading (default: the field name)."
           },
           "width": {
             "oneOf": [
@@ -387,7 +479,8 @@
               {
                 "type": "string"
               }
-            ]
+            ],
+            "markdownDescription": "Width in pixels or any CSS grid track size, e.g. `\"1fr\"`."
           },
           "render": {
             "enum": [
@@ -396,26 +489,32 @@
               "tag",
               "time",
               "location"
-            ]
+            ],
+            "markdownDescription": "`text`, `badge` (levels), `tag`, `time` or `location` (file:line, double-click opens the source)."
           },
           "template": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Build the cell from several fields, e.g. `\"{file}:{line}\"`."
           },
           "color": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "CSS colour of the text."
           },
           "align": {
             "enum": [
               "left",
               "right",
               "center"
-            ]
+            ],
+            "markdownDescription": "`left`, `right` or `center`."
           },
           "mapped": {
-            "type": "boolean"
+            "type": "boolean",
+            "markdownDescription": "Show the mapped value (default `true`); `false` shows the raw value."
           },
           "visible": {
-            "type": "boolean"
+            "type": "boolean",
+            "markdownDescription": "`false`: parsed and shown in the line details only (default `true`)."
           },
           "badgeStyle": {
             "enum": [
@@ -427,7 +526,8 @@
             "description": "Badge/tag look: auto (emoji without box, text in a box), filled box, outline, plain (only the emoji or text)."
           }
         }
-      }
+      },
+      "markdownDescription": "Columns of the table, in this order, e.g. `{ \"field\": \"level\", \"render\": \"badge\", \"width\": 70 }`. Fields without a column are still shown in the line details."
     },
     "highlights": {
       "type": "array",
@@ -440,19 +540,24 @@
         ],
         "properties": {
           "field": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Field to test."
           },
           "regex": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Regular expression (JavaScript syntax)."
           },
           "flags": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Regex flags, e.g. `i`."
           },
           "background": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "CSS background colour of matching lines."
           }
         }
-      }
+      },
+      "markdownDescription": "Colour lines whose field matches a regex: `{ \"field\": \"msg\", \"regex\": \"timeout\", \"background\": \"#5a1d1d\" }`."
     },
     "defaultFilters": {
       "type": "object",
@@ -463,10 +568,12 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "markdownDescription": "Values of this field hidden when a log is opened."
           }
         }
-      }
+      },
+      "markdownDescription": "Values that are parsed but hidden initially, e.g. `{ \"level\": { \"exclude\": [\"DEBUG\"] } }`."
     },
     "time": {
       "type": "object",
@@ -477,14 +584,31 @@
         },
         "format": {
           "type": "string",
-          "enum": ["logged", "iso", "datetime", "time", "time-s", "eu", "uk", "us", "syslog", "clf", "epoch", "epoch-ms", "start", "previous"],
+          "enum": [
+            "logged",
+            "iso",
+            "datetime",
+            "time",
+            "time-s",
+            "eu",
+            "uk",
+            "us",
+            "syslog",
+            "clf",
+            "epoch",
+            "epoch-ms",
+            "start",
+            "previous"
+          ],
           "description": "Style of the time column: logged (as written, default), ISO 8601, date and time, time only, European, British, US, syslog, Apache/nginx, Unix seconds/milliseconds, since the first line, since the line before"
         },
         "sourceTimeZone": {
-          "type": "string"
+          "type": "string",
+          "markdownDescription": "Zone assumed for timestamps without offset (default `UTC`): `UTC`, `local` or an IANA zone. Formats can override it with `timeZone`."
         },
         "year": {
-          "type": "integer"
+          "type": "integer",
+          "markdownDescription": "Year for formats without a year (syslog, logcat). Default: the current year."
         },
         "gapMs": {
           "type": "integer",
@@ -507,7 +631,8 @@
             ]
           }
         }
-      }
+      },
+      "markdownDescription": "How times are read and shown."
     },
     "spans": {
       "type": "array",
@@ -521,13 +646,16 @@
         ],
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Name of the span (e.g. `boot` or `request`)."
           },
           "start": {
-            "$ref": "#/definitions/matchRule"
+            "$ref": "#/definitions/matchRule",
+            "markdownDescription": "Line that starts the span."
           },
           "end": {
-            "$ref": "#/definitions/matchRule"
+            "$ref": "#/definitions/matchRule",
+            "markdownDescription": "Line that ends the span."
           },
           "key": {
             "type": "string",
@@ -547,19 +675,24 @@
         ],
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Name of the watch (unique)."
           },
           "field": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Field to test (default `msg`)."
           },
           "regex": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Regular expression (JavaScript syntax)."
           },
           "flags": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Regex flags, e.g. `i`."
           },
           "color": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "CSS colour of the mark."
           },
           "notify": {
             "oneOf": [
@@ -603,7 +736,8 @@
         ],
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Name of the view (unique)."
           },
           "query": {
             "type": "string",
@@ -616,7 +750,8 @@
               "items": {
                 "type": "string"
               }
-            }
+            },
+            "markdownDescription": "Field → values to hide, e.g. `{ \"level\": [\"DEBUG\"] }`."
           },
           "include": {
             "type": "object",
@@ -625,28 +760,42 @@
               "items": {
                 "type": "string"
               }
-            }
+            },
+            "markdownDescription": "Field → the only values to keep."
           },
           "excludeText": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "markdownDescription": "Hide lines that contain any of these texts."
           },
           "hiddenColumns": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "markdownDescription": "Fields whose columns are hidden."
           },
           "timeZone": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Time display of the view: `source`, `utc`, `local` or an IANA zone."
           },
           "context": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "markdownDescription": "Context lines before and after every hit (like `grep -C`)."
           }
-        }
+        },
+        "defaultSnippets": [
+          {
+            "label": "view",
+            "body": {
+              "name": "${1:Errors}",
+              "query": "${2:level:>=warn}"
+            }
+          }
+        ]
       }
     },
     "availableFormats": {
@@ -672,28 +821,32 @@
         ],
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Name of the value (series)."
           },
           "regex": {
             "type": "string",
             "description": "e.g. \"temperature=(-?\\\\d+(?:\\\\.\\\\d+)?)\""
           },
           "flags": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Regex flags, e.g. `i`."
           },
           "field": {
             "type": "string",
             "description": "Field to search (default msg); raw = the whole line."
           },
           "unit": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Unit shown on the axis, e.g. `ms` or `°C`."
           },
           "by": {
             "type": "string",
             "description": "One series per value of this field (e.g. host or origin)."
           },
           "color": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "CSS colour of the series."
           },
           "chart": {
             "type": "string",
@@ -720,7 +873,8 @@
         ],
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "markdownDescription": "Name of the state machine (unique)."
           },
           "field": {
             "type": "string",
@@ -740,14 +894,17 @@
               ],
               "properties": {
                 "match": {
-                  "type": "string"
+                  "type": "string",
+                  "markdownDescription": "Regular expression a line must match."
                 },
                 "state": {
-                  "type": "string"
+                  "type": "string",
+                  "markdownDescription": "State the machine switches to."
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "markdownDescription": "Lines matching `match` (regex) switch to `state`; tried in order, the first match wins."
           },
           "key": {
             "type": "string",
@@ -757,7 +914,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "markdownDescription": "Known states in display order; others are added as they appear."
           },
           "transitions": {
             "type": "array",
@@ -770,7 +928,8 @@
             "type": "object",
             "additionalProperties": {
               "type": "string"
-            }
+            },
+            "markdownDescription": "CSS colour per state, e.g. `{ \"RUNNING\": \"#3fb950\" }`."
           }
         },
         "additionalProperties": false
@@ -826,5 +985,6 @@
       ],
       "description": "Badge/tag look: auto (emoji without box, text in a box), filled box, outline, plain (only the emoji or text)."
     }
-  }
+  },
+  "additionalProperties": false
 }

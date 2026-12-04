@@ -14,13 +14,13 @@ const LANE = 18;
 const PALETTE = ['#5aa9ff', '#c084fc', '#7fc8c2', '#e879f9', '#a3e635', '#94a3b8'];
 
 /** Colour by meaning of the state name, then by palette. */
-function stateColor(state: string, i: number, colors?: Record<string, string>): string {
+function stateColor(state: string, i: number, colors?: Record<string, string>, tok: { good: string; warn: string; err: string } = { good: '#46c37b', warn: '#f5a524', err: '#ff6b6b' }): string {
   if (colors?.[state]) return colors[state];
   const s = state.toLowerCase();
-  if (/(^|_)(run|running|online|up|ok|ready|connected|active|idle|done|success)/.test(s)) return '#46c37b';
+  if (/(^|_)(run|running|online|up|ok|ready|connected|active|idle|done|success)/.test(s)) return tok.good;
   if (/reconnect|retry|recover|resync/.test(s)) return '#c084fc';
-  if (/degrad|warn|slow|busy|pending|wait/.test(s)) return '#f5a524';
-  if (/off|down|fail|error|crash|stop|dead|lost|fault|abort/.test(s)) return '#ff6b6b';
+  if (/degrad|warn|slow|busy|pending|wait/.test(s)) return tok.warn;
+  if (/off|down|fail|error|crash|stop|dead|lost|fault|abort/.test(s)) return tok.err;
   if (/init|boot|start|load|connect/.test(s)) return '#5aa9ff';
   return PALETTE[i % PALETTE.length];
 }
@@ -140,23 +140,36 @@ export class StateLanes {
         const head = document.createElement('div');
         head.className = 'legend shead';
         const canvas = document.createElement('canvas');
+        canvas.setAttribute('role', 'img');
         box.append(head, canvas);
         this.el.appendChild(box);
         return { r, box, head, canvas, base: document.createElement('canvas'), colors: new Map() };
       });
     }
+    // fills behind dark labels: the bright status colours of the theme (--lb-*-bg tokens)
+    const cs = getComputedStyle(this.el);
+    const v = (n: string, d: string) => cs.getPropertyValue(n).trim() || d;
+    const tok = { good: v('--lb-good-bg', '#46c37b'), warn: v('--lb-warn-bg', '#f5a524'), err: v('--lb-err-bg', '#ff6b6b') };
     this.blocks.forEach((b, i) => {
       b.r = results[i];
       b.box.dataset.machine = b.r.name;
-      b.colors = new Map(b.r.states.map((s, k) => [s, stateColor(s, k, this.defColors[b.r.name])]));
+      b.colors = new Map(b.r.states.map((s, k) => [s, stateColor(s, k, this.defColors[b.r.name], tok)]));
       this.drawBase(b);
       this.renderHead(b);
+      this.describe(b);
     });
     this.drawOverlays();
   }
 
   setCursor(t: number | null) { this.cursor = t; this.drawOverlays(); }
   setMarker(t: number | null) { this.marker = t; this.drawOverlays(); }
+
+  /** Text alternative of the lanes: the current state of every instance and the unexpected transitions. */
+  private describe(b: Block) {
+    const now = b.r.instances.map((x) => `${x.key || b.r.name}: ${x.segments[x.segments.length - 1]?.state ?? 'no state'}`);
+    const label = `State machine ${b.r.name}, ${b.r.instances.length} ${b.r.instances.length === 1 ? 'instance' : 'instances'}${now.length ? ` – now ${now.slice(0, 12).join('; ')}${now.length > 12 ? ' …' : ''}` : ''}${b.r.violations ? ` – ${b.r.violations} unexpected transitions` : ''}`;
+    if (b.canvas.getAttribute('aria-label') !== label) b.canvas.setAttribute('aria-label', label);
+  }
 
   private renderHead(b: Block) {
     const h = this.hover && this.hover.b === b ? this.hover : null;
