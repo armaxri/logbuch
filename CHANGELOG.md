@@ -4,6 +4,9 @@ All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. T
 
 ## [Unreleased]
 
+### Fixes
+- Filter lists: on macOS (overlay scrollbars) the scrollbar no longer covers the counts of a long list such as *Message patterns*.
+
 ## [1.0.0]
 
 The first release on npm (`@logbuch/core`, `@logbuch/formats`, `@logbuch/web`) and of the VS Code extension (the `.vsix` below). From now on all of them share one version.

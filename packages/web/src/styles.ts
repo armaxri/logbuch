@@ -92,10 +92,12 @@ aside{width:var(--side-w,290px);flex:none;border-right:1px solid var(--lb-line);
 .seg button.on{background:var(--lb-accent2);color:var(--lb-on-accent)}
 /* rows are 24 px high and the list shows whole rows (7 + padding and border) */
 ul{list-style:none;margin:0;padding:3px;border:1px solid var(--lb-line2);border-radius:6px;max-height:calc(7 * 24px + 8px);overflow:auto}
+/* an overlay scrollbar (macOS) is drawn over the right edge while shown: keep the counts out from under it */
+.overlay-sb ul{padding-right:14px}
 li{display:flex;align-items:center;gap:7px;height:24px;padding:0 4px;border-radius:4px;cursor:pointer;user-select:none}
 li:hover{background:var(--lb-panel2)}
 li .lbl{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--lb-mono);font-size:12px}
-li .c{color:var(--lb-muted);font-variant-numeric:tabular-nums;font-size:12px}
+li .c{flex:none;color:var(--lb-muted);font-variant-numeric:tabular-nums;font-size:12px}
 li.zero .lbl,li.zero .c{color:var(--lb-muted)}
 li.zero .lbl{font-style:italic}
 li input{margin:0;accent-color:var(--lb-accent)}

@@ -304,3 +304,18 @@ export function recentMatches(list: string[], typed: string): string[] {
   const t = typed.trim().toLowerCase();
   return list.filter((x) => x.toLowerCase() !== t && (!t || x.toLowerCase().startsWith(t)));
 }
+
+/**
+ * True when scrollbars inside `parent` are drawn over the content instead of taking room (macOS by default, also
+ * mobile). Such a scrollbar covers the right edge of a list while it is shown, so lists keep that edge free.
+ * Measured with a hidden probe inside `parent`, so it sees the same scrollbar styles as the lists there (a
+ * document-level `::-webkit-scrollbar` rule, as in VS Code webviews, does not reach into a shadow root).
+ */
+export function overlayScrollbars(parent: Element): boolean {
+  const probe = parent.ownerDocument.createElement('div');
+  probe.style.cssText = 'position:absolute;top:-9999px;left:-9999px;width:100px;height:100px;overflow:scroll;visibility:hidden';
+  parent.appendChild(probe);
+  const overlay = probe.offsetWidth > 0 && probe.offsetWidth === probe.clientWidth;
+  probe.remove();
+  return overlay;
+}

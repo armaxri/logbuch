@@ -13,7 +13,7 @@ import { Charts } from './charts';
 import { StateLanes } from './states';
 import { openFormatStudio } from './studio';
 import { htmlReport, markdownReport, type ReportData, type ReportLine } from './report';
-import { hydrateStyles, addRecent, cleanMenu, copyText, download, esc, fmtMs, hue, isTextField, labelIconButtons, menuHtml, nextIndex, onActivate, onPress, parseGoTo, plainError, rewrite, recentMatches, short, textFieldMenu, valueFilterLabel, type MenuItem } from './util';
+import { hydrateStyles, addRecent, cleanMenu, copyText, download, esc, fmtMs, hue, isTextField, labelIconButtons, menuHtml, nextIndex, onActivate, onPress, overlayScrollbars, parseGoTo, plainError, rewrite, recentMatches, short, textFieldMenu, valueFilterLabel, type MenuItem } from './util';
 import { embeddedJson, isNested, jsonTreeHtml } from './jsontree';
 import { I18n } from './i18n';
 import type { StringOverrides } from './strings';
@@ -2161,12 +2161,16 @@ export class LogbuchViewer extends HTMLElement {
    * while lines are clicked quickly.
    */
   private resizeFrame = 0;
+  /** Whether scrollbars are drawn over the content here (see `overlayScrollbars`); measured on the first resize. */
+  private overlaySb: boolean | undefined;
   private resizeObs = new ResizeObserver(() => {
     if (this.resizeFrame) return;
     this.resizeFrame = requestAnimationFrame(() => {
       this.resizeFrame = 0;
       if (!this.isConnected || !this.els) return;
       this.els.root.classList.toggle('narrow', this.clientWidth < 760);
+      // measured once laid out (a probe in a hidden element measures 0)
+      if (this.overlaySb === undefined && this.clientWidth) this.els.root.classList.toggle('overlay-sb', this.overlaySb = overlayScrollbars(this.els.root));
       this.syncSideBtn();
       if (this.result) this.renderHeader();
       if (this.follow && this.result) this.toEnd(); // keep the end in view when the table gets smaller
