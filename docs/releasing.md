@@ -20,10 +20,20 @@ Every CI run checks and builds, then keeps two artifacts: `npm` (the three tarba
 
 Do not change the versions in the `package.json` files – they stay 99.99.99.
 
+## Test a release first
+
+*Actions → CI → Run workflow* (on `main`, after step 1 and 2 above) runs the build and then the **release-test** job, which publishes nothing:
+
+- it prints the release notes the newest `## [x.y.z]` section of the changelogs gives (`node scripts/release-notes.mjs` locally does the same),
+- it checks npm trusted publishing for each package: it exchanges the run's GitHub OIDC token for a publish token as `npm publish` would, which only succeeds when the package's trusted publisher matches this repository and `ci.yml` (the publish token is discarded),
+- it runs `npm publish --dry-run` with the tarballs of the run.
+
+The results are in the run's summary.
+
 ## What the release job does
 
 1. The build job takes the version from the tag (it fails unless the tag is `release/x.y.z`), sets it with `node scripts/set-version.mjs x.y.z`, then runs `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm check:package`, `pnpm site`, packs the tarballs and the `.vsix`.
-2. The release job extracts the release notes (see above).
+2. The release job extracts the release notes with `scripts/release-notes.mjs` (see above).
 3. It publishes the tested tarballs with `npm publish <tarball> --access public --provenance`. A version that is already on npm is skipped, so a failed run can simply be re-run.
 4. It creates the GitHub release with the `.vsix` and the tarballs, marked as latest.
 
@@ -33,21 +43,13 @@ The packages depend on each other with `workspace:*`. `pnpm pack` replaces this 
 
 ## npm setup
 
-The packages live in the npm scope `@logbuch`, which belongs to the npm organization **logbuch**.
+The packages live in the npm scope `@logbuch`, which belongs to the npm organization **logbuch**. They are published with **trusted publishing**: no token is stored in GitHub. The release job (permission `id-token: write`) proves with GitHub's OIDC token that it runs in this repository's `ci.yml`, and npm hands it a short-lived publish token. This needs npm ≥ 11.5.1, which the job installs. Provenance needs `repository.url` of each `package.json` to point at this GitHub repository (it does).
 
-**First release** (the packages do not exist on npm yet, so trusted publishing cannot be set up yet):
+Each of `@logbuch/core`, `@logbuch/formats`, `@logbuch/web` has on npmjs.com, under *Settings → Trusted Publisher → GitHub Actions*: organization/user `armaxri`, repository `logbuch`, workflow `ci.yml`, no environment. *Publishing access* is set to *Require two-factor authentication and disallow tokens*.
 
-1. On npmjs.com: *Add Organization* → `logbuch` (free, public packages).
-2. Create a *granular access token*: packages and scopes *Read and write*, scope `@logbuch`, *Bypass two-factor authentication* on, short expiry (a few days is enough).
-3. Store it as repository secret **`NPM_TOKEN`** (*Settings → Secrets and variables → Actions*, or `gh secret set NPM_TOKEN`).
+A **new package** in the scope cannot be set up that way before it exists: publish its first version once with a short-lived granular access token (*Read and write* for `@logbuch`, *Bypass two-factor authentication*), e.g. as repository secret `NPM_TOKEN` passed to the publish step as `NODE_AUTH_TOKEN`, then add the trusted publisher and delete the secret and the token. 1.0.0 was published that way.
 
-**After the first release** switch to trusted publishing (no token in GitHub at all):
-
-1. For each of `@logbuch/core`, `@logbuch/formats`, `@logbuch/web` on npmjs.com: *Settings → Trusted publishing → GitHub Actions*, organization/user `armaxri`, repository `logbuch`, workflow `ci.yml` (no environment).
-2. Optionally, on the same page: *Require two-factor authentication and disallow tokens*.
-3. Delete the `NPM_TOKEN` secret (`gh secret delete NPM_TOKEN`) and revoke the token on npmjs.com.
-
-The release job tries trusted publishing (OIDC, `id-token: write`) first and falls back to `NPM_TOKEN`; it installs npm ≥ 11.5.1, which trusted publishing needs. Provenance needs `repository.url` of each `package.json` to point at this GitHub repository (it does).
+If you rename `ci.yml`, update the trusted publisher of every package first.
 
 ## Using the release without a bundler
 

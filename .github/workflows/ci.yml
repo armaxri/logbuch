@@ -8,6 +8,8 @@ name: CI
 # - tag release/x.y.z: exactly those tarballs are published to npm, and a GitHub release gets the
 #   .vsix and the tarballs, notes from the `## [x.y.z]` sections of CHANGELOG.md and
 #   packages/vscode/CHANGELOG.md. See docs/releasing.md.
+# - run by hand (Actions → CI → Run workflow): release-test checks a release without publishing –
+#   release notes, npm trusted publishing for every package, and `npm publish --dry-run`.
 on:
   push:
     branches: ['**']
@@ -16,7 +18,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # The event too: a release test run by hand must not cancel the build of a push to main (or vice versa).
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
@@ -120,33 +123,15 @@ jobs:
           path: vsix
 
       - name: Extract release notes from the CHANGELOGs
-        env:
-          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          section() {
-            awk -v v="$VERSION" '
-              $0 ~ "^## \\[" v "\\]" { f = 1; next }
-              /^## / { f = 0 }
-              f
-            ' "$1"
-          }
-          section CHANGELOG.md > notes.md
-          if ! grep -q '[^[:space:]]' notes.md; then
-            echo "::error::CHANGELOG.md has no section ## [$VERSION]"
-            exit 1
-          fi
-          section packages/vscode/CHANGELOG.md > vscode.md
-          if grep -q '[^[:space:]]' vscode.md; then
-            { echo; echo "## VS Code extension"; sed 's/^### /#### /' vscode.md; } >> notes.md
-          fi
+          node scripts/release-notes.mjs "${{ needs.build.outputs.version }}" > notes.md
           cat notes.md
 
       # The tarballs the build job tested. A version already on npm is skipped, so a failed run can be
-      # re-run. Authentication: trusted publishing (OIDC) when it is set up for the package on npmjs.com,
-      # otherwise the NPM_TOKEN secret. Provenance is attached either way.
+      # re-run. Authentication: npm trusted publishing (OIDC, no token), set up per package on npmjs.com
+      # for this repository and workflow ci.yml. Provenance is attached.
       - name: Publish to npm
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           for p in core formats web; do
@@ -168,3 +153,62 @@ jobs:
             --latest \
             --title "${{ needs.build.outputs.version }}" \
             --notes-file notes.md
+
+  # Run by hand (Actions → CI → Run workflow, on main or a release branch) to test a release without
+  # publishing anything: the release notes the next release would get, npm trusted publishing for every
+  # package, and `npm publish --dry-run` with the tarballs this run built (version 99.99.99).
+  release-test:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # the OIDC token that npm exchanges for a publish token
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm install -g npm@^11.5.1 && npm --version
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm
+          path: npm
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
+          path: vsix
+
+      - name: Release notes of the newest CHANGELOG section
+        run: node scripts/release-notes.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # What `npm publish` does first: exchange GitHub's OIDC token for a short-lived publish token of
+      # the package. It only succeeds when the package's trusted publisher on npmjs.com names this
+      # repository and ci.yml. The publish token is discarded unused (it expires after a few minutes).
+      - name: Check npm trusted publishing
+        run: |
+          id_token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=npm:registry.npmjs.org" | jq -r .value)
+          echo "::add-mask::$id_token"
+          failed=0
+          for p in core formats web; do
+            status=$(curl -sS -o exchange.json -w '%{http_code}' -X POST \
+              -H "Authorization: Bearer $id_token" \
+              "https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/@logbuch%2F$p")
+            if [[ "$status" == 2* ]] && jq -e '.token | length > 0' exchange.json >/dev/null; then
+              echo "@logbuch/$p: trusted publishing OK" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::@logbuch/$p: trusted publishing failed (HTTP $status): $(jq -r '.message // .error // empty' exchange.json 2>/dev/null)"
+              failed=1
+            fi
+            rm -f exchange.json
+          done
+          exit $failed
+
+      - name: npm publish --dry-run
+        run: |
+          for p in core formats web; do
+            npm publish "$(ls ./npm/logbuch-$p-*.tgz)" --access public --dry-run
+          done
+          ls -l vsix
