@@ -80,11 +80,23 @@ export interface HexTransform {
   prefix?: string;
 }
 
+/** Pad a value to a minimum length: `{ "length": 2, "with": "0" }` turns `1` into `01`. */
+export interface PadTransform {
+  length: number;
+  /** Fill character(s); default `"0"`. */
+  with?: string;
+  /** Pad at the `start` (default) or the `end`. */
+  side?: 'start' | 'end';
+}
+
 /**
  * How a parsed field value is rewritten: a built-in or registered name (`upper`, `lower`, `trim`, `levelAlias`,
- * or one added with `registerTransform`), a value table (`{ map }`) or a hex rewrite (`{ hex }`).
+ * or one added with `registerTransform`), a value table (`{ map }`), a hex rewrite (`{ hex }`), padding (`{ pad }`),
+ * or a template (`{ template: "P{value}" }` – `{value}` is the field's value, `{name}` any other field, already
+ * transformed when it comes earlier in `transform`). A list applies several in order: `[{ "pad": { "length": 2 } },
+ * { "template": "PR{value}" }]`. A template also fills a field the line does not have (`"{proc} · {pr}"`).
  */
-export type Transform = TransformName | (string & {}) | { map: Record<string, string> } | { hex: HexTransform };
+export type Transform = TransformName | (string & {}) | { map: Record<string, string> } | { hex: HexTransform } | { pad: PadTransform } | { template: string } | Transform[];
 
 export interface BlockDefinition {
   /** A line matching `start` (and not `end`) opens a multi-line entry. */
@@ -108,9 +120,15 @@ export interface FormatDefinition {
   flags?: string;
   /** For json/logfmt: canonical field → candidate keys, first present key wins. */
   fields?: Record<string, string[]>;
-  /** Fill fields from templates such as `"{method} {path}"`; only sets fields that are still empty. */
+  /**
+   * Fill fields from templates such as `"{method} {path}"`; only sets fields that are still empty. Runs before
+   * `transform`. Named groups whose name starts with `_` are helpers: usable here and in `transform`, never stored.
+   */
   compose?: Record<string, string>;
+  /** Rewrite field values (see `Transform`), in this order, after `compose`. */
   transform?: Record<string, Transform>;
+  /** Like `compose`, but after `transform`: templates see the transformed values (`"{proc} · {pr}"`). */
+  composeAfter?: Record<string, string>;
   /** Named derive rules, e.g. `syslogPri`, `httpStatusLevel`. */
   derive?: string[];
   /** Lines matching this regex are attached to the previous entry of this format (stack traces). */
@@ -169,6 +187,11 @@ export interface FacetDefinition {
   label?: string;
   /** Show a text filter above the value list. */
   search?: boolean;
+  /**
+   * Leave this facet out. Mainly for the generic extras (`origin`, `span`, `pattern`) that are added to a custom
+   * `facets` list: `{ "field": "pattern", "hidden": true }` switches the *Message patterns* list off.
+   */
+  hidden?: boolean;
 }
 
 export interface HighlightDefinition {
@@ -300,6 +323,12 @@ export interface InputOptions {
    * characters in caret notation (`^G`). Search, export and copy see the cleaned text.
    */
   terminal?: boolean;
+  /**
+   * Name of a line filter registered with `registerInputFilter`: every line passes through it once, wherever it
+   * enters (load, live append, opened, dropped or pasted files), before `terminal`. A filter set on the store or viewer
+   * (`inputFilter`) takes precedence.
+   */
+  filter?: string;
 }
 
 export interface LogbuchConfig {
@@ -323,6 +352,8 @@ export interface LogbuchConfig {
   redact?: import('./redact').RedactRule[];
   /** Variant for built-ins (and custom formats) without an explicit setting. Default `emoji`. */
   defaultVariant?: Variant;
+  /** Free-text search. */
+  search?: SearchConfig;
   /** Ring buffer size. Oldest entries are dropped beyond this. Default 200000. */
   maxLines?: number;
   extraLevels?: LevelDefinition[];
@@ -360,6 +391,14 @@ export interface LogbuchConfig {
   decoders?: string[];
 }
 
+export interface SearchConfig {
+  /**
+   * Free text also finds the names shown for mapped values (mapping tables, ranges, decoders, `resolveValue`):
+   * `Storage` finds the line whose cell reads `0x310 · Storage`. Default true; false searches the raw line only.
+   */
+  mappedText?: boolean;
+}
+
 export interface CompiledMapping {
   mode: MapMode;
   values: Record<string, string | MappingValue>;
@@ -377,8 +416,9 @@ export interface CompiledFormat {
   res: RegExp[];
   fields: Record<string, string[]>;
   compose: [string, string][];
-  /** Field → compiled transform (see `Transform`). */
-  transform: [string, (value: string, fields: Record<string, string>) => string][];
+  /** Field → compiled transform (see `Transform`); `fills`: runs for a field the line does not have (templates). */
+  transform: [string, ((value: string, fields: Record<string, string>) => string) & { fills?: boolean }][];
+  composeAfter: [string, string][];
   derive: ((f: Record<string, string>) => void)[];
   continuation: RegExp | null;
   block: { start: RegExp; end: RegExp; maxLines: number; join: string } | null;

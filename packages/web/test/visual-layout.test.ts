@@ -87,7 +87,7 @@ describe('control consistency', () => {
     expect(RULES).toMatch(/\.mi:hover:not\(\[disabled\]\),\.mi:focus\{background:var\(--lb-accent2\)/);
   });
   it('dialogs have a title bar, a scrolling body and a footer', () => {
-    expect(rule(RULES, '.dialog h3')).toMatch(/border-bottom/);
+    expect(rule(RULES, '.dialog .dlg-t')).toMatch(/border-bottom/);
     expect(rule(RULES, '.dialog .body')).toMatch(/overflow:auto/);
     expect(rule(RULES, '.dialog .foot')).toMatch(/justify-content:flex-end/);
   });
@@ -117,7 +117,7 @@ describe('empty, loading and error states', () => {
     const q = R.querySelector<HTMLInputElement>('[data-k="q"]')!; q.value = 'level:fatal'; q.dispatchEvent(new Event('input', { bubbles: true })); await sleep(400);
     const ev = R.querySelector('[data-k="emptyView"]')!;
     expect(ev.classList.contains('on')).toBe(true);
-    expect(ev.querySelector('h4')!.textContent).toBe('No line matches');
+    expect(ev.querySelector('.hd')!.textContent).toBe('No line matches');
     expect([...ev.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Clear search', 'Clear all filters']);
     for (const b of ev.querySelectorAll('button')) expect(b.classList.contains('btn')).toBe(true);
   });

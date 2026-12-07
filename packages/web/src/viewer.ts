@@ -3,7 +3,7 @@ import {
   type CompiledMetric, type MetricDefinition, type StateMachineDefinition, stateOf,
   type ColumnDefinition, type FormatDefinition, type LogEntry, type LogSource, type LogSourceText, type LogbuchConfig,
   type BadgeStyle, type DisplayMode, type PatternDiff, type QueryResult, type QueryState, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition,
-  type LineRecord, type LogInput, type ValueResolver, isSafeColor, safeColor,
+  type LineRecord, type LogInput, type ValueResolver, type InputFilter, type LoadSummary, isSafeColor, safeColor,
 } from '@logbuch/core';
 import { BUILTIN_FORMATS, withDefaults } from '@logbuch/formats';
 import { STYLES } from './styles';
@@ -67,6 +67,11 @@ const CURRENT_SCRIPT = typeof document !== 'undefined' ? (document.currentScript
 const SCRIPT_URL = CURRENT_SCRIPT?.src || undefined;
 /** Inline copy (e.g. inside an interactive report), so reports can be exported again from a report. */
 const SCRIPT_TEXT = CURRENT_SCRIPT && !CURRENT_SCRIPT.src ? CURRENT_SCRIPT.textContent ?? undefined : undefined;
+/** The self-contained ES module (`logbuch.bundle.js`) knows its own URL; set by its build, undefined elsewhere. */
+declare const LOGBUCH_MODULE_URL: string | undefined;
+const MODULE_URL = typeof LOGBUCH_MODULE_URL === 'string' ? LOGBUCH_MODULE_URL : undefined;
+/** The script embedded in an interactive report (classic or module; `document.currentScript` is null for modules). */
+const embeddedBundle = () => (typeof document !== 'undefined' ? document.getElementById('logbuch-bundle')?.textContent || undefined : undefined);
 
 export interface OpenSourceDetail { file: string; line?: number; entry: LogEntry }
 export interface ExportDetail {
@@ -116,8 +121,12 @@ export interface EntryDetail {
 export interface HostUi {
   /** Ask before a destructive action; resolve true to go ahead. */
   confirm?(options: { title: string; message: string; confirmLabel: string; cancelLabel: string; danger: boolean }): Promise<boolean> | boolean;
-  /** Show a short message (plain text). `undo` is set when the action can be undone. */
-  toast?(text: string, options: { kind: 'info' | 'error'; undo?: () => void; ms?: number }): void;
+  /**
+   * Show a short message (plain text). `undo` is set when the action can be undone: offer it as a button. A toast
+   * that cannot undo returns `false` for such messages – the viewer then shows that one itself (with its Undo button);
+   * any other return value (or none) means the host showed it.
+   */
+  toast?(text: string, options: { kind: 'info' | 'error'; undo?: () => void; ms?: number }): void | boolean;
 }
 
 /** Where the viewer keeps its UI state (`persist-key`) and the open/closed help boxes; default `localStorage`. */
@@ -175,6 +184,10 @@ export interface ViewerState {
   colWidths?: Record<string, number>;
   colOrder?: string[];
   wrap?: boolean;
+  /** Long lines scroll horizontally instead of being cut off with … (`wrap` wins when both are set). */
+  hscroll?: boolean;
+  /** `false`: no pause markers between lines that are far apart in time (`time.gapMs`). */
+  gaps?: boolean;
   /** Consecutive lines with the same message pattern are collapsed into one row (× n). */
   collapseRepeats?: boolean;
   timeline?: boolean;
@@ -247,9 +260,11 @@ const DEFAULT_COLLAPSED = ['watches', 'charts', 'states'];
 
 /** Fields computed from the line (not parsed), so a column of them is never empty. */
 const VIRTUAL_COLUMN_FIELDS: Record<string, true> = { pattern: true };
+/** Parts of the timestamp as their own columns (`time.date`, `time.clock`); shown when the log has times. */
+const TIME_PART_FIELDS = new Set(['time.date', 'time.clock']);
 
 export class LogbuchViewer extends HTMLElement {
-  static get observedAttributes() { return ['src', 'ws', 'detail', 'config-src', 'formats', 'theme', 'sidebar', 'persist-key']; }
+  static get observedAttributes() { return ['src', 'ws', 'detail', 'config-src', 'formats', 'theme', 'sidebar', 'persist-key', 'landmark', 'heading-level']; }
 
   readonly store: LogStore;
   private userConfig: LogbuchConfig = {};
@@ -409,6 +424,13 @@ export class LogbuchViewer extends HTMLElement {
   private wrapH = Math.round(ROW_H * WRAP_FACTOR);
   private hdrH = 26;
   private wrap = false;
+  /** Long lines: scroll horizontally (the message column is as wide as the longest message) instead of cutting them off. */
+  private hscroll = false;
+  /** Pause markers between lines far apart in time (`time.gapMs`); switchable in View ▾. */
+  private showGaps = true;
+  /** Width of the longest message in the view (horizontal scrolling), cached per view. */
+  private msgWidthCache: { view: LogEntry[] | null; px: number } = { view: null, px: 0 };
+  private charW = 0;
   private showTimeline = true;
   private colWidths: Record<string, number> = {};
   private colOrder: string[] = [];
@@ -534,6 +556,21 @@ export class LogbuchViewer extends HTMLElement {
   get resolveValue(): ValueResolver | null { return this.store.resolveValue; }
   set resolveValue(fn: ValueResolver | null) { this.store.resolveValue = fn ?? null; this.refreshMappings(); }
 
+  /**
+   * The host's line filter: every line passes through it once wherever it enters – `load`, `appendLines`, opened,
+   * dropped and pasted files (also `.gz`, archives, rotated parts) – before `input.terminal`. Return the text to keep,
+   * or null to drop the line: `viewer.inputFilter = (line, { origin }) => sanitizeLine(line)`. Lines already shown are
+   * not filtered again; set it before loading. In a configuration file: `input.filter` with `registerInputFilter`.
+   */
+  get inputFilter(): InputFilter | null { return this.store.inputFilter; }
+  set inputFilter(fn: InputFilter | null) { this.store.inputFilter = typeof fn === 'function' ? fn : null; }
+
+  /** Carriage returns reach the store (terminal text, an input filter) instead of being dropped when text is split. */
+  private keepsCarriageReturns(): boolean {
+    const input = this.store.config.input;
+    return !!(input?.terminal || input?.filter || this.store.inputFilter);
+  }
+
   /** Show field names again after the host's names (`resolveValue`) or mapping tables changed – without parsing again. */
   refreshMappings(): void {
     this.lastFacetHtml = '';
@@ -601,7 +638,7 @@ export class LogbuchViewer extends HTMLElement {
   constructor() {
     super();
     this.shadow = this.attachShadow({ mode: 'open' });
-    this.i18n.onChange = () => { if (this.els) { this.lastFacetHtml = ''; this.lastFmtHtml = ''; this.lastBannerHtml = ''; this.lastEmptyHtml = ''; this.lastHdrHtml = ''; for (const el of this.rowEls.values()) (el as HTMLElement & { _h?: string })._h = undefined; this.renderStaticTexts(); this.applyLayout(); this.refresh(); } };
+    this.i18n.onChange = () => this.rerenderAll();
     this.store = new LogStore(withDefaults({}), { builtins: this.hasAttribute('no-builtins') ? [] : BUILTIN_FORMATS });
     this.store.onChange(() => this.scheduleRefresh());
     this.store.onWatch((w, e) => this.onWatchHit(w, e));
@@ -617,6 +654,49 @@ export class LogbuchViewer extends HTMLElement {
     }).observe(this.shadow, { childList: true, subtree: true, attributes: true, attributeFilter: ['title'] });
     this.mql?.addEventListener('change', () => this.applyTheme());
     // theme is applied in connectedCallback: custom element constructors must not add attributes
+  }
+
+  /** Renders every part again (texts, icons or heading levels changed). */
+  private rerenderAll() {
+    if (!this.els) return;
+    this.lastFacetHtml = ''; this.lastFmtHtml = ''; this.lastBannerHtml = ''; this.lastEmptyHtml = ''; this.lastHdrHtml = '';
+    for (const el of this.rowEls.values()) (el as HTMLElement & { _h?: string })._h = undefined;
+    this.renderStaticTexts(); this.applyLayout(); this.refresh();
+  }
+
+  /**
+   * Heading level of the viewer's own titles (sidebar sections, the empty view), from the `heading-level` attribute
+   * (1–6). Without it they are plain labels: a component does not claim a place in the page's heading outline.
+   */
+  private headingLevel(): number | null {
+    const n = Number(this.getAttribute('heading-level'));
+    return Number.isInteger(n) && n >= 1 && n <= 6 ? n : null;
+  }
+  /** ` role="heading" aria-level="N"` with `heading-level`, else nothing. */
+  private headingAttrs(): string {
+    const n = this.headingLevel();
+    return n ? ` role="heading" aria-level="${n}"` : '';
+  }
+  private applyHeadingLevel() {
+    const n = this.headingLevel();
+    // parts rendered once (and not re-rendered by `rerenderAll`) are updated in place
+    for (const h of this.shadow.querySelectorAll<HTMLElement>('aside .hd, .ev-box .hd')) {
+      if (n) { h.setAttribute('role', 'heading'); h.setAttribute('aria-level', String(n)); } else { h.removeAttribute('role'); h.removeAttribute('aria-level'); }
+    }
+    this.rerenderAll();
+  }
+  /**
+   * The table area is no landmark by default (the page owns its `<main>`). `landmark="main"` makes it the page's main
+   * landmark (a page that is only the viewer), `landmark="region"` a region named by `landmark.label`.
+   */
+  private applyLandmark() {
+    const el = this.els?.main;
+    if (!el) return;
+    const mode = this.getAttribute('landmark');
+    el.removeAttribute('aria-label');
+    if (mode === 'main') el.setAttribute('role', 'main');
+    else if (mode === 'region') { el.setAttribute('role', 'region'); el.setAttribute('aria-label', this.getAttribute('aria-label') || this.i18n.t('landmark.label')); }
+    else el.removeAttribute('role');
   }
 
   /** `auto` follows the operating system, `light`/`dark` force a theme. Attribute: `theme`. */
@@ -726,8 +806,12 @@ export class LogbuchViewer extends HTMLElement {
     this.saveFormat(own);
   }
 
-  /** Replace the content. Very large logs are parsed in slices with a progress bar. */
-  async load(text: LogInput, origin?: string, keepLimit = false): Promise<void> {
+  /**
+   * Replace the content. Very large logs are parsed in slices with a progress bar (and `logbuch:progress` events with
+   * `{ done, total }`). Resolves with what was loaded – lines, unparsed lines, lines per format, lines dropped by the
+   * limit or the input filter – which `logbuch:loaded` carries as well.
+   */
+  async load(text: LogInput, origin?: string, keepLimit = false): Promise<LoadSummary> {
     this.forgetDetected();
     this.resetMarks();
     this.fromFiles = false;
@@ -736,10 +820,15 @@ export class LogbuchViewer extends HTMLElement {
     const n = typeof text === 'string' ? text.length / 80 : text.length;
     if (n > 50_000) {
       this.loading = 0; this.renderStatus();
-      await this.store.loadAsync(text, { origin, onProgress: (d, t) => { this.loading = d / t; this.renderProgress(); } });
+      await this.store.loadAsync(text, { origin, onProgress: (d, t) => { this.loading = d / t; this.renderProgress(); this.progressEvent(d, t); } });
       this.loading = null; this.renderProgress();
     } else this.store.load(text, origin);
-    this.afterLoad();
+    return this.afterLoad();
+  }
+
+  /** `logbuch:progress` with `{ done, total }` (lines) while a large log is parsed. */
+  private progressEvent(done: number, total: number) {
+    this.dispatchEvent(new CustomEvent('logbuch:progress', { detail: { done, total }, bubbles: true, composed: true }));
   }
 
   /**
@@ -748,7 +837,7 @@ export class LogbuchViewer extends HTMLElement {
    */
   pasteLog(text: string): void {
     if (!this.dispatchEvent(new CustomEvent('logbuch:paste', { detail: { text }, cancelable: true, bubbles: true, composed: true }))) return;
-    const lines = text.replace(/\r/g, '').split('\n');
+    const lines = this.keepsCarriageReturns() ? text.split(/\r?\n/) : text.replace(/\r/g, '').split('\n');
     if (lines.length && lines[lines.length - 1] === '') lines.pop();
     const go = () => { this.disconnect(); void this.load(lines); this.toast(this.i18n.html('toast.pasted', { count: lines.length })); };
     if (!this.store.entries.length) { go(); return; }
@@ -763,31 +852,36 @@ export class LogbuchViewer extends HTMLElement {
    * and plain text. Rotated parts (`app.log`, `app.log.1`, `app.log.2.gz`) are joined oldest first; several
    * different logs are merged by time. Dispatches `logbuch:files` with `{ sources: [{ name, parts }], errors }`.
    */
-  async loadFiles(files: (File | InputFile)[] | FileList, options: { rotated?: boolean } = {}): Promise<{ sources: { name: string; parts: string[] }[]; errors: string[] }> {
+  async loadFiles(files: (File | InputFile)[] | FileList, options: { rotated?: boolean } = {}): Promise<{ sources: { name: string; parts: string[] }[]; errors: string[]; summary: LoadSummary | null }> {
     const input: InputFile[] = await Promise.all([...files].map(async (f) =>
       typeof (f as File).arrayBuffer === 'function' ? { name: (f as File).name, data: new Uint8Array(await (f as File).arrayBuffer()) } : (f as InputFile)));
     this.loading = 0; this.renderProgress();
     const { logs, errors } = await decodeFiles(input);
     this.loading = null; this.renderProgress();
     const groups = options.rotated === false ? logs.map((l) => ({ ...l, parts: [l.name] })) : groupRotated(logs);
-    if (groups.length === 1) await this.load(groups[0].text);
-    else if (groups.length) this.loadSources(groups.map((g) => ({ name: g.name, text: g.text })));
+    let summary: LoadSummary | null = null;
+    if (groups.length === 1) summary = await this.load(groups[0].text);
+    else if (groups.length) summary = this.loadSources(groups.map((g) => ({ name: g.name, text: g.text })));
     if (groups.length) this.fromFiles = true;
     if (errors.length) this.toast(esc(errors.join(' · ')));
     else if (groups.some((g) => g.parts.length > 1 || g.parts[0] !== g.name)) this.toast(esc(groups.map((g) => (g.parts.length > 1 ? this.i18n.t('files.withParts', { name: g.name, count: g.parts.length }) : g.name)).join(', ')));
     const sources = groups.map((g) => ({ name: g.name, parts: g.parts }));
-    this.dispatchEvent(new CustomEvent('logbuch:files', { detail: { sources, errors }, bubbles: true, composed: true }));
-    return { sources, errors };
+    this.dispatchEvent(new CustomEvent('logbuch:files', { detail: { sources, errors, summary }, bubbles: true, composed: true }));
+    return { sources, errors, summary };
   }
 
-  loadSources(sources: LogSourceText[], keepLimit = false): void {
+  /** Load several logs at once, merged by time; resolves like `load` (`logbuch:loaded`). */
+  loadSources(sources: LogSourceText[], keepLimit = false): LoadSummary {
     this.forgetDetected();
     this.resetMarks();
     if (!keepLimit) this.store.maxLinesOverride = null;
     this.lastLoad = { sources };
     this.store.loadSources(sources);
-    this.afterLoad();
+    return this.afterLoad();
   }
+
+  /** What the last load brought (see `load`). */
+  get loadSummary(): LoadSummary { return this.store.loadSummary(); }
 
   /**
    * Load the last file again with a ring buffer large enough for all its lines (the banner's “Load all n lines”).
@@ -812,7 +906,7 @@ export class LogbuchViewer extends HTMLElement {
     if (this.pendingTimeRange) { this.timeRange = { ...this.pendingTimeRange }; this.pendingTimeRange = null; } else this.timeRange = {};
   }
 
-  private afterLoad() {
+  private afterLoad(): LoadSummary {
     this.detectFormat();
     // keep the text only while lines were dropped (for “Load all”), not for every load
     if (!this.store.loadDropped) this.lastLoad = null;
@@ -822,6 +916,9 @@ export class LogbuchViewer extends HTMLElement {
     }
     if (this.pendingAnchorLines.length || this.pendingTimeRange) this.applyPendingMarks();
     this.refresh();
+    const summary = this.store.loadSummary();
+    this.dispatchEvent(new CustomEvent('logbuch:loaded', { detail: summary, bubbles: true, composed: true }));
+    return summary;
   }
 
   private applyPendingBookmarks() {
@@ -842,8 +939,8 @@ export class LogbuchViewer extends HTMLElement {
   appendLines(data: string | (string | LineRecord)[], origin?: string): void {
     let lines: (string | LineRecord)[];
     if (typeof data === 'string') {
-      // terminal text keeps its carriage returns (they overwrite, see `input.terminal`); otherwise they are dropped
-      lines = this.store.config.input?.terminal ? data.split(/\r?\n/) : data.replace(/\r/g, '').split('\n');
+      // terminal text and an input filter keep carriage returns (they overwrite, see `input.terminal`); otherwise they are dropped
+      lines = this.keepsCarriageReturns() ? data.split(/\r?\n/) : data.replace(/\r/g, '').split('\n');
       if (lines.length && lines[lines.length - 1] === '') lines.pop();
     } else lines = data;
     if (!lines.length) return;
@@ -935,25 +1032,44 @@ export class LogbuchViewer extends HTMLElement {
     this.liveInput = true;
     this.syncFollow();
     this.sourceStatus = 'connecting';
+    this.hostStatus = false;
     this.lostAt = null; this.reconnectPending = null;
     let reported = false;
     this.renderStatus(); this.renderLive();
     const prevStop = options.keepOthers ? this.stopSource : null;
     const stop = connectSource(src, (lines) => this.appendLines(lines, options.origin), {
       intervalMs: options.intervalMs ?? 100,
-      onStatus: (s, d) => {
-        reported = true;
-        if (s === 'open' && this.lostAt != null) { this.reconnectPending = Date.now() - this.lostAt; this.lostAt = null; }
-        else if ((s === 'closed' || s === 'error') && this.sourceStatus === 'open') this.lostAt = Date.now();
-        this.sourceStatus = s; this.sourceDetail = typeof d === 'string' ? d : d instanceof Error ? d.message : '';
-        this.renderStatus(); this.renderLive();
-        this.dispatchEvent(new CustomEvent('logbuch:status', { detail: { status: s, detail: d, origin: options.origin } }));
-      },
+      onStatus: (s, d) => { reported = true; this.applySourceStatus(s, d, options.origin); },
     });
     this.stopSource = prevStop ? () => { prevStop(); stop(); } : stop;
     if (!reported && this.sourceStatus === 'connecting') { this.sourceStatus = 'open'; this.renderStatus(); this.renderLive(); }
     return () => this.disconnect();
   }
+
+  /** A state reported by a source (or the host, see `setSourceStatus`): the Live pill, reconnect marks, the event. */
+  private applySourceStatus(s: SourceStatus, d: unknown, origin?: string) {
+    if (s === 'open' && this.lostAt != null) { this.reconnectPending = Date.now() - this.lostAt; this.lostAt = null; }
+    else if ((s === 'closed' || s === 'error') && this.sourceStatus === 'open') this.lostAt = Date.now();
+    this.sourceStatus = s; this.sourceDetail = typeof d === 'string' ? d : d instanceof Error ? d.message : '';
+    this.renderStatus(); this.renderLive();
+    this.dispatchEvent(new CustomEvent('logbuch:status', { detail: { status: s, detail: d, origin } }));
+  }
+
+  /**
+   * The state of the host's own transport, for hosts that push lines with `appendLines` (serial ports, their own
+   * WebSocket): `connecting`, `open`, `closed` or `error`, with a detail shown in the Live pill's tooltip and the
+   * status bar (e.g. `"idle · no port configured"`). Once called, `appendLines` no longer counts as “live” by itself;
+   * a lost and regained connection gets a reconnect marker like a connected source. `null` hands the state back.
+   */
+  setSourceStatus(status: SourceStatus | null, detail?: string | Error): void {
+    if (status == null) { this.hostStatus = false; this.sourceStatus = null; this.sourceDetail = ''; this.lostAt = null; this.renderStatus(); this.renderLive(); return; }
+    this.hostStatus = true;
+    this.liveInput = true;
+    if (this.sourceStatus === status && this.sourceDetail === (detail instanceof Error ? detail.message : detail ?? '')) return;
+    this.applySourceStatus(status, detail);
+  }
+  /** The host reports the state of its transport (`setSourceStatus`). */
+  private hostStatus = false;
 
   disconnect(): void {
     if (!this.stopSource) return;
@@ -1035,7 +1151,7 @@ export class LogbuchViewer extends HTMLElement {
       excludeText: this.excludeText.length ? [...this.excludeText] : undefined, onlyMatches: this.onlyMatches || undefined,
       showUnparsed: this.showUnparsed ? undefined : false, context: this.context || undefined, timeZone: this.timeZone, timeFormat: this.timeFormat,
       hiddenColumns: [...this.hiddenColumns], shownColumns: this.shownColumns.size ? [...this.shownColumns] : undefined, colWidths: { ...this.colWidths }, colOrder: [...this.colOrder],
-      wrap: this.wrap || undefined, collapseRepeats: this.collapseRepeats || undefined, timeline: this.showTimeline ? undefined : false, querySyntax: this.querySyntax ? undefined : false,
+      wrap: this.wrap || undefined, hscroll: this.hscroll || undefined, gaps: this.showGaps ? undefined : false, collapseRepeats: this.collapseRepeats || undefined, timeline: this.showTimeline ? undefined : false, querySyntax: this.querySyntax ? undefined : false,
       bookmarks: this.store.entries.filter((e) => ids.has(e.id)).map((e) => {
         const color = ids.get(e.id)!, note = this.notes.get(e.id);
         return color === DEFAULT_BOOKMARK && !note ? e.line : { line: e.line, ...(color !== DEFAULT_BOOKMARK ? { color } : {}), ...(note ? { note } : {}) };
@@ -1043,7 +1159,8 @@ export class LogbuchViewer extends HTMLElement {
       marks: this.marks.length ? [...this.marks] : undefined,
       watches: this.store.runtimeWatches.length ? this.store.runtimeWatches : undefined,
       views: this.savedViews.length ? [...this.savedViews] : undefined,
-      theme: this.themeMode === 'auto' ? undefined : this.themeMode,
+      // with the theme toggle off the host owns the theme: it is not part of the user's state
+      theme: this.themeMode === 'auto' || !this.has('themeToggle') ? undefined : this.themeMode,
       displayModes: Object.keys(this.displayModes).length ? { ...this.displayModes } : undefined,
       displayAll: this.displayAll,
       sidebar: { width: this.sideWidth, hidden: this.sideHidden || undefined, side: this.sideRight ? 'right' : undefined },
@@ -1089,6 +1206,8 @@ export class LogbuchViewer extends HTMLElement {
     this.colWidths = { ...(st.colWidths ?? {}) };
     this.colOrder = [...(st.colOrder ?? [])];
     this.setWrap(!!st.wrap);
+    this.setHScroll(!st.wrap && !!st.hscroll);
+    this.showGaps = st.gaps !== false;
     this.collapseRepeats = !!st.collapseRepeats;
     this.showTimeline = st.timeline !== false;
     this.querySyntax = st.querySyntax !== false;
@@ -1099,7 +1218,7 @@ export class LogbuchViewer extends HTMLElement {
     this.marks = [...(st.marks ?? [])];
     if (this.has('watches')) for (const w of st.watches ?? []) if (!this.store.runtimeWatches.some((x) => x.name === w.name)) this.store.addWatch(w);
     this.savedViews = [...(st.views ?? [])];
-    if (!this.hasAttribute('theme')) { this.themeMode = st.theme ?? 'auto'; this.applyTheme(); }
+    if (!this.hasAttribute('theme') && this.has('themeToggle')) { this.themeMode = st.theme ?? 'auto'; this.applyTheme(); }
     this.displayModes = { ...(st.displayModes ?? {}) };
     this.displayAll = st.displayAll;
     if (st.sidebar?.width) this.sideWidth = st.sidebar.width;
@@ -1636,8 +1755,29 @@ export class LogbuchViewer extends HTMLElement {
     this.els.sideTab.innerHTML = this.sideRight ? `${t.icon('prev')} ${esc(t.t('side.tab'))}` : `${esc(t.t('side.tab'))} ${t.icon('next')}`;
     this.els.dockFold.title = folded ? t.t('dock.expand') : t.t('dock.collapse');
     if (!this.lastDetail) this.els.dockTitle.innerHTML = `${esc(t.t('dock.title'))} <span class="dim">${esc(t.t('dock.selectLine'))}</span>`;
+    this.syncResizers();
     this.renderStatus();
     this.renderRows();
+  }
+
+  /**
+   * The three resizers are focusable `separator`s, so they carry a value (ARIA requires `aria-valuenow`):
+   * the sidebar width, the height of the line details and of the charts area, in pixels.
+   */
+  private syncResizers() {
+    if (!this.els?.sideRz) return;
+    const set = (el: HTMLElement, now: number, min: number, max: number) => {
+      const v = String(Math.round(now));
+      if (el.getAttribute('aria-valuenow') !== v) el.setAttribute('aria-valuenow', v);
+      el.setAttribute('aria-valuemin', String(Math.round(min)));
+      el.setAttribute('aria-valuemax', String(Math.round(Math.max(min, max, now))));
+      el.setAttribute('aria-valuetext', this.i18n.t('a11y.pixels', { px: Math.round(now) }));
+    };
+    set(this.els.sideRz, this.sideWidth, 180, 700);
+    const rootH = this.els.root.clientHeight || 0;
+    set(this.els.dockRz, this.dockHeight, 60, Math.max(120, rootH - 160));
+    const ph = this.panelsHeight ?? (this.els.panels.getBoundingClientRect().height || 0);
+    set(this.els.panelsRz, ph, 0, Math.max(40, rootH));
   }
 
   /** The dock is folded when the user collapsed it, and while no line is selected (unless expanded explicitly). */
@@ -1951,7 +2091,8 @@ export class LogbuchViewer extends HTMLElement {
   /**
    * Build a report of bookmarks, notes, filters and totals. `md` is Markdown; `html` is a single file that
    * contains the viewer, the whole log, the configuration and the current state, so it can still be filtered.
-   * The viewer script is read from the `report-bundle` attribute (URL) or from the script that loaded Logbuch.
+   * The viewer script is read from the `report-bundle` attribute (URL) or from the script that loaded Logbuch (the IIFE
+   * or the ES module `logbuch.bundle.js`; a report embeds either one).
    * Dispatches `logbuch:export` like `export()`; downloads unless the event is cancelled.
    */
   async exportReport(kind: 'md' | 'html' = 'html', options: { title?: string; bundle?: string; redact?: RedactOption } = {}): Promise<ExportDetail | null> {
@@ -1968,9 +2109,10 @@ export class LogbuchViewer extends HTMLElement {
     let content: string;
     if (kind === 'md') content = red ? red.apply(markdownReport(data, this.i18n)) : markdownReport(data, this.i18n);
     else {
-      let bundle = options.bundle ?? (this.hasAttribute('report-bundle') ? undefined : SCRIPT_TEXT);
+      let bundle = options.bundle ?? (this.hasAttribute('report-bundle') ? undefined : SCRIPT_TEXT ?? embeddedBundle());
       if (!bundle) {
-        const url = this.getAttribute('report-bundle') ?? SCRIPT_URL;
+        // the IIFE (`<script src>`) or the ES module bundle find themselves; with a bundler set `report-bundle`
+        const url = this.getAttribute('report-bundle') ?? SCRIPT_URL ?? MODULE_URL;
         try {
           if (!url) throw new Error(this.i18n.t('report.unknownScript'));
           const r = await fetch(url);
@@ -2149,6 +2291,8 @@ export class LogbuchViewer extends HTMLElement {
     if (name === 'sidebar') { this.sideRight = val === 'right'; this.sideHidden = val === 'hidden'; this.applyLayout(); return; }
     if (name === 'theme') { this.theme = (val ?? 'auto') as 'auto' | 'light' | 'dark'; return; }
     if (name === 'persist-key') { if (this.isConnected && old !== val) this.switchPersistKey(old); return; }
+    if (name === 'landmark') { this.applyLandmark(); return; }
+    if (name === 'heading-level') { if (this.els && old !== val) { this.applyHeadingLevel(); } return; }
     if (!this.isConnected || old === val || !val) return;
     if (name === 'src') this.fetchSrc(val);
     if (name === 'ws') this.connect(val);
@@ -2221,6 +2365,7 @@ export class LogbuchViewer extends HTMLElement {
     }
     const hint = this.els?.fmtHint;
     if (hint) hint.textContent = this.i18n.t('formats.hint', { plain: this.i18n.glyph('plainVariant'), emoji: this.i18n.glyph('emojiVariant') });
+    this.applyLandmark();
   }
 
   /** Styles inside the shadow root: a constructed style sheet where supported (no inline `<style>`, CSP `style-src 'self'`). */
@@ -2256,9 +2401,10 @@ export class LogbuchViewer extends HTMLElement {
       <div class="hint" data-k="fmtHint"></div>
       <button class="ib" data-k="studioBtn" data-st="formats.newTitle" data-ic="add" data-s="formats.new"></button>
     </details>
-  </aside><div class="side-rz" data-k="sideRz" role="separator" tabindex="0" aria-orientation="vertical" data-sa="side.resize" aria-controls="lb-side" data-st="side.resizeTitle"></div></div>
+    <div class="side-rz" data-k="sideRz" role="separator" tabindex="0" aria-orientation="vertical" data-sa="side.resize" aria-controls="lb-side" data-st="side.resizeTitle"></div>
+  </aside></div>
   <button class="side-tab" data-k="sideTab" data-st="side.tabTitle"></button>
-  <main>
+  <div class="main" data-k="main">
     <div data-k="banner"></div>
     <div class="toolbar" part="toolbar">
       <button class="btn side-btn on" data-k="sideBtn" aria-expanded="true" aria-controls="lb-side"><span data-ic="sidebar" data-ic-only></span><span class="tb-l"> <span data-s="toolbar.filters"></span></span></button>
@@ -2294,7 +2440,7 @@ export class LogbuchViewer extends HTMLElement {
       <div class="detail" data-k="detail"><div class="empty">${esc(this.i18n.t('detail.empty'))}</div></div>
     </div>
     <div class="status" data-k="status" part="status"></div>
-  </main>
+  </div>
   <div class="ctx" data-k="ctx" role="menu"></div>
   <div class="ctx sub" data-k="ctx2" role="menu"></div>
   <div class="toast" data-k="toast" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -2418,7 +2564,7 @@ export class LogbuchViewer extends HTMLElement {
     });
     let sideW0 = 0;
     this.els.sideRz.addEventListener('mousedown', () => { sideW0 = this.sideWidth; }, true);
-    this.dragResize(this.els.sideRz, (dx) => { this.sideWidth = Math.max(180, Math.min(700, sideW0 + (this.sideRight ? -dx : dx))); this.els.root.style.setProperty('--side-w', `${this.sideWidth}px`); });
+    this.dragResize(this.els.sideRz, (dx) => { this.sideWidth = Math.max(180, Math.min(700, sideW0 + (this.sideRight ? -dx : dx))); this.els.root.style.setProperty('--side-w', `${this.sideWidth}px`); this.syncResizers(); });
     const toggleSide = (hidden: boolean) => { this.sideHidden = hidden; this.applyLayout(); this.renderTimeline(); this.stateChanged(); };
     this.els.sideHide.addEventListener('click', () => toggleSide(true));
     this.els.sideTab.addEventListener('click', () => toggleSide(false));
@@ -2435,12 +2581,12 @@ export class LogbuchViewer extends HTMLElement {
       ev.preventDefault(); ev.stopPropagation();
       fn(d); this.renderRows(); this.renderTimeline(); this.stateChanged();
     });
-    keyResize(this.els.sideRz, (d) => { this.sideWidth = d == null ? 290 : Math.max(180, Math.min(700, this.sideWidth + (this.sideRight ? -d : d))); this.applyLayout(); this.els.sideRz.setAttribute('aria-valuenow', String(this.sideWidth)); this.announce(this.i18n.t('announce.sidebarWidth', { px: this.sideWidth })); }, true);
+    keyResize(this.els.sideRz, (d) => { this.sideWidth = d == null ? 290 : Math.max(180, Math.min(700, this.sideWidth + (this.sideRight ? -d : d))); this.applyLayout(); this.announce(this.i18n.t('announce.sidebarWidth', { px: this.sideWidth })); }, true);
     keyResize(this.els.panelsRz, (d) => { this.panelsHeight = d == null ? undefined : Math.max(40, (this.panelsHeight ?? this.els.panels.getBoundingClientRect().height) + d); this.applyPanelsHeight(); this.renderCharts(); this.announce(d == null ? this.i18n.t('announce.chartsAuto') : this.i18n.t('announce.chartsHeight', { px: this.panelsHeight! })); }, false);
     keyResize(this.els.dockRz, (d) => { this.dockHeight = d == null ? 220 : Math.max(60, Math.min(Math.max(120, this.els.root.clientHeight - 160), this.dockHeight - d)); this.applyLayout(); this.announce(this.i18n.t('announce.dockHeight', { px: this.dockHeight })); }, false);
     this.dragResize(this.els.panelsRz, (_dx, dy) => {
       // the table keeps at least 35 % of the height (its CSS min-height)
-      const room = panelsH0 + tableH0 - Math.ceil(this.els.scroller.closest('main')!.clientHeight * 0.35);
+      const room = panelsH0 + tableH0 - Math.ceil(this.els.main.clientHeight * 0.35);
       this.panelsHeight = Math.round(Math.max(40, Math.min(room, panelsH0 + dy)));
       this.applyPanelsHeight();
       this.scheduleCharts();
@@ -2453,6 +2599,7 @@ export class LogbuchViewer extends HTMLElement {
       const max = Math.max(120, this.els.root.clientHeight - 160);
       this.dockHeight = Math.max(60, Math.min(max, dockH0 - dy));
       this.els.dock.style.setProperty('--dock-h', `${this.dockHeight}px`);
+      this.syncResizers();
     });
     this.els.dockRz.addEventListener('dblclick', () => { this.dockHeight = 220; this.applyLayout(); this.stateChanged(); });
     this.els.dockFold.addEventListener('click', () => this.toggleDock());
@@ -2655,7 +2802,7 @@ export class LogbuchViewer extends HTMLElement {
     aside.addEventListener('mousedown', (ev) => {
       if (ev.button !== 0) return;
       const t = ev.target as HTMLElement;
-      const h = t.closest<HTMLElement>('h4[data-sec]');
+      const h = t.closest<HTMLElement>('[data-sec]');
       if (!h) return;
       const b = t.closest('button, input');
       if (b && !b.classList.contains('sec-t')) return;
@@ -2667,10 +2814,10 @@ export class LogbuchViewer extends HTMLElement {
       if (!b) return;
       ev.stopPropagation();
       if (ev.detail !== 0) return; // mouse: handled on mousedown
-      const id = b.closest<HTMLElement>('h4[data-sec]')!.dataset.sec!;
+      const id = b.closest<HTMLElement>('[data-sec]')!.dataset.sec!;
       this.toggleSection(id);
       // the sidebar was re-rendered: keep the keyboard on the same section header
-      this.shadow.querySelector<HTMLElement>(`aside h4[data-sec="${CSS.escape(id)}"] .sec-t`)?.focus();
+      this.shadow.querySelector<HTMLElement>(`aside [data-sec="${CSS.escape(id)}"] .sec-t`)?.focus();
     }, true);
     onPress(this.els.mlist, (_ev, b) => {
       if (b.dataset.madd != null) { this.editMetric(undefined, { by: this.defaultSplit() }); return; }
@@ -2738,6 +2885,13 @@ export class LogbuchViewer extends HTMLElement {
       this.refresh(); return;
     }
     const ex = (this.excluded[field] ??= new Set());
+    // checking a value while all others are unchecked (after “None”) means “only this one”: an inclusion, so values
+    // that appear later (live lines, a reload) stay hidden instead of showing up checked
+    if (ex.has(value) && this.facetValues(field).every((v) => ex.has(v))) {
+      delete this.excluded[field];
+      this.included[field] = new Set([value]);
+      this.refresh(); return;
+    }
     ex.has(value) ? ex.delete(value) : ex.add(value);
     this.refresh();
   }
@@ -2850,6 +3004,7 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   private refreshInner() {
+    this.store.setTimeDisplay(this.timeZone, this.timeFormat);
     const state = this.queryState();
     const search = state.search!;
     if (this.store.origins.size > 1 && !this.userHiddenOrigin) this.hiddenColumns.delete('origin');
@@ -3019,7 +3174,7 @@ export class LogbuchViewer extends HTMLElement {
       // an empty log: say how lines get here instead of showing a blank table
       const live = this.live, wait = this.sourceStatus === 'connecting';
       const t = this.i18n;
-      const html = `<div class="ev-box"><h4>${esc(live ? (wait ? t.t('empty.connecting') : t.t('empty.waiting')) : t.t('empty.noLines'))}</h4>`
+      const html = `<div class="ev-box"><div class="hd"${this.headingAttrs()}>${esc(live ? (wait ? t.t('empty.connecting') : t.t('empty.waiting')) : t.t('empty.noLines'))}</div>`
         + `<p class="muted">${t.html(live ? 'empty.liveHint' : this.has('dropFiles') ? 'empty.dropHint' : 'empty.pasteHint')}</p>`
         + (live || !this.has('openFiles') ? '' : `<p><button class="btn" data-ev-open>${esc(t.t('empty.open'))}</button></p>`) + '</div>';
       if (html !== this.lastEmptyHtml) { this.lastEmptyHtml = html; el.innerHTML = html; }
@@ -3060,7 +3215,7 @@ export class LogbuchViewer extends HTMLElement {
       }
     }
     const causes = [...(this.search.query ? [i18n.t('empty.searchCause', { query: this.search.query })] : []), ...this.filterList().map(([, , full]) => full)];
-    const html = `<div class="ev-box"><h4>${esc(i18n.t('empty.noMatch'))}</h4>${hints.join('')}`
+    const html = `<div class="ev-box"><div class="hd"${this.headingAttrs()}>${esc(i18n.t('empty.noMatch'))}</div>${hints.join('')}`
       + `<p class="muted">${i18n.html('empty.loaded', { count: this.store.entries.length, causes: causes.join(' · ') })}</p>`
       + `<p>${this.search.query ? `<button class="btn" data-ev-clear="search">${esc(i18n.t('empty.clearSearch'))}</button> ` : ''}${this.hasFilters() ? `<button class="btn" data-ev-clear="all">${esc(i18n.t('empty.clearAll'))}</button>` : ''}</p></div>`;
     if (html !== this.lastEmptyHtml) { this.lastEmptyHtml = html; el.innerHTML = html; }
@@ -3575,6 +3730,7 @@ export class LogbuchViewer extends HTMLElement {
     const p = this.els.panels;
     p.classList.toggle('sized', this.panelsHeight != null);
     p.style.height = this.panelsHeight != null ? `${this.panelsHeight}px` : '';
+    this.syncResizers();
   }
 
   /** Chart height: 56 px automatically; with a sized area the charts share the room left by the state lanes. */
@@ -3689,8 +3845,52 @@ export class LogbuchViewer extends HTMLElement {
     this.renderStatus();
   }
 
+  /** Long lines scroll horizontally (off: cut off with …). Switches wrapping off. */
+  private setHScroll(on: boolean) {
+    this.hscroll = on;
+    if (on && this.wrap) this.setWrap(false);
+    this.els.root.classList.toggle('hscroll', on);
+    if (this.result) { this.renderHeader(); this.renderRows(); }
+  }
+
+  /** How long lines are shown: cut off with … (default), wrapped to three lines, or scrolled horizontally. */
+  private setLongLines(mode: 'cut' | 'wrap' | 'scroll') {
+    if (mode === 'wrap') this.setWrap(true); else { this.setWrap(false); this.setHScroll(mode === 'scroll'); }
+    this.stateChanged();
+  }
+  private longLinesItems(): MenuItem[] {
+    const t = this.i18n, cur = this.wrap ? 'wrap' : this.hscroll ? 'scroll' : 'cut';
+    return (['cut', 'wrap', 'scroll'] as const).map((m) => ({ label: t.text(`menu.longLines.${m}`), checked: cur === m, action: () => this.setLongLines(m) }));
+  }
+
+  /** Pixels of the longest message in the view (for horizontal scrolling); monospace, so characters × width. */
+  private msgScrollWidth(): number {
+    const view = this.result?.view ?? null;
+    if (this.msgWidthCache.view === view) return this.msgWidthCache.px;
+    if (!this.charW && this.els?.rowProbe) {
+      const probe = document.createElement('span');
+      probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre';
+      probe.textContent = '0'.repeat(100);
+      this.els.scroller.appendChild(probe);
+      this.charW = probe.getBoundingClientRect().width / 100;
+      probe.remove();
+    }
+    let max = 0;
+    for (const e of view ?? []) {
+      const m = e.fields.msg ?? e.raw;
+      const nl = m.indexOf('\n');
+      const len = nl < 0 ? m.length : nl;
+      if (len > max) max = len;
+    }
+    // very long lines (minified JSON) stay readable to a point; the details show the rest
+    const px = Math.ceil(Math.min(max, 5000) * (this.charW || 7.3)) + 16;
+    this.msgWidthCache = { view, px };
+    return px;
+  }
+
   private setWrap(on: boolean) {
     this.wrap = on;
+    if (on && this.hscroll) { this.hscroll = false; this.els.root.classList.remove('hscroll'); }
     this.rowH = on ? this.wrapH : this.baseRowH;
     this.els.root.classList.toggle('wrap', on);
     if (this.result) { this.renderHeader(); this.renderRows(); }
@@ -3960,6 +4160,7 @@ export class LogbuchViewer extends HTMLElement {
     if (this.shownColumns.has(key) || c.field === 'msg' || c.field === 'origin' || !this.store.entries.length) return false;
     if (c.field === 'fmt') return this.store.formatsPresent.size <= 1;
     const present = this.store.fieldsPresent;
+    if (c.field && TIME_PART_FIELDS.has(c.field)) return !present.has('time') && !present.has(c.field);
     if (c.field) return !(c.field in VIRTUAL_COLUMN_FIELDS) && !present.has(c.field);
     const refs = [...(c.template ?? '').matchAll(/\{([^}]+)\}/g)].map((m) => m[1]);
     return refs.length > 0 && !refs.some((f) => present.has(f));
@@ -4013,9 +4214,13 @@ export class LogbuchViewer extends HTMLElement {
   }
   private gridCols() {
     const fit = this.fitColumns();
-    return this.columns().map((c) => { const w = this.shownWidth(c, fit); return typeof w === 'number' ? `${w}px` : `minmax(${fit.flexMin}px,${w})`; }).join(' ');
+    return this.columns().map((c) => { const w = this.shownWidth(c, fit); return typeof w === 'number' ? `${w}px` : `minmax(${this.flexMin(c, fit)}px,${w})`; }).join(' ');
   }
-  private minWidth() { const fit = this.fitColumns(); return this.columns().reduce((s, c) => { const w = this.shownWidth(c, fit); return s + (typeof w === 'number' ? w : fit.flexMin); }, 0); }
+  private minWidth() { const fit = this.fitColumns(); return this.columns().reduce((s, c) => { const w = this.shownWidth(c, fit); return s + (typeof w === 'number' ? w : this.flexMin(c, fit)); }, 0); }
+  /** Least width of a flexible column; with horizontal scrolling the message column is as wide as its longest line. */
+  private flexMin(c: ColumnDefinition, fit: { flexMin: number }): number {
+    return this.hscroll && c.field === 'msg' ? Math.max(fit.flexMin, this.msgScrollWidth()) : fit.flexMin;
+  }
 
   /** Header cells; rewritten only when columns, widths or order change (live refreshes keep drag and double-click working). */
   private renderHeader() {
@@ -4050,7 +4255,7 @@ export class LogbuchViewer extends HTMLElement {
 
   /** Plain text of a cell exactly as shown (used for rendering, copying and export). */
   private cellText(e: LogEntry, c: ColumnDefinition): string {
-    const v = c.field ? e.fields[c.field] : undefined;
+    const v = c.field ? this.store.value(e, c.field) : undefined;
     if (c.render === 'badge') return v == null ? '' : this.store.display(e, c.field!, v);
     if (c.render === 'tag') return v ?? '';
     if (c.render === 'time') {
@@ -4072,7 +4277,7 @@ export class LogbuchViewer extends HTMLElement {
 
   private cell(e: LogEntry, c: ColumnDefinition, ci: number): string {
     const st = `${alignOf(c) !== 'left' ? `text-align:${alignOf(c)};` : ''}${isSafeColor(c.color) ? `color:color-mix(in srgb,${c.color} var(--lb-colmix),black)` : ''}`;
-    const v = c.field ? e.fields[c.field] : undefined;
+    const v = c.field ? this.store.value(e, c.field) : undefined;
     switch (c.render) {
       case 'badge': {
         if (v == null) return `<div role="gridcell" part="cell"${this.fieldAttr(c)} data-c="${ci}"></div>`;
@@ -4173,7 +4378,7 @@ export class LogbuchViewer extends HTMLElement {
     const cols = this.gridCols(), columns = this.columns();
     let mi = 0;
     while (mi < matches.length && matches[mi] < start) mi++;
-    const gapMs = this.store.config.time?.gapMs ?? 2000;
+    const gapMs = this.showGaps ? this.store.config.time?.gapMs ?? 2000 : 0;
     const ctxIds = this.result.contextIds;
     const next = new Map<number, HTMLElement>(), t = this.i18n;
     const attr = (el: HTMLElement, name: string, v: string | null) => {
@@ -4403,7 +4608,7 @@ export class LogbuchViewer extends HTMLElement {
   private secHead(id: string, title: string, buttons = ''): string {
     const closed = this.collapsed.has(id);
     const t = this.i18n;
-    return `<h4 data-sec="${esc(id)}" title="${esc(closed ? t.t('side.sectionExpand') : t.t('side.sectionCollapse'))}"><button class="sec-t" aria-expanded="${!closed}"><span class="car" aria-hidden="true">${closed ? t.icon('expand') : t.icon('expanded')}</span>${title}</button><span class="grow"></span>${buttons}</h4>`;
+    return `<div class="hd" data-sec="${esc(id)}"${this.headingAttrs()} title="${esc(closed ? t.t('side.sectionExpand') : t.t('side.sectionCollapse'))}"><button class="sec-t" aria-expanded="${!closed}"><span class="car" aria-hidden="true">${closed ? t.icon('expand') : t.icon('expanded')}</span>${title}</button><span class="grow"></span>${buttons}</div>`;
   }
 
   private toggleSection(id: string) {
@@ -4678,7 +4883,8 @@ export class LogbuchViewer extends HTMLElement {
     if (this.ui?.toast) {
       // the host shows it (one live region in the host app): plain text, the Undo action is passed along
       const text = htmlText(html);
-      try { this.ui.toast(text, { kind: opts.err ? 'error' : 'info', ...(opts.undo ? { undo: opts.undo } : {}), ...(opts.ms ? { ms: opts.ms } : {}) }); return; } catch { /* the viewer's own toast */ }
+      // `false`: the host declined this one (e.g. its toast has no Undo button) – the viewer's own toast shows it
+      try { if (this.ui.toast(text, { kind: opts.err ? 'error' : 'info', ...(opts.undo ? { undo: opts.undo } : {}), ...(opts.ms ? { ms: opts.ms } : {}) }) !== false) return; } catch { /* the viewer's own toast */ }
     }
     const t = this.els.toast;
     t.innerHTML = html + (opts.undo ? ` <button class="lnk" data-undo title="${esc(this.i18n.t('toast.undoTitle'))}">${esc(this.i18n.t('common.undo'))}</button>` : '');
@@ -5065,7 +5271,7 @@ export class LogbuchViewer extends HTMLElement {
     if (this.els.mlist.contains(t)) return { items: this.sectionMenu('charts') };
     if (this.els.slist.contains(t)) return { items: this.sectionMenu('states') };
     if (this.els.bmarks.contains(t)) return { items: this.sectionMenu('bookmarks') };
-    const sec = at('h4[data-sec]') ?? at('.facet')?.querySelector<HTMLElement>('h4[data-sec]');
+    const sec = at('[data-sec]') ?? at('.facet')?.querySelector<HTMLElement>('[data-sec]');
     if (sec && this.els.facets.contains(sec)) return { items: this.sectionMenu(sec.dataset.sec!) };
     if (at('aside') || at('.side-rz') || at('.side-tab')) return { items: this.sidebarMenu() };
 
@@ -5313,7 +5519,7 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   private collapseAll(on: boolean) {
-    for (const h of this.shadow.querySelectorAll<HTMLElement>('aside h4[data-sec]')) if (this.collapsed.has(h.dataset.sec!) !== on) { if (on) this.collapsed.add(h.dataset.sec!); else this.collapsed.delete(h.dataset.sec!); }
+    for (const h of this.shadow.querySelectorAll<HTMLElement>('aside [data-sec]')) if (this.collapsed.has(h.dataset.sec!) !== on) { if (on) this.collapsed.add(h.dataset.sec!); else this.collapsed.delete(h.dataset.sec!); }
     this.lastFacetHtml = '';
     this.renderWatches(); this.renderMetricList(); this.renderMachineList(); this.renderBookmarks(); this.renderFacets();
     this.stateChanged();
@@ -5527,7 +5733,7 @@ export class LogbuchViewer extends HTMLElement {
     if (this.els.root.classList.contains('narrow')) { this.els.root.classList.add('side-open'); this.syncSideBtn(); }
     if (this.collapsed.has(`facet:${field}`)) this.toggleSection(`facet:${field}`);
     requestAnimationFrame(() => {
-      const h = this.els.facets.querySelector<HTMLElement>(`h4[data-sec="facet:${CSS.escape(field)}"]`);
+      const h = this.els.facets.querySelector<HTMLElement>(`[data-sec="facet:${CSS.escape(field)}"]`);
       h?.scrollIntoView({ block: 'start' });
       h?.parentElement?.querySelector<HTMLElement>('input, li[data-f] input')?.focus({ preventScroll: true });
     });
@@ -5935,7 +6141,7 @@ export class LogbuchViewer extends HTMLElement {
       { label: t.t('menu.column.arrange'), hint: t.t('menu.hint.keyboard'), submenu: this.columns().map((c) => ({ label: c.label ?? c.field ?? this.colKey(c), submenu: this.columnArrangeItems(c) })) },
       { label: t.t('menu.columns.showAll'), action: () => { this.userColumns = true; this.hiddenColumns.clear(); for (const c of this.columnsAll()) this.shownColumns.add(this.colKey(c)); this.renderHeader(); this.renderRows(); this.stateChanged(); } },
       { label: t.t('menu.columns.reset'), disabled: !Object.keys(this.colWidths).length && !this.colOrder.length, action: () => { this.colWidths = {}; this.colOrder = []; this.renderHeader(); this.renderRows(); this.stateChanged(); } },
-      { label: this.i18n.t('menu.columns.wrap'), checked: this.wrap, action: () => { this.setWrap(!this.wrap); this.stateChanged(); } });
+      { label: this.i18n.t('menu.longLines.title'), hint: this.i18n.text(`menu.longLines.${this.wrap ? 'wrap' : this.hscroll ? 'scroll' : 'cut'}Hint`), submenu: this.longLinesItems() });
     return items;
   }
 
@@ -6105,9 +6311,9 @@ export class LogbuchViewer extends HTMLElement {
         + `<div class="sp-stats"><div class="sp-stat"><span>${esc(t.t('spans.count'))}</span><b>${esc(t.n(st.count))}</b></div>${stat(t.t('spans.p50'), st.p50, t.t('spans.p50Title'))}${stat(t.t('spans.p95'), st.p95, t.t('spans.p95Title'))}${stat(t.t('spans.max'), st.max, t.t('spans.maxTitle'))}${stat(t.t('spans.mean'), st.mean == null ? null : Math.round(st.mean), t.t('spans.meanTitle'))}<div class="sp-stat${st.open.length ? ' warn' : ''}" title="${esc(t.t('spans.openTitle'))}"><span>${esc(t.t('spans.open'))}</span><b>${esc(t.n(st.open.length))}</b></div></div>`
         + `<div class="seg sp-scope" role="group" aria-label="${esc(t.t('spans.scopeLabel'))}"><button class="btn${this.spansAll ? '' : ' on'}" data-scope="visible" aria-pressed="${!this.spansAll}" title="${esc(t.t('spans.visibleTitle'))}">${esc(t.t('spans.visible'))}</button><button class="btn${this.spansAll ? ' on' : ''}" data-scope="all" aria-pressed="${this.spansAll}" title="${esc(t.t('spans.allTitle'))}">${esc(t.t('spans.all'))}</button></div>`
         + `<p class="hint">${this.spansAll ? t.html('spans.overAll', { total: this.store.entries.length }) : filtered ? t.html('spans.overVisible', { count: within!.length, total: this.store.entries.length }) : t.html('spans.overAllVisible', { total: this.store.entries.length })} ${t.html('spans.clickHint')} <button class="lnk" data-only>${esc(t.t('spans.onlyEnd', { name: cur }))}</button></p>`
-        + `<h4>${esc(t.t('spans.slowest', { shown: st.slowest.length, count: st.count }))}</h4>`
+        + `<div class="hd">${esc(t.t('spans.slowest', { shown: st.slowest.length, count: st.count }))}</div>`
         + (slow ? `<table class="diff spans"><tr class="th"><td>${esc(t.t('spans.col.duration'))}</td><td>${esc(t.t('spans.col.started'))}</td><td>${esc(t.t('spans.col.key'))}</td><td>${esc(t.t('spans.col.endLine'))}</td><td></td></tr>${slow}</table>` : `<p class="muted">${esc(within ? t.t('spans.noneVisible') : t.t('spans.none'))}</p>`)
-        + `<h4>${esc(t.t('spans.openHeading', { more: st.open.length > 200 }))}</h4>`
+        + `<div class="hd">${esc(t.t('spans.openHeading', { more: st.open.length > 200 }))}</div>`
         + (open ? `<table class="diff spans"><tr class="th"><td>${esc(t.t('spans.col.started'))}</td><td>${esc(t.t('spans.col.key'))}</td><td>${esc(t.t('spans.col.startLine'))}</td><td></td></tr>${open}</table>` : `<p class="muted">${esc(t.t('spans.allEnded'))}</p>`);
       body.querySelectorAll<HTMLButtonElement>('[data-span]').forEach((b) => b.addEventListener('click', () => { cur = b.dataset.span!; draw(); }));
       body.querySelectorAll<HTMLButtonElement>('[data-scope]').forEach((b) => b.addEventListener('click', () => { this.spansAll = b.dataset.scope === 'all'; draw(); body.querySelector<HTMLButtonElement>(`[data-scope="${b.dataset.scope}"]`)?.focus(); }));
@@ -6208,6 +6414,7 @@ export class LogbuchViewer extends HTMLElement {
     if (this.isPaused) return 'paused';
     if (s === 'connecting') return this.lostAt != null ? 'reconnecting' : 'connecting';
     if ((s === 'closed' || s === 'error') && this.stopSource) return s === 'error' ? 'error' : 'reconnecting';
+    if (s === 'error' && this.hostStatus) return 'error';
     if (s === 'closed' || s === 'error') return 'stopped';
     return 'live';
   }
@@ -6320,8 +6527,9 @@ export class LogbuchViewer extends HTMLElement {
       { label: t.t('menu.columns.heading'), submenu: this.columnMenu() },
       { label: t.t('menu.context.title'), hint: this.context ? `±${this.context}` : t.t('menu.view.contextNone'), submenu: this.contextMenu() },
       ...this.when('views', [{ label: t.t('menu.view.savedViews'), hint: this.savedViews.length + (this.store.config.views?.length ?? 0) ? String(this.savedViews.length + (this.store.config.views?.length ?? 0)) : undefined, submenu: this.viewsMenu() }]),
-      { label: this.i18n.t('menu.columns.wrap'), checked: this.wrap, action: () => { this.setWrap(!this.wrap); this.stateChanged(); } },
+      { label: this.i18n.t('menu.longLines.title'), hint: this.i18n.text(`menu.longLines.${this.wrap ? 'wrap' : this.hscroll ? 'scroll' : 'cut'}Hint`), submenu: this.longLinesItems() },
       { label: t.t('menu.view.collapseRepeats'), checked: this.collapseRepeats, action: () => this.setCollapseRepeats(!this.collapseRepeats) },
+      { label: t.t('menu.view.gaps'), checked: this.showGaps, disabled: (this.store.config.time?.gapMs ?? 2000) <= 0, action: () => { this.showGaps = !this.showGaps; this.renderRows(); this.stateChanged(); } },
       this.displayMenu(null),
       { sep: true },
       { heading: t.t('menu.view.panels') },

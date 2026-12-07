@@ -63,7 +63,7 @@ describe('span analysis', () => {
     menu(v, li, /^Span analysis “boot”/);
     expect(q(v, '.dialog [data-span="boot"]')!.classList.contains('on')).toBe(true);
     v.dialogs.dismiss();
-    menu(v, q(v, 'h4[data-sec="facet:span"]'), 'Span analysis…');
+    menu(v, q(v, '.hd[data-sec="facet:span"]'), 'Span analysis…');
     expect(dlgTitle(v)).toMatch(/span/i);
     const plain = await viewer();
     plain.showSpans();

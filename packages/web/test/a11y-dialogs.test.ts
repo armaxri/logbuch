@@ -113,7 +113,7 @@ describe('focus trap and restore', () => {
   it('closing with the ✕ button returns the focus as well', async () => {
     const { s, grid } = await viewer();
     grid.focus(); key(grid, '?'); await tick();
-    dialog(s)!.querySelector<HTMLButtonElement>('h3 [data-dlg-close]')!.click(); await tick();
+    dialog(s)!.querySelector<HTMLButtonElement>('.dlg-t [data-dlg-close]')!.click(); await tick();
     expect(dialog(s)).toBeNull();
     expect(s.activeElement).toBe(grid);
   });
@@ -121,7 +121,7 @@ describe('focus trap and restore', () => {
   it('the title-bar ✕ button has an accessible name', async () => {
     const { s, grid } = await viewer();
     grid.focus(); key(grid, '?'); await tick();
-    expect(dialog(s)!.querySelector('h3 [data-dlg-close]')!.getAttribute('aria-label')).toBe('Close');
+    expect(dialog(s)!.querySelector('.dlg-t [data-dlg-close]')!.getAttribute('aria-label')).toBe('Close');
   });
 
   it('a dialog with typed changes asks for a second Escape before discarding them', async () => {
@@ -168,7 +168,7 @@ describe('focus trap and restore', () => {
     const { s, grid } = await viewer();
     grid.focus(); key(grid, '?'); await tick();
     const root = s.querySelector<HTMLElement>('.root')!;
-    const behind = root.querySelector('main')!;
+    const behind = root.querySelector('.main')!;
     expect(behind.hasAttribute('inert') || behind.closest('[inert],[aria-hidden="true"]') !== null).toBe(true);
   });
 });

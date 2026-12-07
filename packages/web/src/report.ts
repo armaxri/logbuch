@@ -73,8 +73,19 @@ const scriptSafe = (s: string) => s.replace(/<\/(script)/gi, '<\\/$1').replace(/
 const LS = new RegExp(String.fromCharCode(0x2028), 'g'), PS = new RegExp(String.fromCharCode(0x2029), 'g');
 const jsonSafe = (v: unknown) => scriptSafe(JSON.stringify(v)).replace(LS, '\\u2028').replace(PS, '\\u2029');
 
+/**
+ * Is the script an ES module (`logbuch.bundle.js`, which ends with `export { … }`)? Then the report embeds it as an
+ * inline `<script type="module">` – that runs from a `file://` report as well, so a host can ship one file.
+ */
+export function isModuleBundle(code: string): boolean {
+  return /(?:^|[;}\s])export\s*\{[^}]*\}\s*;?\s*(?:\/\/[#@] sourceMappingURL=\S*\s*)?$/.test(code);
+}
+
 export function htmlReport(d: ReportData, payload: ReportPayload, bundle: string, i18n: I18n = defaultI18n()): string {
   const t = i18n;
+  // the source map comment points next to the original file: meaningless inside a report
+  const code = bundle.replace(/\n?\/\/[#@] sourceMappingURL=\S*\s*$/, '\n');
+  const type = isModuleBundle(bundle) ? ' type="module"' : '';
   const notes = d.bookmarks.map((b, i) => `<li data-line="${b.line}" title="${htmlEsc(t.t('report.showLine'))}"><i style="background:${htmlEsc(b.color)}"></i><span class="n">${i + 1}</span><span class="t">${htmlEsc(b.time || t.t('report.lineFallback', { line: b.line + 1 }))}</span><span class="lv">${htmlEsc(b.level)}</span><span class="m">${htmlEsc(b.message || b.raw)}</span>${b.note ? `<span class="note">${htmlEsc(b.note)}</span>` : ''}</li>`).join('');
   return `<!DOCTYPE html>
 <html lang="${htmlEsc(t.locale)}">
@@ -112,11 +123,12 @@ logbuch-viewer{flex:1;min-height:0}
 <div class="meta"><span>${htmlEsc(t.t('report.generated'))} <b>${htmlEsc(d.generated)}</b></span>${d.sources.length ? `<span>${htmlEsc(t.t('report.sources'))} <b>${htmlEsc(d.sources.join(', '))}</b></span>` : ''}<span>${markup(t.t('report.htmlLines', { entries: d.totals.entries, visible: d.totals.visible }))}</span>${d.incomplete?.length ? `<span style="color:#cf222e">${htmlEsc(t.t('report.incomplete'))}: <b>${htmlEsc(d.incomplete.join('; '))}</b></span>` : ''}<span>${htmlEsc(t.t('report.filters'))} <b>${htmlEsc(d.filters.join('; ') || t.t('report.none'))}</b></span>${d.levels.length ? `<span>${htmlEsc(t.t('report.levels'))} <b>${htmlEsc(d.levels.map(([l, n]) => `${l} ${t.n(n)}`).join(', '))}</b></span>` : ''}</div>
 ${notes ? `<ol>${notes}</ol>` : `<div class="empty">${htmlEsc(t.t('report.noBookmarks'))}</div>`}
 </details></header>
-<logbuch-viewer id="viewer"></logbuch-viewer>
-<script>${scriptSafe(bundle)}</script>
+<logbuch-viewer id="viewer" landmark="main"></logbuch-viewer>
+<script${type} id="logbuch-bundle">${scriptSafe(code)}</script>
 <script type="application/json" id="logbuch-report">${jsonSafe(payload)}</script>
-<script>
+<script${type}>
 (async () => {
+  await customElements.whenDefined('logbuch-viewer');
   const data = JSON.parse(document.getElementById('logbuch-report').textContent);
   const v = document.getElementById('viewer');
   v.setConfig(data.config);

@@ -88,3 +88,23 @@ export function splitText(text: string, terminal = false): string[] {
   if (lines.length && lines[lines.length - 1] === '') lines.pop();
   return lines;
 }
+
+/** What an input filter knows about a line: the origin it came from (a file name, a source), if any. */
+export interface InputFilterContext { origin?: string }
+/**
+ * A host's line filter: gets each line as it enters the store (load, append, files, drop, paste) and returns the
+ * text to keep, or null/undefined to drop the line. Runs before `input.terminal`.
+ */
+export type InputFilter = (line: string, context: InputFilterContext) => string | null | undefined;
+
+/** Named input filters for `input.filter` in a configuration (see `registerInputFilter`). */
+export const INPUT_FILTERS: Record<string, InputFilter> = {};
+
+/** Add a named input filter for `input: { filter: "name" }`. */
+export function registerInputFilter(name: string, fn: InputFilter): void {
+  if (!name || typeof fn !== 'function') throw new Error('registerInputFilter needs a name and a function');
+  INPUT_FILTERS[name] = fn;
+}
+
+/** Remove an input filter added with `registerInputFilter`. */
+export function unregisterInputFilter(name: string): void { delete INPUT_FILTERS[name]; }

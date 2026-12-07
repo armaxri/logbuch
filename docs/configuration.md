@@ -6,11 +6,11 @@ A configuration is a JSON object. In the web component set `viewer.config`; in V
 
 For every line:
 
-0. **Input** – with `"input": { "terminal": true }` terminal text is cleaned first (see below); line records from the host (`{ text, fields, seq }`) are taken apart.
+0. **Input** – a host's line filter runs first (`input.filter`, `viewer.inputFilter`), then with `"input": { "terminal": true }` terminal text is cleaned (see below); line records from the host (`{ text, fields, seq }`) are taken apart.
 1. **Block** – if a format defines `block`, lines from `start` to `end` are joined first.
 2. **Continuation** – a line matching the previous entry's `continuation` regex is attached to it (stack traces).
 3. **Match** – formats are tried in order: custom `formats` (config order), then built-ins (catalogue order). The first match wins. Formats switched `off` are skipped.
-4. **compose** → **transform** → **derive** build the final fields.
+4. **compose** → **transform** → **composeAfter** → **derive** build the final fields; helper groups (`_name`) are dropped.
 5. **Time** is resolved to epoch ms where possible.
 
 Mappings are applied at render time and cached, so switching between `plain` and `emoji` is cheap.
@@ -36,15 +36,16 @@ Any other group becomes an extra field (shown in the detail panel, usable in fac
 | Key | Type | Description |
 | --- | --- | --- |
 | `formats` | `Format[]` | Custom formats, tried first. |
-| `input` | `{ "terminal": true }` | Terminal output (serial consoles, CI logs): ANSI escape sequences are removed (colours, cursor moves, OSC titles; the text of OSC 8 hyperlinks stays), `\r` and backspace are resolved the way a terminal shows them (a progress bar `10%\r100%` becomes `100%`; `ESC [ K` erases), other control characters appear in caret notation (`^G`, `^@`, `^?`). Applied once when lines arrive, so parsing, search, export and copy see the same text; with it, text ends lines only at `\n`. |
+| `input` | `{ "terminal": true }` | Terminal output (serial consoles, CI logs): ANSI escape sequences are removed (colours, cursor moves, OSC titles; the text of OSC 8 hyperlinks stays), `\r` and backspace are resolved the way a terminal shows them (a progress bar `10%\r100%` becomes `100%`; `ESC [ K` erases), other control characters appear in caret notation (`^G`, `^@`, `^?`). Applied once when lines arrive, so parsing, search, export and copy see the same text; with it, text ends lines only at `\n`. `"filter": "name"` runs a line filter registered with `registerInputFilter(name, (line, { origin }) => text \| null)` on every line before that – wherever it enters: `load`, `appendLines`, opened, dropped and pasted files (also `.gz`, archives, rotated parts). Return the text to keep or `null` to drop the line. A filter set in code (`viewer.inputFilter`) takes precedence; carriage returns reach a filter instead of being dropped. |
 | `dedupe` | `"seq"` | For line records with a `seq` (`appendLines([{ seq, text }])`): a record whose `seq` is not greater than the last appended one is ignored – the backlog overlap after a reconnect. Off by default; `clear()` starts again. |
 | `builtins` | `{ [id]: "off" \| "plain" \| "emoji" }` | Variant per built-in format. |
 | `detectFormat` | boolean | When most lines of a log match no format, one is built from the lines and used at once (default `true`): time, level (also one-letter levels such as `I`/`W`/`E`, mapped to the levels), host, source, thread, file:line and message, with its own columns. It is named after the log (“Detected – gateway.log”, from the `log-name` attribute or the origin; otherwise after its fields, “Detected – time · level · host”), with a number when the name is taken. A banner offers **Edit…** (format studio), **Keep** (save it like a studio format) and **Don’t use**. Also for live streams, once 50 lines are there. Off per viewer with the `no-detect` attribute. In code: `inferFormat(lines)` from `@logbuch/core`. |
-| `defaultVariant` | `"off" \| "plain" \| "emoji"` | Variant for formats without an explicit one. Default `emoji`. |
+| `defaultVariant` | `"off" \| "plain" \| "emoji"` | Variant for formats without an explicit one. Default `emoji`; engineering tools usually read better with `plain` (text badges). |
+| `search` | `{ "mappedText": false }` | Free text also finds the names shown for mapped values – mapping tables, ranges, decoders and `resolveValue` (`Storage` finds the line whose cell reads `0x310 · Storage`), and highlights them in the cell. Default on; `false` searches the raw line only. |
 | `extraLevels` | `Level[]` | Additional levels, e.g. `{ "id": "SUCCESS", "after": "INFO", "label": "Success", "color": "#46c37b", "plain": "OK", "emoji": "✅" }`. |
 | `mappings` | `{ "*", "plain", "emoji" }` | Global mappings; format mappings win. |
 | `defaultFilters` | `{ [field]: { "exclude": string[] } }` | Parsed, but hidden until the user enables them. |
-| `facets` | `{ field, label?, search? }[]` | Filter lists in the sidebar. |
+| `facets` | `{ field, label?, search?, hidden? }[]` | Filter lists in the sidebar. A custom list gets the generic extras *Origin*, *Span* and *Message patterns* (`origin`, `span`, `pattern`; each shows only when the log has values) – `{ "field": "pattern", "hidden": true }` leaves one out. |
 | `columns` | `Column[]` | Table columns (see below). The table follows the log: columns whose fields no line has (e.g. thread and file:line for Python logging) are left out, and *Format* only shows when the log has more than one format. A column shown through the Columns menu or *Show column* stays (state `shownColumns`). |
 | `highlights` | `{ field, regex, flags?, background }[]` | Row background when a field matches. |
 | `maxLines` | number | Ring buffer size (default 200,000). A file with more lines is not cut silently: a banner says how many lines the log has and how many older ones were dropped, and **Load all n lines** loads it again with a limit large enough for all of them (for this load only; `viewer.loadAllLines()` in code). Live input keeps the ring buffer: the oldest lines are removed and the status bar shows **⚠ dropped n oldest · limit m**; exports and reports say so (`ExportDetail.dropped`, an *Incomplete* line in reports, an optional `#` header line in `.log` exports). While paused, at most `maxLines` held-back lines are kept (the oldest go first, counted in the status bar). |
@@ -54,7 +55,7 @@ Any other group becomes an extra field (shown in the detail panel, usable in fac
 | `watches` | `{ name, regex, field?, flags?, color?, notify?, threshold?, absentFor? }[]` | Mark, count and report matching lines. `absentFor` (`"30s"`, `"2m"` or ms) turns a watch into a **heartbeat**: during live input it notifies when no matching line arrived for that long (once per silence; the bell controls it, on by default, and hits themselves do not notify), the list shows **⏱** and then **⚠ n s** while it is missing, and the next matching line is marked with a red line *no “heartbeat” for 42 s*. In loaded logs (files, and again after a re-parse such as a configuration change) the times of the lines are used: a matching line more than `absentFor` after the previous matching line gets the same mark, without a notification; silences measured during live input are kept across a re-parse. `logbuch:watch` is dispatched with `absent: true, silentMs`. `notify`: `true` (in the app / VS Code) or `"system"` (also an OS notification); `threshold`: only notify at ≥ n matches per minute. Shown in the sidebar with count, rate per minute, bell, previous/next hit, show-only and edit. Notification cards repeat as ×n; ✕ on a card closes it and snoozes new cards of that watch for 5 minutes (shown in the watch's tooltip), 🔕 turns its notifications off. |
 | `views` | `{ name, query?, exclude?, include?, excludeText?, hiddenColumns?, timeZone?, context? }[]` | Saved views shown in **View ▾ → Saved views** (and ⋯ → *Search & filters ▸ Saved views*). |
 | `redact` | `{ regex, replace?, flags?, name? }[]` | Redaction for exports and reports, see [Redaction](#redaction). |
-| `time` | `{ display?, format?, sourceTimeZone?, year?, gapMs?, offsets? }` | `display`: `source`, `utc`, `local` or an IANA zone. `format`: style of the time column – `logged` (default, as written), `iso` (2026-11-13T09:14:02.072Z), `datetime` (2026-11-13 09:14:02.072), `time` (09:14:02.072), `time-s` (09:14:02), `eu` (13.11.2026 …), `uk` (13/11/2026 …), `us` (11/13/2026 9:14:02.072 AM), `syslog` (Nov 13 …), `clf` (13/Nov/2026:09:14:02 +0000), `epoch`, `epoch-ms`, `start` (since the first line), `previous` (since the line before); switchable in **View ▾ → Time format** and the menu of the time column, saved per log (`timeFormat`); the time zone is in **View ▾ → Time zone**. Press **A** on a line, or click the **⚓** that appears next to a time on hover, to set a time anchor: later times show the difference to it and a chip *Δ from …* says so (click the anchor number or ✕ on the chip to remove it). A plain click on a time only selects the line. `sourceTimeZone`: zone for timestamps without offset (default `UTC`); an unknown zone name is a configuration error. `year`: year for stamps without one (syslog, klog, logcat; default the current year) – when such a log jumps back by more than half a year (Dec 31 → Jan 1), the following lines get the next year. `offsets`: clock correction per source, see [Clock offsets](#clock-offsets). |
+| `time` | `{ display?, format?, sourceTimeZone?, year?, gapMs?, offsets? }` | `display`: `source`, `utc`, `local` or an IANA zone. `format`: style of the time column – `logged` (default, as written), `iso` (2026-11-13T09:14:02.072Z), `datetime` (2026-11-13 09:14:02.072), `time` (09:14:02.072), `time-s` (09:14:02), `eu` (13.11.2026 …), `uk` (13/11/2026 …), `us` (11/13/2026 9:14:02.072 AM), `syslog` (Nov 13 …), `clf` (13/Nov/2026:09:14:02 +0000), `epoch`, `epoch-ms`, `start` (since the first line), `previous` (since the line before); switchable in **View ▾ → Time format** and the menu of the time column, saved per log (`timeFormat`); the time zone is in **View ▾ → Time zone**. Press **A** on a line, or click the **⚓** that appears next to a time on hover, to set a time anchor: later times show the difference to it and a chip *Δ from …* says so (click the anchor number or ✕ on the chip to remove it). A plain click on a time only selects the line. `sourceTimeZone`: zone for timestamps without offset (default `UTC`); an unknown zone name is a configuration error. `year`: year for stamps without one (syslog, klog, logcat; default the current year) – when such a log jumps back by more than half a year (Dec 31 → Jan 1), the following lines get the next year. `offsets`: clock correction per source, see [Clock offsets](#clock-offsets). `gapMs`: lines at least this far apart get a pause marker (⏸ 4.2 s) – default 2000, `0` switches the markers off for everyone; each user can also switch them off in **View ▾ → Mark pauses between lines**. |
 
 ### Sharing items from the UI
 
@@ -68,11 +69,12 @@ Watches, charts (`metrics`) and state machines created or edited in the UI live 
 | --- | --- |
 | `id`, `name` | Required. |
 | `kind` | `regex` (default), `json` or `logfmt`. |
-| `patterns` | Regex sources with named groups (regex kind). Several patterns = alternatives. |
+| `patterns` | Regex sources with named groups (regex kind). Several patterns = alternatives. A group whose name starts with `_` is a helper: usable in `compose` and `transform`, never stored as a field (not in the details, not offered in queries) – e.g. `(?<_fn>…)` for a second spelling and `"compose": { "thread": "{_fn}" }`. Top-level alternatives of one pattern may reuse a group name (`(?<thread>\\w+):…\|…\[(?<thread>\\w+)\]`): where the engine does not support that yet, the pattern is split into its alternatives, tried in order. |
 | `flags` | Regex flags, e.g. `s` so `.` also matches newlines in blocks. |
 | `fields` | json/logfmt: `{ canonical: [candidate keys] }`. |
 | `compose` | `{ field: "template {other}" }` – fills only fields that are still missing or empty after matching, so one format with several `patterns` can compose a field for the dialects that do not capture it directly (e.g. `"module": "{moduleDec}"` only where no pattern captured `module`). A template whose placeholders are all empty sets nothing. |
-| `transform` | `{ field: "upper" \| "lower" \| "trim" \| "levelAlias" \| "<registered>" \| { "map": {…} } \| { "hex": {…} } }`, applied in order after `compose`. `hex` rewrites the value itself (so facets, mappings and filters see one form): `{ "hex": { "from": "dec" \| "hex" \| "auto", "pad": 3, "case": "lower" \| "upper", "prefix": "0x" } }` turns `673` into `0x2a1`; `auto` reads values starting with `0x` as hex and others as decimal; values that are no number stay. Add named transforms with `registerTransform(name, (value, fields) => newValue)` (also after the configuration was applied); an unknown name leaves the value as it is. |
+| `composeAfter` | Like `compose`, after `transform`: the templates see the transformed values, e.g. `{ "procpr": "{proc} · {pr}" }` after `proc` and `pr` were padded. |
+| `transform` | `{ field: "upper" \| "lower" \| "trim" \| "levelAlias" \| "<registered>" \| { "map": {…} } \| { "hex": {…} } }`, applied in order after `compose`. `hex` rewrites the value itself (so facets, mappings and filters see one form): `{ "hex": { "from": "dec" \| "hex" \| "auto", "pad": 3, "case": "lower" \| "upper", "prefix": "0x" } }` turns `673` into `0x2a1`; `auto` reads values starting with `0x` as hex and others as decimal; values that are no number stay. `{ "pad": { "length": 2, "with": "0", "side": "start" } }` pads (`1` → `01`); `{ "template": "P{value}" }` builds the value from a template – `{value}` is the field's value, `{other}` any other field (already transformed when it comes earlier in `transform`) – and also fills a field the line does not have (`"procpr": { "template": "{proc} · {pr}" }`; nothing is set when all placeholders are empty). A list applies several in order: `"pr": [{ "pad": { "length": 2 } }, { "template": "PR{value}" }]` turns `1` into `PR01`. Add named transforms with `registerTransform(name, (value, fields) => newValue)` (also after the configuration was applied); an unknown name leaves the value as it is. |
 | `derive` | `["syslogPri"]`, `["httpStatusLevel"]`; register more with `registerDerive`. |
 | `continuation` | Regex for lines that belong to the previous entry. |
 | `block` | `{ start, end, maxLines?, join? }` for multi-line entries with explicit markers. |
@@ -99,14 +101,14 @@ Watches, charts (`metrics`) and state machines created or edited in the UI live 
 - `valuesFrom`: a CSV (`key,value`) or JSON object file, relative to the config file; inline `values` win.
 - `ranges`: names for numeric ranges, used when no `values` entry matches: `[{ "from": "0x300", "to": "0x3ff", "text": "Storage subsystem" }]` (bounds decimal or `0x` hex, inclusive; `mode`, `badge`, `color` as for values).
 - A host can name values at runtime with `viewer.resolveValue = (field, value) => name` (asked when the tables have no name) and show renamed values with `viewer.refreshMappings()` – no re-parse.
-- Mapped names are for display and search (`module:Network*`); facets, filters and exports keep the value.
+- Mapped names are for display and search; facets, filters and exports keep the value. A field term matches the raw value, the name alone or the text shown in the cell: for `0x310 · Storage subsystem`, `module:0x310`, `module:Storage*`, `module:"Storage subsystem"` and `module:*subsystem*` all match – the same for tables, ranges, decoders and `resolveValue`. Free text finds the names too (`search.mappedText`).
 - Order of precedence: format/variant → format/`*` → global/variant → global/`*`.
 
 ## Column
 
 | Key | Description |
 | --- | --- |
-| `field` | Field to show. |
+| `field` | Field to show; also the virtual `time.date` and `time.clock` (see [Virtual fields](#virtual-fields)). |
 | `template` | Instead of `field`, e.g. `"{file}:{line}"`. |
 | `render` | `text` (default), `badge` (levels), `tag` (format id), `time` (anchors, zones), `location` (clickable → jump to source). |
 | `width` | Pixels or CSS track size (`"1fr"`). |
@@ -120,7 +122,7 @@ Type into the search box (press **/** or Ctrl/⌘ F; query syntax can be switche
 
 | Input | Meaning |
 | --- | --- |
-| `level:error` | field equals (case-insensitive; mapped text works too, e.g. `module:mqtt` for `0x21 · 📡 mqtt`) |
+| `level:error` | field equals (case-insensitive; mapped text works too: the raw value, the name alone or the whole cell, e.g. `module:mqtt` or `module:"📡 mqtt"` for `0x21 · 📡 mqtt`) |
 | `level:error,warn` | any of the values (`msg:"a,b"` in quotes is one value with a comma) |
 | `thread:worker-*` | wildcard |
 | `file:/client\.c$/` | regex on a field |
@@ -163,6 +165,7 @@ The line details show the original structure as a collapsible tree (▸/▾; hov
 | `origin` | source name when several logs are merged |
 | `pattern` | the message with numbers, ids, addresses and times masked – groups similar lines |
 | `span`, `duration` | set on the end line of a span |
+| `time.date`, `time.clock` | the date (`2026-11-13`; `13.11.2026` with the European time format, `11/13/2026` US …) and the time of day (`09:14:02.072`; `09:14:02` with *Time, seconds*) of the timestamp, in the display time zone – for separate *Date* and *Time* columns (`{ "field": "time.date", "label": "Date" }`), so the date can be hidden for a log of one day. Usable in queries and facets (`time.date:2026-11-13`). |
 
 ## Clock offsets
 

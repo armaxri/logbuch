@@ -8,7 +8,7 @@ const fmt = (transform: Record<string, unknown>) => ({
 
 describe('transforms', () => {
   it('reject an unknown transform shape and invalid hex options with the format and field named', () => {
-    expect(() => compileConfig(fmt({ code: { nope: 1 } }))).toThrow('Format "f" transform of "code": a transform is a name, { "map": { … } } or { "hex": { … } }');
+    expect(() => compileConfig(fmt({ code: { nope: 1 } }))).toThrow('Format "f" transform of "code": a transform is a name, { "map": { … } }, { "hex": { … } }, { "pad": { … } }, { "template": "…" } or a list of them');
     expect(() => compileConfig(fmt({ code: { hex: { from: 'oct' } } }))).toThrow('Format "f" transform of "code": hex.from must be dec, hex or auto');
     expect(() => compileConfig(fmt({ code: { hex: { case: 'title' } } }))).toThrow('Format "f" transform of "code": hex.case must be lower or upper');
   });

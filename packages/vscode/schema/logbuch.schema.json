@@ -223,87 +223,32 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Templates like \"{method} {path}\"; only fill fields that are still missing or empty."
+          "description": "Templates like \"{method} {path}\"; only fill fields that are still missing or empty. Named groups starting with _ are helpers: usable here and in transform, never stored."
         },
         "transform": {
           "type": "object",
           "additionalProperties": {
-            "oneOf": [
+            "anyOf": [
               {
-                "anyOf": [
-                  {
-                    "enum": [
-                      "upper",
-                      "lower",
-                      "trim",
-                      "levelAlias"
-                    ]
-                  },
-                  {
-                    "type": "string",
-                    "markdownDescription": "A transform registered with `registerTransform`."
-                  }
-                ]
+                "$ref": "#/definitions/transformStep"
               },
               {
-                "type": "object",
-                "required": [
-                  "map"
-                ],
-                "properties": {
-                  "map": {
-                    "type": "object",
-                    "additionalProperties": {
-                      "type": "string"
-                    },
-                    "markdownDescription": "Value → replacement."
-                  }
-                }
-              },
-              {
-                "type": "object",
-                "required": [
-                  "hex"
-                ],
-                "properties": {
-                  "hex": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                      "from": {
-                        "enum": [
-                          "dec",
-                          "hex",
-                          "auto"
-                        ],
-                        "default": "dec",
-                        "markdownDescription": "How the value is read: `dec`, `hex` (with or without `0x`), `auto` (`0x…` = hex, otherwise decimal)."
-                      },
-                      "pad": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "maximum": 64,
-                        "markdownDescription": "Minimum number of hex digits (zero padded)."
-                      },
-                      "case": {
-                        "enum": [
-                          "lower",
-                          "upper"
-                        ],
-                        "default": "lower"
-                      },
-                      "prefix": {
-                        "type": "string",
-                        "default": "0x"
-                      }
-                    },
-                    "markdownDescription": "Rewrite a number as hex, e.g. `673` → `0x2a1`."
-                  }
-                }
+                "type": "array",
+                "items": {
+                  "$ref": "#/definitions/transformStep"
+                },
+                "markdownDescription": "Several transforms applied in order, e.g. `[{ \"pad\": { \"length\": 2 } }, { \"template\": \"PR{value}\" }]`."
               }
             ]
           },
           "markdownDescription": "Field → transform: `upper`, `lower`, `trim`, `levelAlias` (e.g. `E` → `error`), a name added with `registerTransform`, `{ \"map\": { \"W\": \"warn\" } }` or `{ \"hex\": { \"from\": \"auto\", \"pad\": 3, \"case\": \"lower\" } }`."
+        },
+        "composeAfter": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "markdownDescription": "Like `compose`, but after `transform`: templates see the transformed values, e.g. `{ \"procpr\": \"{proc} · {pr}\" }`."
         },
         "derive": {
           "type": "array",
@@ -427,6 +372,131 @@
           "markdownDescription": "Regex flags, e.g. `i`."
         }
       }
+    },
+    "transformStep": {
+      "oneOf": [
+        {
+          "anyOf": [
+            {
+              "enum": [
+                "upper",
+                "lower",
+                "trim",
+                "levelAlias"
+              ]
+            },
+            {
+              "type": "string",
+              "markdownDescription": "A transform registered with `registerTransform`."
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "required": [
+            "map"
+          ],
+          "properties": {
+            "map": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "markdownDescription": "Value → replacement."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "hex"
+          ],
+          "properties": {
+            "hex": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "from": {
+                  "enum": [
+                    "dec",
+                    "hex",
+                    "auto"
+                  ],
+                  "default": "dec",
+                  "markdownDescription": "How the value is read: `dec`, `hex` (with or without `0x`), `auto` (`0x…` = hex, otherwise decimal)."
+                },
+                "pad": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 64,
+                  "markdownDescription": "Minimum number of hex digits (zero padded)."
+                },
+                "case": {
+                  "enum": [
+                    "lower",
+                    "upper"
+                  ],
+                  "default": "lower"
+                },
+                "prefix": {
+                  "type": "string",
+                  "default": "0x"
+                }
+              },
+              "markdownDescription": "Rewrite a number as hex, e.g. `673` → `0x2a1`."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "pad"
+          ],
+          "properties": {
+            "pad": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "length"
+              ],
+              "properties": {
+                "length": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 256,
+                  "markdownDescription": "Minimum length."
+                },
+                "with": {
+                  "type": "string",
+                  "minLength": 1,
+                  "default": "0",
+                  "markdownDescription": "Fill character(s)."
+                },
+                "side": {
+                  "enum": [
+                    "start",
+                    "end"
+                  ],
+                  "default": "start"
+                }
+              },
+              "markdownDescription": "Pad the value, e.g. `{ \"length\": 2, \"with\": \"0\" }`: `1` → `01`."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "template"
+          ],
+          "properties": {
+            "template": {
+              "type": "string",
+              "markdownDescription": "New value from a template: `{value}` is the field's value, `{name}` another field (already transformed when it comes earlier), e.g. `\"P{value}\"`. Also fills a field the line does not have, e.g. `\"{proc} · {pr}\"`."
+            }
+          }
+        }
+      ]
     }
   },
   "properties": {
@@ -448,6 +518,18 @@
       "markdownDescription": "Variant for built-in formats (and custom formats) without an own setting: `emoji` (default), `plain` (text mappings only) or `off`.",
       "default": "emoji"
     },
+    "search": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mappedText": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Free text also finds the names shown for mapped values (`Storage` finds the line whose cell reads `0x310 · Storage`). `false`: search the raw line only."
+        }
+      },
+      "markdownDescription": "Free-text search."
+    },
     "maxLines": {
       "type": "integer",
       "minimum": 1000,
@@ -461,6 +543,10 @@
         "terminal": {
           "type": "boolean",
           "markdownDescription": "Terminal output: strip ANSI escape sequences, resolve `\\r` and backspace like a terminal, show other control characters as `^G`."
+        },
+        "filter": {
+          "type": "string",
+          "markdownDescription": "Name of a line filter registered with `registerInputFilter`: every line passes through it once, wherever it enters (load, live, opened, dropped or pasted files), before `terminal`."
         }
       },
       "markdownDescription": "How incoming text is prepared before parsing."
@@ -563,6 +649,10 @@
           "search": {
             "type": "boolean",
             "markdownDescription": "Show a text filter above the value list."
+          },
+          "hidden": {
+            "type": "boolean",
+            "markdownDescription": "Leave this facet out – e.g. `{ \"field\": \"pattern\", \"hidden\": true }` switches off the *Message patterns* list that is added to a custom `facets` list."
           }
         }
       },

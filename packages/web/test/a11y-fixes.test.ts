@@ -90,11 +90,11 @@ describe('menu buttons', () => {
 describe('sidebar sections from the keyboard', () => {
   it('Enter on the section title folds it, flips aria-expanded and keeps the focus on the title', async () => {
     const { s } = await viewer();
-    const t = s.querySelector<HTMLButtonElement>('aside h4[data-sec] .sec-t[aria-expanded="true"]')!;
-    const id = t.closest<HTMLElement>('h4')!.dataset.sec!;
+    const t = s.querySelector<HTMLButtonElement>('aside .hd[data-sec] .sec-t[aria-expanded="true"]')!;
+    const id = t.closest<HTMLElement>('.hd')!.dataset.sec!;
     expect(t.getAttribute('aria-expanded')).toBe('true');
     t.focus(); t.click(); await tick(); // keyboard activation: a click with detail 0
-    const t2 = s.querySelector<HTMLButtonElement>(`aside h4[data-sec="${id}"] .sec-t`)!;
+    const t2 = s.querySelector<HTMLButtonElement>(`aside .hd[data-sec="${id}"] .sec-t`)!;
     expect(t2.getAttribute('aria-expanded')).toBe('false');
     expect(t2.closest('.facet')!.classList.contains('closed')).toBe(true);
     expect(s.activeElement).toBe(t2);
@@ -105,7 +105,7 @@ describe('modal dialogs', () => {
   it('the background is inert while open and usable again after closing', async () => {
     const { s, grid } = await viewer();
     grid.focus(); key(grid, '?'); await tick();
-    const main = s.querySelector('main')!;
+    const main = s.querySelector('.main')!;
     expect(main.hasAttribute('inert')).toBe(true);
     expect(s.querySelector('[data-k="toast"]')!.hasAttribute('inert')).toBe(false); // toasts stay audible
     key(s.activeElement, 'Escape'); await tick();

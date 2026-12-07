@@ -146,11 +146,16 @@ export function tryFormat(fc: CompiledFormat, line: string): Record<string, stri
   for (const [k, t] of fc.compose) if (f[k] == null || f[k] === '') { const s = fillTemplate(t, f); if (s) f[k] = s; }
   for (const [k, t] of fc.transform) {
     const v = f[k];
-    if (v == null) continue;
-    const out = t(v, f);
-    f[k] = out == null ? v : String(out);
+    if (v == null && !t.fills) continue;
+    const out = t(v ?? '', f);
+    if (out == null) continue;
+    const s = String(out);
+    if (v != null || s !== '') f[k] = s;
   }
+  for (const [k, t] of fc.composeAfter) if (f[k] == null || f[k] === '') { const s = fillTemplate(t, f); if (s) f[k] = s; }
   for (const d of fc.derive) d(f);
+  // helper groups (`(?<_fn>…)`) feed compose and transform but are no fields of the line
+  if (fc.kind === 'regex') for (const k in f) if (k.charCodeAt(0) === 95 /* _ */) delete f[k];
   f.fmt = fc.id;
   return f;
 }

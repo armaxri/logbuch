@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { CONFIG, LOG, actions, cellOf, el, labels, menu, msgs, pick, q, rightClick, sr, tick, toast, type, viewer, type V } from './cov-viewer-helpers';
 
 const facetLi = (v: V, field: string, value: string) => q(v, `li[data-f="${field}"][data-v="${value}"]`);
-const secHead = (v: V, sec: string) => q(v, `h4[data-sec="${sec}"]`);
+const secHead = (v: V, sec: string) => q(v, `.hd[data-sec="${sec}"]`);
 const levels = (v: V) => [...new Set(v.result.view.map((e: any) => e.fields.level))].sort();
 
 describe('facet value menu', () => {
@@ -81,13 +81,13 @@ describe('section header menu', () => {
     const v = await viewer();
     v.setState({ bookmarks: [{ line: 1, color: 'red' }, { line: 5, color: 'blue' }] });
     await tick();
-    rightClick(el(v, 'bmarks').querySelector('h4') ?? el(v, 'bmarks'));
+    rightClick(el(v, 'bmarks').querySelector('.hd') ?? el(v, 'bmarks'));
     pick(v, 'Next bookmark');
     expect(v.store.entries.find((e: any) => e.id === v.selected).line).toBe(1);
-    rightClick(el(v, 'bmarks').querySelector('h4') ?? el(v, 'bmarks'));
+    rightClick(el(v, 'bmarks').querySelector('.hd') ?? el(v, 'bmarks'));
     pick(v, 'Previous bookmark');
     expect(v.store.entries.find((e: any) => e.id === v.selected).line).toBe(5);
-    rightClick(el(v, 'bmarks').querySelector('h4') ?? el(v, 'bmarks'));
+    rightClick(el(v, 'bmarks').querySelector('.hd') ?? el(v, 'bmarks'));
     pick(v, /^Clear bookmarks and notes/);
     expect(v.getState().bookmarks ?? []).toEqual([]);
   });

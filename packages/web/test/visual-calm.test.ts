@@ -109,7 +109,7 @@ describe('progressive disclosure: only show what is configured or relevant', () 
   });
   it('UX-FIXED VIS-01: the sidebar hides sections of unconfigured features (Watches/Charts/State machines with 0 entries)', async () => {
     const { R } = await mount();
-    const heads = [...R.querySelectorAll('aside .facet h4')].map((e) => e.textContent!.replace(/\s+/g, ' '));
+    const heads = [...R.querySelectorAll('aside .facet .hd')].map((e) => e.textContent!.replace(/\s+/g, ' '));
     expect(heads.filter((h) => /\(0\)/.test(h))).toEqual([]);
   });
   it('UX-FIXED VIS-01: "Show unparsed lines" is only offered when the log has unparsed lines', async () => {
