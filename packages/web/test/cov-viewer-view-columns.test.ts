@@ -60,7 +60,9 @@ describe('column menu', () => {
     const v = await viewer();
     menu(v, cellOf(v, 2, 'msg'), 'More for this line', 'Set time anchor');
     menu(v, head(v, 'time'), 'Time format', 'Time only');
-    expect(cellOf(v, 0, 'time').textContent).toMatch(/^09:12:00/);
+    // lines before the anchor show the (negative) difference to it, the anchor its time
+    expect(cellOf(v, 0, 'time').textContent).toBe('-2.000s');
+    expect(cellOf(v, 2, 'time').textContent).toMatch(/09:12:02/);
     menu(v, head(v, 'time'), /^Remove time anchors/);
     expect(v.getState().anchors ?? []).toEqual([]);
   });
