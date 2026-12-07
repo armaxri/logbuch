@@ -188,6 +188,8 @@ export interface ViewerState {
   hscroll?: boolean;
   /** `false`: no pause markers between lines that are far apart in time (`time.gapMs`). */
   gaps?: boolean;
+  /** `false`: rows are not tinted by the configuration's `highlights` rules (e.g. errors in red). Marks stay. */
+  rowColors?: boolean;
   /** Consecutive lines with the same message pattern are collapsed into one row (× n). */
   collapseRepeats?: boolean;
   timeline?: boolean;
@@ -428,6 +430,8 @@ export class LogbuchViewer extends HTMLElement {
   private hscroll = false;
   /** Pause markers between lines far apart in time (`time.gapMs`); switchable in View ▾. */
   private showGaps = true;
+  /** Row tints from the configuration's `highlights` rules; switchable in View ▾. */
+  private showRowColors = true;
   /** Width of the longest message in the view (horizontal scrolling), cached per view. */
   private msgWidthCache: { view: LogEntry[] | null; px: number } = { view: null, px: 0 };
   private charW = 0;
@@ -1151,7 +1155,7 @@ export class LogbuchViewer extends HTMLElement {
       excludeText: this.excludeText.length ? [...this.excludeText] : undefined, onlyMatches: this.onlyMatches || undefined,
       showUnparsed: this.showUnparsed ? undefined : false, context: this.context || undefined, timeZone: this.timeZone, timeFormat: this.timeFormat,
       hiddenColumns: [...this.hiddenColumns], shownColumns: this.shownColumns.size ? [...this.shownColumns] : undefined, colWidths: { ...this.colWidths }, colOrder: [...this.colOrder],
-      wrap: this.wrap || undefined, hscroll: this.hscroll || undefined, gaps: this.showGaps ? undefined : false, collapseRepeats: this.collapseRepeats || undefined, timeline: this.showTimeline ? undefined : false, querySyntax: this.querySyntax ? undefined : false,
+      wrap: this.wrap || undefined, hscroll: this.hscroll || undefined, gaps: this.showGaps ? undefined : false, rowColors: this.showRowColors ? undefined : false, collapseRepeats: this.collapseRepeats || undefined, timeline: this.showTimeline ? undefined : false, querySyntax: this.querySyntax ? undefined : false,
       bookmarks: this.store.entries.filter((e) => ids.has(e.id)).map((e) => {
         const color = ids.get(e.id)!, note = this.notes.get(e.id);
         return color === DEFAULT_BOOKMARK && !note ? e.line : { line: e.line, ...(color !== DEFAULT_BOOKMARK ? { color } : {}), ...(note ? { note } : {}) };
@@ -1208,6 +1212,7 @@ export class LogbuchViewer extends HTMLElement {
     this.setWrap(!!st.wrap);
     this.setHScroll(!st.wrap && !!st.hscroll);
     this.showGaps = st.gaps !== false;
+    this.showRowColors = st.rowColors !== false;
     this.collapseRepeats = !!st.collapseRepeats;
     this.showTimeline = st.timeline !== false;
     this.querySyntax = st.querySyntax !== false;
@@ -4436,13 +4441,16 @@ export class LogbuchViewer extends HTMLElement {
       if (isMatch) cls.push('match');
       if (this.flashing.has(e.id)) cls.push('synced');
       const bm = this.bookmarks.get(e.id);
-      const bg = this.markOf(e) ?? (e.unparsed ? '' : safeColor(this.store.rowBackground(e), ''));
+      const hlRule = this.showRowColors && !e.unparsed ? this.store.rowHighlight(e) : undefined;
+      const mark = this.markOf(e);
+      const bg = mark ?? (hlRule ? safeColor(hlRule.background, '') : '');
+      const hlDesc = !mark && bg && hlRule ? t.t('row.highlight', { field: hlRule.field, regex: hlRule.regex }) : '';
       const w = this.store.watchOf(e);
       const stripes = [bm ? `inset 4px 0 0 ${colorVar(bm)}` : '', w ? `inset ${bm ? 7 : 3}px 0 0 ${watchColor(w.color)}` : ''].filter(Boolean);
       if (stripes.length && isMatch) stripes.push(`inset ${bm && w ? 10 : 7}px 0 0 var(--lb-hl)`);
       const shadow = stripes.length ? `box-shadow:${stripes.join(',')};` : '';
       const note = bm ? this.notes.get(e.id) : undefined;
-      const style = `top:${i * this.rowH - shift}px;height:${this.rowH}px;grid-template-columns:${cols};${bg ? `background:${bg};` : ''}${shadow}`;
+      const style = `top:${i * this.rowH - shift}px;height:${this.rowH}px;grid-template-columns:${cols};${bg ? `--lb-rowbg:${bg};` : ''}${shadow}`;
       const inner = e.unparsed ? `<div role="gridcell" part="cell" data-field="raw" aria-colspan="${columns.length}">${this.hl(e.raw) || '&nbsp;'}</div>` : columns.map((c, ci) => this.cell(e, c, ci)).join('');
       let el = this.rowEls.get(e.id);
       if (!el) { el = document.createElement('div'); el.setAttribute('role', 'row'); el.setAttribute('part', 'row'); spacer.appendChild(el); }
@@ -4454,9 +4462,9 @@ export class LogbuchViewer extends HTMLElement {
       attr(el, 'data-gap', gap);
       attr(el, 'data-note', note ? short(note.replace(/\s+/g, ' '), 60) : null);
       // what the stripes and badges at the edge say, for assistive technology
-      const desc = [bm ? t.t('row.bookmarked') : '', note ? t.t('row.note', { note: short(note.replace(/\s+/g, ' '), 80) }) : '', isMatch ? t.t('row.match') : '', w ? t.t('row.watch', { name: w.name }) : '', ctxIds.has(e.id) ? t.t('row.context') : '', gapDesc].filter(Boolean).join(', ');
+      const desc = [bm ? t.t('row.bookmarked') : '', note ? t.t('row.note', { note: short(note.replace(/\s+/g, ' '), 80) }) : '', isMatch ? t.t('row.match') : '', w ? t.t('row.watch', { name: w.name }) : '', ctxIds.has(e.id) ? t.t('row.context') : '', hlDesc, gapDesc].filter(Boolean).join(', ');
       attr(el, 'aria-description', desc || null);
-      attr(el, 'title', note ? withGlyph(t.glyph('note'), note) : null);
+      attr(el, 'title', note ? withGlyph(t.glyph('note'), note) : hlDesc ? t.t('row.highlightTitle', { desc: hlDesc }) : null);
       if ((el as HTMLElement & { _s?: string })._s !== style) { el.style.cssText = style; (el as HTMLElement & { _s?: string })._s = style; }
       if ((el as HTMLElement & { _h?: string })._h !== inner) { el.innerHTML = inner; (el as HTMLElement & { _h?: string })._h = inner; hydrateStyles(el); }
       next.set(e.id, el);
@@ -6578,6 +6586,7 @@ export class LogbuchViewer extends HTMLElement {
       ...this.when('views', [{ label: t.t('menu.view.savedViews'), hint: this.savedViews.length + (this.store.config.views?.length ?? 0) ? String(this.savedViews.length + (this.store.config.views?.length ?? 0)) : undefined, submenu: this.viewsMenu() }]),
       { label: this.i18n.t('menu.longLines.title'), hint: this.i18n.text(`menu.longLines.${this.wrap ? 'wrap' : this.hscroll ? 'scroll' : 'cut'}Hint`), submenu: this.longLinesItems() },
       { label: t.t('menu.view.collapseRepeats'), checked: this.collapseRepeats, action: () => this.setCollapseRepeats(!this.collapseRepeats) },
+      { label: t.t('menu.view.rowColors'), checked: this.showRowColors, disabled: !(this.store.config.highlights?.length), action: () => { this.showRowColors = !this.showRowColors; this.renderRows(); this.stateChanged(); } },
       { label: t.t('menu.view.gaps'), checked: this.showGaps, disabled: (this.store.config.time?.gapMs ?? 2000) <= 0, action: () => { this.showGaps = !this.showGaps; this.renderRows(); this.stateChanged(); } },
       this.displayMenu(null),
       { sep: true },

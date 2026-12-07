@@ -1116,11 +1116,16 @@ export class LogStore {
 
 
   rowBackground(entry: LogEntry): string {
+    return this.rowHighlight(entry)?.background ?? '';
+  }
+
+  /** The first `highlights` rule that colours this row (field, regex source, background), if any. */
+  rowHighlight(entry: LogEntry): { field: string; regex: string; background: string } | undefined {
     for (const h of this.compiled.highlights) {
       const v = entry.fields[h.field];
-      if (v != null && h.re.test(v)) return h.background;
+      if (v != null && h.re.test(v)) return { field: h.field, regex: h.re.source, background: h.background };
     }
-    return '';
+    return undefined;
   }
 
   /** Initial exclusions from `defaultFilters`. */

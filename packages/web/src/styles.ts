@@ -191,9 +191,11 @@ li.more{color:var(--lb-muted);cursor:default;font-size:11px}
 .hdr{position:sticky;top:0;z-index:2;background:var(--lb-panel2);border-bottom:1px solid var(--lb-line2);height:var(--lb-hdr-h);font:700 var(--lb-fs-hdr) var(--lb-ui);color:var(--lb-muted);text-transform:uppercase;letter-spacing:.4px}
 .hdr>div,.row>div{padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .spacer{position:relative}
-.row{position:absolute;left:0;right:0;height:var(--lb-row-h);border-bottom:1px solid var(--lb-rowline)}
+.row{position:absolute;left:0;right:0;height:var(--lb-row-h);border-bottom:1px solid var(--lb-rowline);background:var(--lb-rowbg,transparent)}
 .row:hover{background:var(--lb-hover)}
 .row.sel{background:var(--lb-sel)!important;outline:1px solid var(--lb-accent);outline-offset:-1px}
+/* marked rows (Ctrl/Shift+click): the full selection colour over any tint, and an accent edge so they read as selected */
+.row.multi{background:var(--lb-sel)!important;outline:1px solid color-mix(in srgb,var(--lb-accent) 55%,transparent);outline-offset:-1px}
 .row.match{box-shadow:inset 3px 0 0 var(--lb-hl)}
 .row.unparsed>div{grid-column:1/-1;color:var(--lb-unparsed);font-style:italic}
 .ct,.cl{cursor:pointer}
@@ -243,7 +245,6 @@ mark{background:var(--lb-hl);color:var(--lb-hl-fg);border-radius:2px;padding:0 1
 .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:var(--lb-dim)}
 .dot.open{background:var(--lb-good)}.dot.connecting{background:var(--lb-warn)}.dot.error{background:var(--lb-err)}
 .err-banner{padding:6px 10px;background:color-mix(in srgb,var(--lb-err-bg) 22%,var(--lb-bg));color:var(--lb-fg);font-size:12px;border-bottom:1px solid var(--lb-err-line)}
-.row.multi{background:color-mix(in srgb,var(--lb-sel) 70%,transparent)}
 .chips{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:4px 8px;border-bottom:1px solid var(--lb-line);background:var(--lb-panel);font-size:11px}
 .chips:empty{display:none}
 .chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--lb-line2);background:var(--lb-panel2);border-radius:12px;padding:1px 4px 1px 9px;max-width:320px}

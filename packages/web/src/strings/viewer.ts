@@ -466,6 +466,8 @@ export const VIEWER_STRINGS = {
   'row.match': 'search match',
   'row.watch': ({ name }: { name: string }) => `watch ${name}`,
   'row.context': 'context line',
+  'row.highlight': ({ field, regex }: { field: string; regex: string }) => `coloured because ${field} matches /${regex}/`,
+  'row.highlightTitle': ({ desc }: { desc: string }) => `Row ${desc} (highlight rule) – View ▾ › Colour rows by highlight rules turns this off`,
   // copying, notes, sidebar sections
   'toast.copied': ({ what }: { what: string }) => `Copied ${what}`,
   'toast.copyBlocked': 'Copy failed – the browser blocked clipboard access',
@@ -950,6 +952,7 @@ export const VIEWER_STRINGS = {
   'menu.view.savedViews': 'Saved views',
   'menu.view.collapseRepeats': 'Collapse repeated lines (× n)',
   'menu.view.gaps': 'Mark pauses between lines',
+  'menu.view.rowColors': 'Colour rows by highlight rules',
   'menu.longLines.title': 'Long lines',
   'menu.longLines.cut': 'Cut off with …',
   'menu.longLines.wrap': 'Wrap (up to 3 lines)',
