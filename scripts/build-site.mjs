@@ -1,8 +1,10 @@
-// npm run site [-- --serve] [-- --out <dir>]
+// npm run site [-- --serve] [-- --out <dir>] [-- --preview <n> --label "PR #n · title" --url <pr url>]
 //
 // Builds the Logbuch web app (app/) into site/ – a static site for GitHub Pages or any web server:
 // index.html, app.js (app + viewer, one bundle), app.css, manifest, service worker, icons and two example logs.
 //   --serve   rebuild on changes and serve site/ on http://localhost:5174 (PORT=… to change)
+//   --preview the build of a pull request for …/pr/<n>/ (see .github/workflows/pages.yml): a bar says so, its own
+//             browser storage, no service worker
 import { build, context } from 'esbuild';
 import { createServer } from 'node:http';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -14,6 +16,10 @@ const r = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const args = process.argv.slice(2);
 const serve = args.includes('--serve');
 const out = args.includes('--out') ? args[args.indexOf('--out') + 1] : r('site');
+const arg = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+const previewId = arg('--preview');
+if (previewId !== undefined && !/^\d+$/.test(previewId)) { console.error('--preview takes the pull request number'); process.exit(1); }
+const preview = previewId ? { id: previewId, label: arg('--label') ?? `PR #${previewId}`, ...(arg('--url') ? { url: arg('--url') } : {}) } : undefined;
 
 let version = 'dev';
 try { version = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { /* not a git checkout */ }
@@ -28,7 +34,7 @@ const options = {
     '@logbuch/core': r('packages/core/src/index.ts'),
     '@logbuch/formats': r('packages/formats/src/index.ts'),
   },
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: { 'process.env.NODE_ENV': '"production"', LOGBUCH_PREVIEW: preview ? JSON.stringify(preview) : 'undefined' },
 };
 
 /** Static files, the service worker with this version, and the examples. */

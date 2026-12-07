@@ -3,6 +3,7 @@
  * configuration (localStorage). Everything stays in this browser.
  */
 import type { LogbuchConfig } from '@logbuch/web';
+import { STORAGE_NS } from './preview';
 
 /** Files up to this size are kept in the browser, so a recent log reopens without asking for the file again. */
 export const KEEP_BYTES = 30 * 1024 * 1024;
@@ -28,7 +29,7 @@ export interface RecentLog {
 let dbPromise: Promise<IDBDatabase> | null = null;
 function db(): Promise<IDBDatabase> {
   dbPromise ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open('logbuch-app', 1);
+    const req = indexedDB.open(STORAGE_NS ? `logbuch-app-${STORAGE_NS.slice(0, -1)}` : 'logbuch-app', 1);
     req.onupgradeneeded = () => req.result.createObjectStore('recent', { keyPath: 'id' });
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -59,7 +60,7 @@ export interface SaveResult {
 /** Does the remembered state of a log hold the user's own work (bookmarks, notes)? Such state is never thrown away silently. */
 export function hasWork(id: string): boolean {
   try {
-    const raw = localStorage.getItem(`logbuch:${id}`);
+    const raw = localStorage.getItem(`logbuch:${STORAGE_NS}${id}`);
     if (!raw) return false;
     const st = JSON.parse(raw) as { bookmarks?: unknown[]; notes?: object };
     return !!(st.bookmarks?.length || (st.notes && Object.keys(st.notes).length));
@@ -94,7 +95,7 @@ export async function saveRecent(entry: RecentLog): Promise<SaveResult | undefin
 
 export async function removeRecent(id: string): Promise<void> {
   try { await tx('readwrite', (s) => s.delete(id)); } catch { /* ignore */ }
-  try { localStorage.removeItem(`logbuch:${id}`); } catch { /* ignore */ }
+  try { localStorage.removeItem(`logbuch:${STORAGE_NS}${id}`); } catch { /* ignore */ }
 }
 
 export async function clearRecent(): Promise<void> {
@@ -110,9 +111,9 @@ export function filesId(files: { name: string }[]): string {
   return 'f:' + files.map((f) => f.name.replace(/\\/g, '\\\\').replace(/\|/g, '\\|')).sort().join('|');
 }
 
-const CONFIG_KEY = 'logbuch-app:config';
+const CONFIG_KEY = `logbuch-app:${STORAGE_NS}config`;
 /** A stored configuration that could not be read is kept here, so the next save does not lose it for good. */
-export const CONFIG_BACKUP_KEY = 'logbuch-app:config-backup';
+export const CONFIG_BACKUP_KEY = `logbuch-app:${STORAGE_NS}config-backup`;
 let damaged: string | null = null;
 
 export function loadConfig(): LogbuchConfig {

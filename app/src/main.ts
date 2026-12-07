@@ -10,6 +10,7 @@ import { eventSourceSource, webSocketSource, type LogbuchConfig, type LogbuchVie
 import { KEEP_BYTES, clearRecent, configBackup, filesId, listRecent, loadConfig, removeRecent, saveRecent, storeConfig, type RecentLog, type SaveResult } from './storage';
 import { STREAM_BYTES, followHandle, needsDecoder, tailLines } from './files';
 import { MAX_LINK, describeView, shareLink, sharedFileFromLocation, viewFromLocation } from './share';
+import { PREVIEW, STORAGE_NS, pageTitle } from './preview';
 
 /* ---------------- elements and small helpers ---------------- */
 
@@ -157,7 +158,7 @@ function begin(id: string, title: string, extra: Partial<Current> = {}, config: 
   viewer.setAttribute('persist-key', id);
   viewer.setAttribute('log-name', title);
   titleEl.title = extra.stream ?? title;
-  document.title = `${title} – Logbuch`;
+  document.title = pageTitle(`${title} – Logbuch`);
   followBox.parentElement!.hidden = !extra.handle;
   showStart(false);
   setStatus('');
@@ -642,7 +643,7 @@ function showStart(on: boolean) {
   $('#shareBtn').hidden = on || !current;
   titleEl.textContent = on ? '' : current ? (current.stream ? streamTitle(current.stream) : current.title) : '';
   followBox.parentElement!.hidden = on || !current?.handle;
-  document.title = on || !current ? 'Logbuch – log viewer' : `${current.title} – Logbuch`;
+  document.title = pageTitle(on || !current ? 'Logbuch – log viewer' : `${current.title} – Logbuch`);
   if (on) { void renderRecent(); renderNotes(); }
   renderLive();
 }
@@ -921,7 +922,22 @@ const syncTheme = () => { document.documentElement.dataset.mode = viewer.dataset
 new MutationObserver(syncTheme).observe(viewer, { attributes: true, attributeFilter: ['data-mode'] });
 syncTheme();
 
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+if (PREVIEW) {
+  // a pull request preview: its own storage for the viewer's state too, a bar that says what this is, no offline cache
+  viewer.storage = {
+    get: (k) => { try { return localStorage.getItem(`logbuch:${STORAGE_NS}${k}`); } catch { return null; } },
+    set: (k, v) => { try { localStorage.setItem(`logbuch:${STORAGE_NS}${k}`, v); } catch { /* storage unavailable */ } },
+  };
+  const bar = document.createElement('div');
+  bar.className = 'preview-bar';
+  bar.setAttribute('role', 'note');
+  bar.innerHTML = `<span>Preview of <strong></strong> – its own storage, separate from the app</span>`;
+  bar.querySelector('strong')!.textContent = PREVIEW.label;
+  if (PREVIEW.url) { const a = document.createElement('a'); a.href = PREVIEW.url; a.textContent = 'Pull request ↗'; a.target = '_blank'; a.rel = 'noopener'; bar.append(' · ', a); }
+  const main = document.createElement('a'); main.href = '../../'; main.textContent = 'Main version'; bar.append(' · ', main);
+  document.body.prepend(bar);
+  document.title = pageTitle(document.title);
+} else if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('./sw.js').catch(() => { /* offline use unavailable */ });
 }
 
