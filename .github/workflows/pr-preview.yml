@@ -1,0 +1,28 @@
+name: Pull request preview
+
+# Asks the Pages workflow (pages.yml) on main to build and deploy the web app with the previews of the open pull
+# requests, whenever a pull request is opened, pushed to, reopened or closed. This workflow runs no pull request code:
+# it only starts pages.yml (workflow_dispatch on main), which may deploy to the github-pages environment.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  actions: write
+
+jobs:
+  start:
+    # forks get no preview (their code is never built); closing one changes nothing either
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          ACTION: ${{ github.event.action }}
+        run: |
+          # a closed pull request: deploy again without its preview, no comment
+          if [ "$ACTION" = closed ]; then gh workflow run pages.yml --repo "$REPO" --ref main
+          else gh workflow run pages.yml --repo "$REPO" --ref main -f pr="$PR"; fi

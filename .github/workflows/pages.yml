@@ -9,17 +9,23 @@ name: Web app (GitHub Pages)
 # is closed or merged.
 # One-time setup: Settings → Pages → Build and deployment → Source: "GitHub Actions".
 #
-# Security: pull_request_target runs in the context of main (so it may deploy), and the build job runs the code of
-# the pull requests. That is why only pull requests from this repository are built (people with write access – never
-# forks), the build job can only read (no Pages or write token, checkout without credentials, no actions cache that
-# main would restore later), and deploying and commenting run in separate jobs that execute no pull request code.
+# Pull request events do not deploy themselves (the github-pages environment only takes runs of main): they start
+# this workflow on main through workflow_dispatch (pr-preview.yml), with the pull request number for the comment.
+#
+# Security: the build job runs the code of the pull requests. That is why only pull requests from this repository
+# are built (people with write access – never forks), the build job can only read (no Pages or write token, checkout
+# without credentials, no actions cache that main would restore later), and deploying and commenting run in separate
+# jobs that execute no pull request code.
 
 on:
   push:
     branches: [main]
-  pull_request_target:
-    types: [opened, synchronize, reopened, closed]
   workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request to comment the preview link on (number; empty for none)
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -93,7 +99,7 @@ jobs:
   # the link to the preview, as one comment on the pull request that is updated on every push
   comment:
     needs: [build, deploy]
-    if: github.event_name == 'pull_request_target' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'workflow_dispatch' && inputs.pr != ''
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
@@ -101,12 +107,16 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ inputs.pr }}
           PAGE: ${{ needs.deploy.outputs.page_url }}
           STATUS: ${{ needs.build.outputs.status }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          [[ "$PR" =~ ^[0-9]+$ ]] || { echo "not a pull request number: $PR"; exit 1; }
+          pr=$(gh api "repos/$REPO/pulls/$PR")
+          # only open pull requests from this repository have a preview
+          [ "$(jq -r .state <<<"$pr")" = open ] && [ "$(jq -r .head.repo.full_name <<<"$pr")" = "$REPO" ] || exit 0
+          SHA=$(jq -r .head.sha <<<"$pr")
           state=$(echo "$STATUS" | jq -r --arg n "$PR" '.[$n] // "missing"')
           url="${PAGE%/}/pr/$PR/"
           if [ "$state" = ok ]; then
