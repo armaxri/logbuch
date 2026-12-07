@@ -4,14 +4,6 @@ All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. T
 
 ## [Unreleased]
 
-### Added
-- Right-click on a time: set or remove a time anchor, time format, time zone and the time window around the line – the same as in the column header and View ▾.
-- Time anchors work in both directions: lines before the anchor show the difference as `-2.000s` in red, lines after it `+2.000s` in green as before (lines before the first anchor relate to the first one).
-- Several selected lines: **Export N selected lines…** in the line menu (the dialog opens with *Selected lines*), and *Save selected lines* raw, as shown and as JSON at the top of **Export / save**; the export dialog preselects the selection.
-
-### Fixes
-- The ⚓ handle of a time lies on the right edge of the cell, so it can be clicked in a narrow time column as well.
-
 ## [1.1.0]
 
 Feedback from a host application that replaced its own log grid with `<logbuch-viewer>`.
@@ -22,6 +14,7 @@ Feedback from a host application that replaced its own log grid with `<logbuch-v
 - The sidebar, details and charts resizers are complete `separator`s: `aria-valuenow` / `-valuemin` / `-valuemax` / `-valuetext` (pixels), named for the value (“Filters sidebar width”), updated while dragging and with the arrow keys.
 
 ### Fixes
+- The ⚓ handle of a time lies on the right edge of the cell, so it can be clicked in a narrow time column as well.
 - Filter lists: checking a value after **None** shows only that value – values that appear later (live lines) stay hidden instead of showing up checked.
 - Field queries on mapped and host-resolved values match the name alone, not only the combined cell text: for `0x310 · Storage / Cache`, `app:Storage*` and `app:"Storage / Cache"` match (as `app:*Stor*` and `app:0x310` did) – for mapping tables, ranges, decoders and `resolveValue` alike.
 - Free text finds mapped and resolved names (“search what you see”) and counts them as matches; `search: { mappedText: false }` searches the raw line only.
@@ -30,6 +23,9 @@ Feedback from a host application that replaced its own log grid with `<logbuch-v
 - `refreshMappings()` also drops filtered views that depended on the old names.
 
 ### Added
+- Right-click on a time: set or remove a time anchor, time format, time zone and the time window around the line – the same as in the column header and View ▾.
+- Time anchors work in both directions: lines before the anchor show the difference as `-2.000s` in red, lines after it `+2.000s` in green as before (lines before the first anchor relate to the first one).
+- Several selected lines: **Export N selected lines…** in the line menu (the dialog opens with *Selected lines*), and *Save selected lines* raw, as shown and as JSON at the top of **Export / save**; the export dialog preselects the selection.
 - Input filter for every input path: `viewer.inputFilter = (line, { origin }) => text | null` (or `input.filter` with `registerInputFilter`), applied once wherever a line enters – load, `appendLines`, opened, dropped and pasted files – before `input.terminal`.
 - Load summary: `load()` resolves with `{ lines, unparsed, formats, dropped, filtered, ms }`, `loadSources()` returns it, `loadFiles()` and `logbuch:files` carry it, `logbuch:loaded` is dispatched after every load and `logbuch:progress` (`{ done, total }`) while a large log is parsed; `viewer.loadSummary` / `store.loadSummary()`.
 - `viewer.setSourceStatus(status, detail)`: hosts that push lines with `appendLines` report the state of their own transport; the Live pill no longer turns on just because lines arrive.
