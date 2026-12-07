@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.1.0]
+
+- The viewer of 1.1.0: **View ▾ → Long lines** (cut off, wrap or scroll horizontally), **Mark pauses between lines** can be switched off, filter lists keep only the checked values after *None*, and free text finds mapped names.
+- The log view is the page's main landmark; its section titles are labels, and the resizers report their size to screen readers.
+
 ## [1.0.1]
 
 - README with screenshots and an overview of what the extension does.

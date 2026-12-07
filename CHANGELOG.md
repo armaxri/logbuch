@@ -4,6 +4,8 @@ All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. T
 
 ## [Unreleased]
 
+## [1.1.0]
+
 Feedback from a host application that replaced its own log grid with `<logbuch-viewer>`.
 
 ### Accessibility
