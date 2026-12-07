@@ -82,10 +82,11 @@ describe('startLive', () => {
   it('command: optional restart with a growing delay', async () => {
     const c = collect();
     cleanup.push(startLive({ kind: 'command', target: 'echo run' }, c.h, { restartCommand: true, delayMs: 40, maxDelayMs: 200 }));
-    await until(() => c.lines.length >= 3);
+    const waits = () => c.status.filter((s) => /^restarting in/.test(s[1] ?? '')).map((s) => s[1]);
+    // the third wait is announced when the third run has exited – after its line arrived, so wait for the waits
+    await until(() => c.lines.length >= 3 && waits().length >= 3);
     expect(c.lines.slice(0, 3)).toEqual(['run', 'run', 'run']);
-    const waits = c.status.filter((s) => /^restarting in/.test(s[1] ?? '')).map((s) => s[1]);
-    expect(waits.slice(0, 3)).toEqual(['restarting in 40 ms', 'restarting in 80 ms', 'restarting in 160 ms']);
+    expect(waits().slice(0, 3)).toEqual(['restarting in 40 ms', 'restarting in 80 ms', 'restarting in 160 ms']);
   });
 
   it('reports errors and retries', async () => {
