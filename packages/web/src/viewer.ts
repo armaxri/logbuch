@@ -4247,6 +4247,18 @@ export class LogbuchViewer extends HTMLElement {
     return out + esc(text.slice(last));
   }
 
+  /**
+   * Difference of a line's time to its anchor in ms: lines after an anchor relate to the anchor before them, lines
+   * before the first anchor to the first one (negative). Null for the anchor itself and without a comparable time.
+   */
+  private anchorDelta(e: LogEntry): number | null {
+    if (!this.anchors.length) return null;
+    const ai = this.anchorFor(e);
+    const a = this.anchors[ai >= 0 ? ai : 0];
+    if (a === e) return null;
+    return e.ts != null && a.ts != null ? e.ts - a.ts : e.tod != null && a.tod != null ? e.tod - a.tod : null;
+  }
+
   private anchorFor(e: LogEntry): number {
     let best = -1;
     for (let i = 0; i < this.anchors.length; i++) { if (this.anchors[i].id <= e.id) best = i; else break; }
@@ -4259,12 +4271,8 @@ export class LogbuchViewer extends HTMLElement {
     if (c.render === 'badge') return v == null ? '' : this.store.display(e, c.field!, v);
     if (c.render === 'tag') return v ?? '';
     if (c.render === 'time') {
-      const ai = this.anchorFor(e);
-      if (ai >= 0 && this.anchors[ai] !== e) {
-        const a = this.anchors[ai];
-        const d = e.ts != null && a.ts != null ? e.ts - a.ts : e.tod != null && a.tod != null ? e.tod - a.tod : null;
-        if (d != null) return `+${(d / 1000).toFixed(3)}s`;
-      }
+      const d = this.anchorDelta(e);
+      if (d != null) return `${d < 0 ? '-' : '+'}${(Math.abs(d) / 1000).toFixed(3)}s`;
       return this.store.timeText(e, this.timeZone, this.timeFormat);
     }
     if (c.template) return fillTemplate(c.template, e.fields).replace(/^:|:$/g, '');
@@ -4300,7 +4308,9 @@ export class LogbuchViewer extends HTMLElement {
         const txt = this.cellText(e, c);
         const isAnchor = ai >= 0 && this.anchors[ai] === e;
         const t = this.i18n;
-        const inner = isAnchor ? `<span class="anc" title="${esc(t.t('table.anchorTitle', { n: ai + 1 }))}">${ai + 1}</span>${this.hl(txt)}` : txt.startsWith('+') && ai >= 0 ? `<span class="rel">${esc(txt)}</span>` : this.hl(txt);
+        const d = isAnchor ? null : this.anchorDelta(e);
+        // after the anchor: green (+), before it: red (-)
+        const inner = isAnchor ? `<span class="anc" title="${esc(t.t('table.anchorTitle', { n: ai + 1 }))}">${ai + 1}</span>${this.hl(txt)}` : d != null ? `<span class="rel${d < 0 ? ' neg' : ''}">${esc(txt)}</span>` : this.hl(txt);
         const off = this.store.timeOffset(e.fields.origin);
         const mark = off ? `<span class="toff">${t.icon('clockShift')}</span>` : '';
         const handle = isAnchor || e.unparsed || !this.has('anchors') ? '' : `<span class="anc-h" aria-hidden="true" title="${esc(t.t('table.setAnchorTitle'))}"></span>`;
@@ -5903,6 +5913,17 @@ export class LogbuchViewer extends HTMLElement {
           { label: t.t('menu.msg.copy'), action: () => this.copy(value, t.t('copied.message')) },
         ] },
         { sep: true });
+    } else if (!e.unparsed && col?.render === 'time') {
+      // the time column: how times are shown, and anchors (also where the ⚓ handle does not fit)
+      const tz = this.timeZone === 'source' ? t.t('menu.view.zoneSource') : this.timeZone === 'utc' ? t.t('zone.utc') : this.timeZone === 'local' ? t.t('menu.view.zoneLocal') : this.timeZone;
+      const tf = TIME_FORMATS.some((f) => f.id === this.timeFormat) ? t.text(`timeFormat.${this.timeFormat}`) : this.timeFormat;
+      items.push({ heading: t.t('menu.view.time') },
+        ...this.when('anchors', [{ label: this.anchors.includes(e) ? t.t('menu.anchor.remove') : t.t('menu.anchor.set'), hint: 'A', action: () => this.toggleAnchor(e) }]),
+        ...(this.has('anchors') && this.anchors.length > (this.anchors.includes(e) ? 1 : 0) ? [{ label: t.t('menu.column.removeAnchors', { count: this.anchors.length }), action: () => { this.anchors = []; this.renderRows(); this.renderStatus(); this.renderChips(); this.stateChanged(); } }] : []),
+        { label: t.t('menu.column.timeFormat'), hint: tf.toLowerCase(), submenu: this.timeFormatMenu() },
+        { label: t.t('zone.title'), hint: tz, submenu: this.timeZoneMenu() },
+        ...this.windowItems(e),
+        { sep: true });
     } else if (e.unparsed) {
       items.push({ heading: t.t('menu.unparsed.heading') },
         { label: t.t('menu.unparsed.hide'), action: () => { this.excludeText.push(e.raw); this.refresh(); } },
@@ -5932,6 +5953,8 @@ export class LogbuchViewer extends HTMLElement {
         { label: t.t('menu.row.copyShown', { count: n }), action: () => this.copy(this.asShown(targets).trimEnd(), t.t('copied.linesShown', { count: n })) },
         { label: t.t('menu.row.copyJson', { count: n }), action: () => this.copy(this.asJson(targets), t.t('copied.linesJson', { count: n })) },
       ] },
+      // several lines selected: save just those (the dialog offers format and redaction)
+      ...(n > 1 && targets.every((x) => this.selection.has(x.id)) ? [{ label: t.t('menu.row.exportSelected', { count: n }), action: () => this.showExportDialog('raw', 'selected') }] : []),
       ...this.when('bookmarks', [this.colorMenu(n > 1 ? t.t('menu.row.bookmarkMany', { count: n }) : t.t('menu.bookmark.title'), this.bookmarks.get(e.id), (c) => this.setBookmark(targets, c), t.t('menu.bookmark.remove'), 'M')]),
       ...this.when('bookmarks', [{ label: this.notes.has(e.id) ? t.t('menu.note.edit') : t.t('menu.note.add'), hint: 'N', action: () => this.editNote(e) }]),
       { label: t.t('menu.row.more'), submenu: more },
@@ -5978,12 +6001,18 @@ export class LogbuchViewer extends HTMLElement {
   private exportMenu(): MenuItem {
     const sel = this.selection.size, t = this.i18n;
     return { label: t.t('menu.export.title'), submenu: [
-      { label: t.t('menu.export.dialog'), action: () => this.showExportDialog() },
+      { label: t.t('menu.export.dialog'), action: () => this.showExportDialog('raw', sel > 1 ? 'selected' : 'visible') },
+      ...(sel > 1 ? [
+        { label: t.t('menu.export.selected', { count: sel }), action: () => this.export('raw', 'selected') },
+        { label: t.t('menu.export.selectedShown', { count: sel }), action: () => this.export('shown', 'selected') },
+        { label: t.t('menu.export.selectedJson', { count: sel }), action: () => this.export('json', 'selected') },
+        { sep: true } as MenuItem,
+      ] : []),
       { label: t.t('menu.export.all'), action: () => this.export('raw', 'all') },
       { label: t.t('menu.export.visible'), action: () => this.export('raw', 'visible') },
       { label: t.t('menu.export.shown'), action: () => this.export('shown', 'visible') },
       { label: t.t('menu.export.json'), action: () => this.export('json', 'visible') },
-      ...(sel ? [{ label: t.t('menu.export.selected', { count: sel }), action: () => this.export('raw', 'selected') }] : []),
+      ...(sel === 1 ? [{ label: t.t('menu.export.selected', { count: sel }), action: () => this.export('raw', 'selected') }] : []),
       { sep: true },
       ...this.when('report', [{ label: t.t('menu.export.reportMd'), action: () => void this.exportReport('md') }]),
       ...this.when('report', [{ label: t.t('menu.export.reportHtml'), action: () => void this.exportReport('html') }]),

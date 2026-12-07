@@ -65,7 +65,7 @@ Press `?` in the viewer for this list. Hosts can switch single shortcuts off (se
 | `Ctrl/⌘ A` | Select all visible lines |
 | `Ctrl/⌘ Z` | Undo the last removal (when the message offers Undo) |
 | `Alt click` | Filter by that value |
-| `A` | Set or remove a time anchor (later times show the difference) |
+| `A` | Set or remove a time anchor (other times show the difference: later ones green, earlier ones red) |
 | Double-click a location | Open the source |
 | `M` | Bookmark |
 | `N` · `⇧ M` | Note on the line (`N`: with a search active, next match) |
@@ -129,7 +129,7 @@ Saved views (config or UI), colour marks for values, resizable and reorderable c
 
 ## Time
 
-Shows times as logged, in UTC, local time or any IANA zone; understands ISO 8601, syslog, CLF, logcat, klog, epoch and more. The time column can show any of the time formats listed under `time.format` in the [configuration reference](configuration.md#top-level-keys); a time anchor (**A**) makes later times show the difference to it.
+Shows times as logged, in UTC, local time or any IANA zone; understands ISO 8601, syslog, CLF, logcat, klog, epoch and more. The time column can show any of the time formats listed under `time.format` in the [configuration reference](configuration.md#top-level-keys); a time anchor (**A**, the ⚓ on hover, or right-click on a time) makes the other times show the difference to it – later ones in green, earlier ones in red. Right-click on a time also offers the time format and time zone.
 
 ## Accessibility
 

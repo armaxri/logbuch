@@ -201,6 +201,7 @@ li.more{color:var(--lb-muted);cursor:default;font-size:11px}
 .ct:hover,.cl:hover{text-decoration:underline dotted}
 .anc{display:inline-block;background:var(--lb-anchor);color:var(--lb-anchor-fg);border-radius:3px;padding:0 4px;margin-right:4px;font-weight:700;font-size:11px}
 .rel{color:var(--lb-ok)}
+.rel.neg{color:var(--lb-err)}
 .more-l{color:var(--lb-accent);margin-left:6px;font-size:11px}
 mark{background:var(--lb-hl);color:var(--lb-hl-fg);border-radius:2px;padding:0 1px;outline:1px solid var(--lb-hl-border);outline-offset:-1px}
 .dock{flex:0 1 auto;display:flex;flex-direction:column;border-top:1px solid var(--lb-line);background:var(--lb-panel);height:var(--dock-h,220px);min-height:27px;position:relative}
@@ -474,7 +475,9 @@ aside label.chk[hidden]{display:none}
 .form label.xchk code{font-family:var(--lb-mono)}
 .chip.anchor{border-color:var(--lb-anchor)}
 .ct .anc-h::before{content:'⚓'}
-.ct .anc-h{visibility:hidden;margin-left:4px;cursor:pointer;color:var(--lb-muted);font-family:var(--lb-ui)}
+.ct{position:relative}
+.ct .anc-h{visibility:hidden;position:absolute;right:0;top:0;bottom:0;display:flex;align-items:center;padding:0 5px 0 8px;cursor:pointer;color:var(--lb-muted);font-family:var(--lb-ui);background:linear-gradient(to right,transparent,var(--lb-hover) 6px)}
+.row.sel .ct .anc-h{background:linear-gradient(to right,transparent,var(--lb-sel) 6px)}
 .row:hover .ct .anc-h,.row.sel .ct .anc-h{visibility:visible}
 .ct .anc-h:hover{color:var(--lb-accent)}
 .anc{cursor:pointer}

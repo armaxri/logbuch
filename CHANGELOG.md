@@ -4,6 +4,14 @@ All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. T
 
 ## [Unreleased]
 
+### Added
+- Right-click on a time: set or remove a time anchor, time format, time zone and the time window around the line – the same as in the column header and View ▾.
+- Time anchors work in both directions: lines before the anchor show the difference as `-2.000s` in red, lines after it `+2.000s` in green as before (lines before the first anchor relate to the first one).
+- Several selected lines: **Export N selected lines…** in the line menu (the dialog opens with *Selected lines*), and *Save selected lines* raw, as shown and as JSON at the top of **Export / save**; the export dialog preselects the selection.
+
+### Fixes
+- The ⚓ handle of a time lies on the right edge of the cell, so it can be clicked in a narrow time column as well.
+
 ## [1.1.0]
 
 Feedback from a host application that replaced its own log grid with `<logbuch-viewer>`.
