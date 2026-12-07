@@ -6,6 +6,7 @@
 
 - The viewer of 1.1.0: **View ▾ → Long lines** (cut off, wrap or scroll horizontally), **Mark pauses between lines** can be switched off, filter lists keep only the checked values after *None*, and free text finds mapped names.
 - Right-click on a time for anchor, time format and time zone; anchors show earlier times in red and later ones in green; several selected lines can be exported on their own.
+- Scrolling back to the end of a live log follows again; *Hide lines before / after this* are directly in the line menu; Shift+click selects lines without selecting their text.
 - The log view is the page's main landmark; its section titles are labels, and the resizers report their size to screen readers.
 
 ## [1.0.1]
