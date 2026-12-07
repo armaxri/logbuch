@@ -834,7 +834,7 @@ body.vscode-high-contrast logbuch-viewer,body.vscode-high-contrast logbuch-split
 }
 /* light themes: editorWarning.foreground is only ~3:1 on white – leave the viewer's own accessible warn colour */
 body.vscode-light logbuch-viewer,body.vscode-light logbuch-split{--logbuch-warn:initial}
-</style></head><body data-bundle="${webview.asWebviewUri(bundle)}"${restore ? ` data-restore="${escAttr(JSON.stringify(restore))}"` : ''} data-vscode-context='{"preventDefaultContextMenuItems":true}'>${split ? '<logbuch-split layout="columns"></logbuch-split>' : '<logbuch-viewer></logbuch-viewer>'}<script nonce="${n}" src="${webview.asWebviewUri(script)}"></script></body></html>`;
+</style></head><body data-bundle="${webview.asWebviewUri(bundle)}"${restore ? ` data-restore="${escAttr(JSON.stringify(restore))}"` : ''} data-vscode-context='{"preventDefaultContextMenuItems":true}'>${split ? '<logbuch-split layout="columns"></logbuch-split>' : '<logbuch-viewer landmark="main"></logbuch-viewer>'}<script nonce="${n}" src="${webview.asWebviewUri(script)}"></script></body></html>`;
 }
 
 /** Where the save dialog of an export starts: next to the log, else in the (first) workspace folder. */

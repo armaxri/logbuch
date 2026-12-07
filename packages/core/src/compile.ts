@@ -78,7 +78,14 @@ export function hexTransform(o: HexTransform): TransformFn {
   };
 }
 
-function compileTransform(t: Transform, where: string): TransformFn {
+function compileTransform(t: Transform, where: string): TransformFn & { fills?: boolean } {
+  if (Array.isArray(t)) {
+    const list = t.map((x, i) => compileTransform(x, `${where} [${i}]`));
+    const fn: TransformFn & { fills?: boolean } = (v, f) => list.reduce((acc, g) => { const r = g(acc, f); return r == null ? acc : String(r); }, v);
+    // a list fills a missing field when its first step does (a template)
+    fn.fills = !!list[0]?.fills;
+    return fn;
+  }
   if (typeof t === 'string') {
     // looked up per value: a transform registered after the configuration was applied still works; an unknown
     // name leaves the value as it is
@@ -91,7 +98,56 @@ function compileTransform(t: Transform, where: string): TransformFn {
     if (h.case !== undefined && !['lower', 'upper'].includes(h.case)) throw new Error(`${where}: hex.case must be lower or upper`);
     return hexTransform(h);
   }
-  throw new Error(`${where}: a transform is a name, { "map": { … } } or { "hex": { … } }`);
+  if (t && typeof t === 'object' && 'pad' in t && t.pad && typeof t.pad === 'object') {
+    const p = t.pad;
+    const len = Number(p.length);
+    if (!Number.isInteger(len) || len < 0 || len > 256) throw new Error(`${where}: pad.length must be a whole number from 0 to 256`);
+    const fill = p.with == null ? '0' : String(p.with);
+    if (!fill) throw new Error(`${where}: pad.with must not be empty`);
+    if (p.side !== undefined && !['start', 'end'].includes(p.side)) throw new Error(`${where}: pad.side must be start or end`);
+    return p.side === 'end' ? (v) => v.padEnd(len, fill) : (v) => v.padStart(len, fill);
+  }
+  if (t && typeof t === 'object' && 'template' in t && typeof t.template === 'string') {
+    const tpl = t.template;
+    // like `compose`: a template whose placeholders are all empty gives '' (a missing field stays missing)
+    const fn: TransformFn & { fills?: boolean } = (v, f) => {
+      let any = false;
+      const out = tpl.replace(/\{(\w+)\}/g, (_, k: string) => { const x = k === 'value' ? v : f[k] ?? ''; if (x !== '') any = true; return x; });
+      return any || !/\{\w+\}/.test(tpl) ? out : '';
+    };
+    fn.fills = true;
+    return fn;
+  }
+  throw new Error(`${where}: a transform is a name, { "map": { … } }, { "hex": { … } }, { "pad": { … } }, { "template": "…" } or a list of them`);
+}
+
+/**
+ * The regexes of one pattern. A pattern whose top-level alternatives reuse a group name (`(?<thread>…)|…(?<thread>…)`
+ * – allowed in ES2025, not in every engine yet) is split into one regex per alternative, tried in order.
+ */
+export function patternRegexes(src: string, flags: string): RegExp[] {
+  try { return [new RegExp(src, flags)]; } catch (e) {
+    const alts = topLevelAlternatives(src);
+    if (alts.length < 2 || !/duplicate|name/i.test((e as Error).message)) throw e;
+    return alts.map((a) => new RegExp(a, flags));
+  }
+}
+
+/** Split a regex source at its top-level `|` (outside groups, classes and escapes). */
+export function topLevelAlternatives(src: string): string[] {
+  const out: string[] = [];
+  let depth = 0, inClass = false, start = 0;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === '\\') { i++; continue; }
+    if (inClass) { if (c === ']') inClass = false; continue; }
+    if (c === '[') inClass = true;
+    else if (c === '(') depth++;
+    else if (c === ')') depth = Math.max(0, depth - 1);
+    else if (c === '|' && depth === 0) { out.push(src.slice(start, i)); start = i + 1; }
+  }
+  out.push(src.slice(start));
+  return out;
 }
 
 const fmtBytes = (n: number) => { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; } return `${n.toFixed(i ? 1 : 0)} ${u[i]}`; };
@@ -189,6 +245,9 @@ function compileFormat(def: FormatDefinition, slot: FormatSlot, config: LogbuchC
   const re = (src: string, flags = (def.flags ?? '').replace(/[gy]/g, '')) => {
     try { return new RegExp(src, flags); } catch (e) { throw new Error(`Format "${def.id}": invalid regex ${src} – ${(e as Error).message}`); }
   };
+  const res = (src: string, flags = (def.flags ?? '').replace(/[gy]/g, '')) => {
+    try { return patternRegexes(src, flags); } catch (e) { throw new Error(`Format "${def.id}": invalid regex ${src} – ${(e as Error).message}`); }
+  };
   const gm = config.mappings ?? {};
   const fm = def.mappings ?? {};
   return {
@@ -197,9 +256,10 @@ function compileFormat(def: FormatDefinition, slot: FormatSlot, config: LogbuchC
     custom: slot.custom,
     variant,
     kind: def.kind ?? 'regex',
-    res: (def.patterns ?? []).map((p) => re(p)),
+    res: (def.patterns ?? []).flatMap((p) => res(p)),
     fields: def.fields ?? {},
     compose: Object.entries(def.compose ?? {}),
+    composeAfter: Object.entries(def.composeAfter ?? {}),
     transform: Object.entries(def.transform ?? {}).map(([k, t]) => [k, compileTransform(t, `Format "${def.id}" transform of "${k}"`)]),
     derive: (def.derive ?? []).map((n) => {
       const rule = DERIVE_RULES[n];

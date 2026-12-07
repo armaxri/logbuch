@@ -361,15 +361,34 @@ function wildcard(v: string): RegExp {
   return re;
 }
 
-/** Does a value match one of the term values? Compares raw and mapped text, case-insensitively. */
+/**
+ * The name part of a mapped display text: `0x310 · Storage` → `Storage` (append), `Storage 0x310` → `Storage`
+ * (prefix); a leading badge (emoji, symbol) is dropped as well (`📡 mqtt` → `mqtt`). Empty when there is none.
+ */
+export function aliasOf(raw: string, shown: string | undefined): string[] {
+  if (!shown || shown === raw) return [];
+  let alias = shown;
+  if (shown.startsWith(`${raw} · `)) alias = shown.slice(raw.length + 3);
+  else if (shown.endsWith(` ${raw}`)) alias = shown.slice(0, -raw.length - 1);
+  const out = alias !== shown ? [alias] : [];
+  const bare = alias.replace(/^[^\p{L}\p{N}"'(\[]+/u, '');
+  if (bare && bare !== alias) out.push(bare);
+  return out;
+}
+
+/**
+ * Does a value match one of the term values? A mapped or host-resolved value matches by its raw value, by the name
+ * alone and by the combined text shown in the cell (`0x310 · Storage`), case-insensitively.
+ */
 export function termMatches(term: QueryTerm, raw: string | undefined, shown: string | undefined): boolean {
   if (raw === undefined) return false;
-  if (term.regex) { term.regex.lastIndex = 0; return term.regex.test(raw) || (!!shown && term.regex.test(shown)); }
+  const texts = shown && shown !== raw ? [raw, shown, ...aliasOf(raw, shown)] : [raw];
+  if (term.regex) { for (const x of texts) { term.regex.lastIndex = 0; if (term.regex.test(x)) return true; } return false; }
   for (const v of term.values ?? []) {
-    if (v.includes('*')) { const re = wildcard(v); if (re.test(raw) || (shown && re.test(shown))) return true; continue; }
+    if (v.includes('*')) { const re = wildcard(v); if (texts.some((x) => re.test(x))) return true; continue; }
     const lv = v.toLowerCase();
-    if (raw.toLowerCase() === lv) return true;
-    if (shown && (shown.toLowerCase() === lv || shown.toLowerCase().split(/\s*·\s*|\s+/).includes(lv))) return true;
+    if (texts.some((x) => x.toLowerCase() === lv)) return true;
+    if (shown && shown.toLowerCase().split(/\s*·\s*|\s+/).includes(lv)) return true;
   }
   return false;
 }

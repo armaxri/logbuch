@@ -3,7 +3,7 @@
  * samples and try filters on the result before saving the format.
  */
 import {
-  LogStore, buildPattern, fieldName, parseQuery, suggestFields, tokenizeLine,
+  patternRegexes, LogStore, buildPattern, fieldName, parseQuery, suggestFields, tokenizeLine,
   type FormatDefinition, type LineToken, type LogbuchConfig,
 } from '@logbuch/core';
 import type { Dialogs } from './dialog';
@@ -112,7 +112,7 @@ export function openFormatStudio(ctx: StudioContext): void {
   const refresh = () => {
     const lines = samples();
     let def0: FormatDefinition;
-    try { def0 = def(); new RegExp(def0.patterns![0]); } catch (e) {
+    try { def0 = def(); patternRegexes(def0.patterns![0], ''); } catch (e) {
       $('sum').innerHTML = `<span class="bad">${esc(t.t('studio.invalidRegex', { why: friendlyRegexError((e as Error).message, i18n) }))}</span>`; $('preview').innerHTML = ''; return;
     }
     const cfg: LogbuchConfig = { ...ctx.config, formats: [def0, ...custom.filter((f) => f.id !== def0.id && f.id !== edit?.id)] };
@@ -213,7 +213,7 @@ export function openFormatStudio(ctx: StudioContext): void {
     }
     const d = withSamples(def());
     if (!d.patterns![0]) { saveErr(t.t('studio.regexEmpty')); $('regex').focus(); return; }
-    try { new RegExp(d.patterns![0]); } catch (e) { saveErr(t.t('studio.invalidRegex', { why: friendlyRegexError((e as Error).message, i18n) })); $('regex').focus(); return; }
+    try { patternRegexes(d.patterns![0], ''); } catch (e) { saveErr(t.t('studio.invalidRegex', { why: friendlyRegexError((e as Error).message, i18n) })); $('regex').focus(); return; }
     ctx.dialogs.dismiss();
     ctx.onSave(d);
   });

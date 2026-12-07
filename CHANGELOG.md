@@ -4,6 +4,36 @@ All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. T
 
 ## [Unreleased]
 
+Feedback from a host application that replaced its own log grid with `<logbuch-viewer>`.
+
+### Accessibility
+- The shadow root no longer contains a `<main>`: a host page keeps its own main landmark. `landmark="main"` (a page that is only the viewer – the VS Code extension and interactive reports use it) or `landmark="region"` make the table area a landmark again.
+- No fixed heading levels inside the component: sidebar section titles and the empty view are plain labels, or headings of the level given by `heading-level` (the web app uses `2`). Dialog titles are labels (the dialog is named by them).
+- The sidebar, details and charts resizers are complete `separator`s: `aria-valuenow` / `-valuemin` / `-valuemax` / `-valuetext` (pixels), named for the value (“Filters sidebar width”), updated while dragging and with the arrow keys.
+
+### Fixes
+- Filter lists: checking a value after **None** shows only that value – values that appear later (live lines) stay hidden instead of showing up checked.
+- Field queries on mapped and host-resolved values match the name alone, not only the combined cell text: for `0x310 · Storage / Cache`, `app:Storage*` and `app:"Storage / Cache"` match (as `app:*Stor*` and `app:0x310` did) – for mapping tables, ranges, decoders and `resolveValue` alike.
+- Free text finds mapped and resolved names (“search what you see”) and counts them as matches; `search: { mappedText: false }` searches the raw line only.
+- With `no-theme-toggle` the host owns the theme: it is neither saved in nor restored from the UI state, so a stale theme no longer comes back after a reload.
+- The generic extra facets (`origin`, `span`, `pattern`) added to a custom `facets` list can be switched off: `{ "field": "pattern", "hidden": true }`.
+- `refreshMappings()` also drops filtered views that depended on the old names.
+
+### Added
+- Input filter for every input path: `viewer.inputFilter = (line, { origin }) => text | null` (or `input.filter` with `registerInputFilter`), applied once wherever a line enters – load, `appendLines`, opened, dropped and pasted files – before `input.terminal`.
+- Load summary: `load()` resolves with `{ lines, unparsed, formats, dropped, filtered, ms }`, `loadSources()` returns it, `loadFiles()` and `logbuch:files` carry it, `logbuch:loaded` is dispatched after every load and `logbuch:progress` (`{ done, total }`) while a large log is parsed; `viewer.loadSummary` / `store.loadSummary()`.
+- `viewer.setSourceStatus(status, detail)`: hosts that push lines with `appendLines` report the state of their own transport; the Live pill no longer turns on just because lines arrive.
+- Transforms `{ "pad": { "length", "with", "side" } }` and `{ "template": "P{value}" }`, lists of transforms applied in order, templates that fill a missing field from other (transformed) fields, and `composeAfter` (compose after transform).
+- Named groups starting with `_` are helpers (usable in `compose` / `transform`, never stored); top-level alternatives of one pattern may reuse a group name (split into alternatives where the engine does not support it).
+- Interactive HTML reports embed the ES module bundle as well (`<script type="module">`, works from `file://`); `logbuch.bundle.js` finds itself, so a host without a bundler ships one file.
+- Virtual fields `time.date` and `time.clock`: date and time of day of the timestamp in the display zone and format, for separate *Date* / *Time* columns, queries and facets.
+- **View ▾ → Long lines**: cut off with … (default), wrapped, or **scrolled horizontally** – the message column becomes as wide as the longest line (state `hscroll`).
+- **View ▾ → Mark pauses between lines** switches the pause markers off (state `gaps: false`; `time.gapMs: 0` does it in the configuration).
+- `HostUi.toast` may return `false` to decline a message (e.g. one with Undo); the viewer shows that one itself.
+
+### Documentation
+- `--logbuch-accent` (text, 4.5:1 on the background) and `--logbuch-accent-strong` (fills, with `--logbuch-on-accent`) are documented; `defaultVariant: 'plain'` is suggested for engineering tools; `data-f`, `data-v` and `data-fq` are listed as stable test hooks.
+
 ## [1.0.1]
 
 ### Fixes

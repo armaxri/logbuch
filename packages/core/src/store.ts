@@ -1,7 +1,7 @@
 import { compileConfig, type CompiledConfig } from './compile';
 import { levelAlias } from './levels';
 import { displayValue, tryFormat, valueMeta, type ValueResolver } from './match';
-import { cleanTerminal, splitText } from './terminal';
+import { cleanTerminal, splitText, INPUT_FILTERS, type InputFilter } from './terminal';
 import { patternOf } from './patterns';
 import { compare, termMatches } from './query';
 import { formatElapsed, formatTimeAs, formatTimeOfDay, formatTimestamp, isYearless, parseDuration, resolveTimestamp, timeOfDay, zoneOffset, type TimeFormat } from './time';
@@ -38,7 +38,23 @@ export type LogInput = string | (string | LineRecord)[];
 /** Host data of one raw line (from a `LineRecord`). */
 interface LineMeta { seq?: number; fields?: Record<string, string> }
 /** Prepared input: lines (cleaned) and their host data (null when no line has any). */
-interface Batch { lines: string[]; meta: (LineMeta | undefined)[] | null }
+interface Batch { lines: string[]; meta: (LineMeta | undefined)[] | null; filtered?: number }
+
+/** What the last load brought (see `LogStore.loadSummary`, the viewer's `logbuch:loaded` event). */
+export interface LoadSummary {
+  /** Log lines (entries; a multi-line entry counts once) now in the store. */
+  lines: number;
+  /** Lines no format matched. */
+  unparsed: number;
+  /** Lines per format id. */
+  formats: Record<string, number>;
+  /** Older lines dropped by the line limit (`maxLines`). */
+  dropped: number;
+  /** Lines the input filter dropped (see `inputFilter`). */
+  filtered: number;
+  /** Duration of the load in ms. */
+  ms: number;
+}
 
 export interface WatchStatus extends WatchDefinition {
   count: number;
@@ -83,6 +99,8 @@ interface OriginState {
 const VIRTUAL_FIELDS: Record<string, (e: LogEntry) => string | undefined> = {
   pattern: (e) => patternOf(e),
 };
+/** Virtual fields that depend on the display time zone and format (see `LogStore.setTimeDisplay`). */
+const TIME_PARTS = new Set(['time.date', 'time.clock']);
 
 /**
  * Holds parsed entries. Feed it lines with `append`, read it with `query`.
@@ -95,6 +113,8 @@ export class LogStore {
   dropped = 0;
   /** Entries dropped while loading (not by live input); the log had `entries.length + loadDropped` entries. */
   loadDropped = 0;
+  /** Lines the input filter dropped during the last load. */
+  private loadFiltered = 0;
   /** Raises (or lowers) the ring buffer size instead of `maxLines` from the config, e.g. "load all lines" once. */
   maxLinesOverride: number | null = null;
   /** Duration of the last `load`/`reparse` in ms. */
@@ -115,8 +135,19 @@ export class LogStore {
   private lineMeta: (LineMeta | undefined)[] = [];
   /** Highest `seq` appended so far (`dedupe: "seq"`). */
   private lastSeq: number | null = null;
+  /**
+   * The host's line filter (see `InputFilter`): every line passes through it once as it enters the store, before
+   * `input.terminal`. Overrides `input.filter` of the configuration. Lines already in the store are not filtered again.
+   */
+  inputFilter: InputFilter | null = null;
   /** Names for field values from the host, asked when the mappings have none (see `refreshMappings`). */
-  resolveValue: ValueResolver | null = null;
+  get resolveValue(): ValueResolver | null { return this.resolver; }
+  set resolveValue(fn: ValueResolver | null) { this.resolver = fn; this.searchTexts = new WeakMap(); this.queryCache = []; }
+  private resolver: ValueResolver | null = null;
+  /** Free-text haystack per entry (raw line and mapped names, see `searchText`). */
+  private searchTexts = new WeakMap<LogEntry, string>();
+  /** Mapped fields per compiled format (the fields whose names a free-text search also looks at). */
+  private mappedFieldsOf = new WeakMap<CompiledFormat, string[]>();
   private lineNo = 0;
   private nextId = 0;
   private originState = new Map<string, OriginState>();
@@ -162,6 +193,7 @@ export class LogStore {
     };
     const spans = (config.spans ?? []).map((s) => ({ name: s.name, key: s.key, start: rule(s.start, `span "${s.name}" start`), end: rule(s.end, `span "${s.name}" end`) }));
     const offsets = new Map<string, number>();
+    if (config.input?.filter && !INPUT_FILTERS[config.input.filter]) throw new Error(`input.filter: unknown input filter "${config.input.filter}" (add it with registerInputFilter)`);
     for (const [origin, v] of Object.entries(config.time?.offsets ?? {})) {
       const ms = parseDuration(v);
       if (ms == null) throw new Error(`time.offsets["${origin}"]: "${v}" is no duration (e.g. "+1.8s", "-250ms" or -250)`);
@@ -169,6 +201,7 @@ export class LogStore {
     }
     this.configOffsets = offsets;
     this.compiled = compiled;
+    this.searchTexts = new WeakMap(); this.mappedFieldsOf = new WeakMap();
     this.structVersion++;
     this.spans = spans;
     this.compileWatches();
@@ -203,7 +236,9 @@ export class LogStore {
     const t0 = now();
     this.reset();
     this.lastSeq = null;
-    this.ingestTail(this.prepare(text, true), origin);
+    const batch = this.prepare(text, true, origin);
+    this.loadFiltered = batch.filtered ?? 0;
+    this.ingestTail(batch, origin);
     // a multi-line block still open at the end of the text is complete (as in loadSources / loadAsync)
     this.closeBlocks();
     this.finishLoad(t0);
@@ -214,7 +249,8 @@ export class LogStore {
     const t0 = now();
     this.reset();
     this.lastSeq = null;
-    for (const s of sources) this.ingestAll(this.prepare(s.text, false), s.name, false);
+    this.loadFiltered = 0;
+    for (const s of sources) { const b = this.prepare(s.text, false, s.name); this.loadFiltered += b.filtered ?? 0; this.ingestAll(b, s.name, false); }
     this.closeBlocks();
     this.finishLoad(t0);
   }
@@ -225,7 +261,8 @@ export class LogStore {
    */
   async loadAsync(text: LogInput, options: { origin?: string; sliceMs?: number; onProgress?: (done: number, total: number) => void } = {}): Promise<void> {
     this.lastSeq = null;
-    const batch = this.prepare(text, true);
+    const batch = this.prepare(text, true, options.origin);
+    this.loadFiltered = batch.filtered ?? 0;
     const { lines, meta } = batch;
     const t0 = now();
     const slice = options.sliceMs ?? 25;
@@ -317,7 +354,7 @@ export class LogStore {
    */
   append(lines: (string | LineRecord)[], origin?: string): number {
     if (!lines.length) return 0;
-    const batch = this.prepare(lines, true);
+    const batch = this.prepare(lines, true, origin);
     if (!batch.lines.length) return 0;
     this.liveSince ??= this.now();
     this.notifyWatches = true;
@@ -335,31 +372,43 @@ export class LogStore {
    * Lines as they are parsed: text split into lines, terminal text cleaned (`input.terminal`), line records taken
    * apart; with `dedupe: "seq"` (and `dedupe` true) records at or below the last `seq` are dropped.
    */
-  private prepare(input: LogInput, dedupe: boolean): Batch {
+  private prepare(input: LogInput, dedupe: boolean, origin?: string): Batch {
     const term = !!this.config.input?.terminal;
+    const filter = this.inputFilter ?? (this.config.input?.filter ? INPUT_FILTERS[this.config.input.filter] ?? null : null);
+    const ctx = { origin };
+    /** The text to keep for a line, or null to drop it. */
+    const clean = (line: string): string | null => {
+      let t: string | null = line;
+      if (filter) { const r = filter(line, ctx); t = r == null ? null : String(r); }
+      return t != null && term ? cleanTerminal(t) : t;
+    };
+    let filtered = 0;
     if (typeof input === 'string') {
       const lines = splitText(input, term);
-      if (term) for (let i = 0; i < lines.length; i++) lines[i] = cleanTerminal(lines[i]);
-      return { lines, meta: null };
+      if (!term && !filter) return { lines, meta: null };
+      const out: string[] = [];
+      for (const l of lines) { const t = clean(l); if (t != null) out.push(t); else filtered++; }
+      return { lines: out, meta: null, filtered };
     }
     const bySeq = dedupe && this.config.dedupe === 'seq';
     const lines: string[] = [];
     let meta: (LineMeta | undefined)[] | null = null;
     for (const x of input) {
-      if (typeof x === 'string') { lines.push(term ? cleanTerminal(x) : x); meta?.push(undefined); continue; }
+      if (typeof x === 'string') { const t = clean(x); if (t != null) { lines.push(t); meta?.push(undefined); } else filtered++; continue; }
       if (x == null || typeof x !== 'object') continue;
       const seq = typeof x.seq === 'number' && Number.isFinite(x.seq) ? x.seq : undefined;
       if (bySeq && seq !== undefined) {
         if (this.lastSeq !== null && seq <= this.lastSeq) continue;
         this.lastSeq = seq;
       }
-      const text = String(x.text ?? '');
+      const text = clean(String(x.text ?? ''));
+      if (text == null) { filtered++; continue; }
       const fields = x.fields && typeof x.fields === 'object' ? Object.fromEntries(Object.entries(x.fields).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])) : undefined;
       if (!meta) meta = lines.map(() => undefined);
-      lines.push(term ? cleanTerminal(text) : text);
+      lines.push(text);
       meta.push(seq === undefined && !fields ? undefined : { ...(seq !== undefined ? { seq } : {}), ...(fields ? { fields } : {}) });
     }
-    return { lines, meta };
+    return { lines, meta, filtered };
   }
 
   /** The highest `seq` appended so far (null before the first record with one). */
@@ -371,8 +420,40 @@ export class LogStore {
    */
   refreshMappings(): void {
     for (const fc of this.compiled.formats) fc.cache.clear();
-    for (const p of this.queryCache) p.facets = null;
+    this.searchTexts = new WeakMap();
+    // field terms and free text also look at the names (see `termMatches`, `searchText`): filter passes are stale
+    this.queryCache = [];
     this.emit();
+  }
+
+  /**
+   * The text a free-text search looks at: the raw line and, unless `search.mappedText` is false, the names shown for
+   * its mapped values (mapping tables, ranges, decoders and `resolveValue`) – a search finds what the cell shows.
+   */
+  searchText(e: LogEntry): string {
+    if (e.unparsed || !e.format || this.config.search?.mappedText === false) return e.raw;
+    let s = this.searchTexts.get(e);
+    if (s !== undefined) return s;
+    let fields = this.mappedFieldsOf.get(e.format);
+    if (!fields) {
+      const set = new Set(Object.keys(e.format.maps));
+      // a host resolver may name any field: the ones the user sees (columns with values, facets)
+      if (this.resolver) {
+        for (const c of this.config.columns ?? []) if (c.field && c.mapped !== false) set.add(c.field);
+        for (const f of this.config.facets ?? []) set.add(f.field);
+      }
+      for (const f of ['msg', 'time', 'raw']) set.delete(f);
+      this.mappedFieldsOf.set(e.format, fields = [...set]);
+    }
+    s = e.raw;
+    for (const f of fields) {
+      const v = e.fields[f];
+      if (v == null || v === '') continue;
+      const d = displayValue(e, f, v, undefined, this.resolver);
+      if (d !== v) s += `\n${d}`;
+    }
+    this.searchTexts.set(e, s);
+    return s;
   }
 
   clear(): void { this.reset(); this.lastSeq = null; this.emit(); }
@@ -441,6 +522,17 @@ export class LogStore {
     this.rebuildLines();
     this.recountWatches();
     this.emit();
+  }
+
+  /** What the last load brought: lines, unparsed lines, lines per format, lines dropped by the limit or the filter. */
+  loadSummary(): LoadSummary {
+    const formats: Record<string, number> = {};
+    let unparsed = 0;
+    for (const e of this.entries) {
+      if (e.unparsed || !e.format) unparsed++;
+      else formats[e.format.id] = (formats[e.format.id] ?? 0) + 1;
+    }
+    return { lines: this.entries.length, unparsed, formats, dropped: this.loadDropped, filtered: this.loadFiltered, ms: Math.round(this.lastLoadMs) };
   }
 
   private finishLoad(t0: number) {
@@ -896,12 +988,57 @@ export class LogStore {
   /** Value of a field, including virtual fields such as `pattern`. */
   value(e: LogEntry, field: string): string | undefined {
     const v = VIRTUAL_FIELDS[field];
-    return v ? v(e) : e.fields[field];
+    if (v) return v(e);
+    if (TIME_PARTS.has(field) && e.fields[field] === undefined) return this.timePart(e, field === 'time.date');
+    return e.fields[field];
+  }
+
+  /** Getter of a virtual field (`pattern`, `time.date`, `time.clock`), undefined for ordinary fields. */
+  private virtualGetter(field: string): ((e: LogEntry) => string | undefined) | undefined {
+    return VIRTUAL_FIELDS[field] ?? (TIME_PARTS.has(field) ? (e) => this.value(e, field) : undefined);
+  }
+
+  private timeDisplay: { zone?: string; format?: TimeFormat } = {};
+  /**
+   * The time zone and format the virtual fields `time.date` and `time.clock` follow (the viewer passes its own);
+   * default `time.display` / `time.format` of the configuration.
+   */
+  setTimeDisplay(zone?: string, format?: TimeFormat): void {
+    if (this.timeDisplay.zone === zone && this.timeDisplay.format === format) return;
+    this.timeDisplay = { zone, format };
+    // facets and filters on the date or the clock time change with the zone
+    if ((this.config.facets ?? []).some((f) => TIME_PARTS.has(f.field))) this.facetIdx = null;
+    this.queryCache = [];
+  }
+
+  /**
+   * The date (`time.date`: `2026-11-13`, or `13.11.2026` with the European format …) or the time of day
+   * (`time.clock`: `09:14:02.072`) of an entry in the display zone – so a date and a time column can share one
+   * timestamp, and the date column can be hidden for a log of one day.
+   */
+  private timePart(e: LogEntry, date: boolean): string | undefined {
+    const zone = this.timeDisplay.zone ?? this.config.time?.display ?? 'source';
+    const format = this.timeDisplay.format ?? this.config.time?.format ?? 'logged';
+    if (e.ts == null) {
+      if (date || e.tod == null) return undefined;
+      const t = formatTimeOfDay(e.tod);
+      return format === 'time-s' ? t.slice(0, 8) : t;
+    }
+    const z = zone === 'source' ? e.format?.timeZone ?? this.config.time?.sourceTimeZone ?? 'UTC' : zone;
+    try {
+      if (date) {
+        if (format === 'eu' || format === 'uk' || format === 'us') return formatTimeAs(e.ts, z, format).split(' ')[0];
+        if (format === 'syslog') return formatTimeAs(e.ts, z, 'syslog').split(' ').slice(0, 2).join(' ');
+        return formatTimeAs(e.ts, z, 'datetime').split(' ')[0];
+      }
+      if (format === 'us') return formatTimeAs(e.ts, z, 'us').split(' ').slice(1).join(' ');
+      return formatTimeAs(e.ts, z, format === 'time-s' ? 'time-s' : 'time');
+    } catch { return undefined; }
   }
 
   /** Mapped display text of a field. */
   display(entry: LogEntry, field: string, value = this.value(entry, field), mode?: DisplayMode): string {
-    return displayValue(entry, field, value, mode, this.resolveValue);
+    return displayValue(entry, field, value, mode, this.resolver);
   }
 
   meta(entry: LogEntry, field: string, value = entry.fields[field]) {
@@ -1002,6 +1139,7 @@ export class LogStore {
     for (const f of this.config.facets ?? []) out[f.field.toLowerCase()] = f.field;
     // every field the log has, so the query can tell `host:x` (a field) from `client.c:46` (text)
     for (const f of this.fieldsPresent) out[f.toLowerCase()] ??= f;
+    if (this.fieldsPresent.has('time')) for (const f of TIME_PARTS) out[f] ??= f;
     return out;
   }
 
@@ -1021,8 +1159,8 @@ export class LogStore {
     const { re, error, all } = buildSearch(state);
     // several words (`search.words`): a line matches when it contains all of them
     const test = all
-      ? (e: LogEntry) => { for (const r of all) { r.lastIndex = 0; if (!r.test(e.raw)) return false; } return true; }
-      : (e: LogEntry) => { re!.lastIndex = 0; return re!.test(e.raw); };
+      ? (e: LogEntry) => { const x = this.searchText(e); for (const r of all) { r.lastIndex = 0; if (!r.test(x)) return false; } return true; }
+      : (e: LogEntry) => { re!.lastIndex = 0; return re!.test(this.searchText(e)); };
     const searchFilter = !!(state.onlyMatches && re);
     const context = Math.max(0, state.context ?? 0);
     const entries = this.entries;
@@ -1094,7 +1232,7 @@ export class LogStore {
           const e = this.facetFirst(ix, i, id);
           const meta = fd.field === 'level' ? valueMeta(e, 'level', v) : null;
           return {
-            value: v, label: displayValue(e, fd.field, v, state.displayModes?.[fd.field], this.resolveValue), count: counts[id] ?? 0,
+            value: v, label: displayValue(e, fd.field, v, state.displayModes?.[fd.field], this.resolver), count: counts[id] ?? 0,
             excluded: !!excluded[i]?.has(v), badge: meta?.badge, color: meta?.color,
           };
         });
@@ -1225,7 +1363,7 @@ export class LogStore {
       ix = this.facetIdx = {
         version: this.structVersion, compiled: this.compiled, len: 0, last: undefined, unparsed: 0,
         formatCounts: new Map(), unparsedPatterns: new Map(),
-        facets: facetsDef.map((f) => ({ field: f.field, get: VIRTUAL_FIELDS[f.field], dict: new Map(), values: [], totals: [], firstPos: [], ids: new Int32Array(0) })),
+        facets: facetsDef.map((f) => ({ field: f.field, get: this.virtualGetter(f.field), dict: new Map(), values: [], totals: [], firstPos: [], ids: new Int32Array(0) })),
       };
     }
     const entries = this.entries, n = entries.length;
@@ -1313,12 +1451,12 @@ export class LogStore {
       const known = memo?.get(raw!);
       if (known !== undefined) hit = known;
       else {
-        hit = termMatches(t, raw, raw === undefined ? undefined : displayValue(e, t.field, raw, undefined, this.resolveValue));
+        hit = termMatches(t, raw, raw === undefined ? undefined : displayValue(e, t.field, raw, undefined, this.resolver));
         if (memo && memo.size < 10_000) memo.set(raw!, hit);
       }
     }
-    else if (t.regex) { t.regex.lastIndex = 0; hit = t.regex.test(e.raw); }
-    else hit = e.raw.toLowerCase().includes((t.text ?? '').toLowerCase());
+    else if (t.regex) { t.regex.lastIndex = 0; hit = t.regex.test(this.searchText(e)); }
+    else hit = this.searchText(e).toLowerCase().includes((t.text ?? '').toLowerCase());
     return hit !== t.negate;
   }
 

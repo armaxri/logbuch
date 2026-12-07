@@ -65,12 +65,15 @@ describe('column menu', () => {
     expect(v.getState().anchors ?? []).toEqual([]);
   });
 
-  it('wrap long messages from the column list', async () => {
+  it('long lines from the column list: wrap, scroll horizontally, cut off', async () => {
     const v = await viewer();
-    menu(v, el(v, 'hdr'), 'Wrap long messages (3 lines)');
+    menu(v, el(v, 'hdr'), 'Long lines', 'Wrap (up to 3 lines)');
     expect(q(v, '.root').classList.contains('wrap')).toBe(true);
-    actions(v, 'View', 'Wrap long messages (3 lines)');
+    actions(v, 'View', 'Long lines', 'Scroll horizontally');
     expect(q(v, '.root').classList.contains('wrap')).toBe(false);
+    expect(q(v, '.root').classList.contains('hscroll')).toBe(true);
+    actions(v, 'View', 'Long lines', 'Cut off with …');
+    expect(q(v, '.root').classList.contains('hscroll')).toBe(false);
   });
 
   it('double-click on the header opens the column menu; on a separator resets the width', async () => {

@@ -120,16 +120,16 @@ describe('toggle states', () => {
 });
 
 describe('sidebar sections', () => {
-  it('section headings are headings (h4) with their name', async () => {
+  it('section titles have their name (headings only with heading-level, see a11y-landmarks)', async () => {
     const { s } = await viewer();
-    const heads = [...s.querySelectorAll('aside h4[data-sec]')];
+    const heads = [...s.querySelectorAll('aside .hd[data-sec]')];
     expect(heads.length).toBeGreaterThan(0); // empty Watches/Charts/State machines sections are no longer rendered (VIS-01)
     for (const h of heads) expect(h.textContent!.trim()).toBeTruthy();
   });
 
   it('A11Y-FIXED: collapsing a sidebar section is possible from the keyboard (a button with aria-expanded)', async () => {
     const { s } = await viewer();
-    const h = s.querySelector<HTMLElement>('aside h4[data-sec]')!;
+    const h = s.querySelector<HTMLElement>('aside .hd[data-sec]')!;
     const toggle = h.querySelector<HTMLElement>('button[aria-expanded]') ?? (h.getAttribute('tabindex') === '0' && h.getAttribute('aria-expanded') ? h : null);
     expect(toggle).not.toBeNull();
   });

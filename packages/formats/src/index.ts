@@ -189,7 +189,9 @@ export function withDefaults(config: LogbuchConfig = {}, defaults: LogbuchConfig
   out.builtins = { ...defaults.builtins, ...config.builtins };
   out.time = { ...defaults.time, ...config.time };
   // facets/columns given by the user replace the defaults, but keep the generic extras available
+  // (`{ field: 'pattern', hidden: true }` switches one of them off; hidden entries are removed)
   if (config.facets) for (const f of defaults.facets ?? []) if (['origin', 'span', 'pattern'].includes(f.field) && !config.facets.some((x) => x.field === f.field)) out.facets = [...out.facets!, f];
+  if (out.facets?.some((f) => f.hidden)) out.facets = out.facets.filter((f) => !f.hidden);
   if (config.columns) {
     const extra = (defaults.columns ?? []).filter((c) => ['origin', 'duration'].includes(c.field ?? '') && !config.columns!.some((x) => x.field === c.field));
     if (extra.length) {

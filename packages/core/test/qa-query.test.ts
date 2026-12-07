@@ -329,7 +329,9 @@ describe('QA query helpers', () => {
   it('termMatches: undefined raw never matches; mapped text matches word by word', () => {
     expect(termMatches({ values: ['x'], negate: false }, undefined, 'x')).toBe(false);
     expect(termMatches({ values: ['mqtt'], negate: false }, '0x21', '0x21 · 📡 mqtt')).toBe(true);
-    expect(termMatches({ values: ['📡 mqtt'], negate: false }, '0x21', '0x21 · 📡 mqtt')).toBe(false);
+    // the name alone (with its badge) matches as well (host feedback B1)
+    expect(termMatches({ values: ['📡 mqtt'], negate: false }, '0x21', '0x21 · 📡 mqtt')).toBe(true);
+    expect(termMatches({ values: ['📡 mq'], negate: false }, '0x21', '0x21 · 📡 mqtt')).toBe(false);
     expect(termMatches({ values: ['0x2*'], negate: false }, '0x21', undefined)).toBe(true);
   });
 

@@ -107,7 +107,7 @@ export class Dialogs {
     const closeLabel = esc(this.i18n.t('common.close'));
     const root = this.el.getRootNode() as Document | ShadowRoot;
     const before = (root.activeElement ?? null) as HTMLElement | null;
-    this.el.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="lb-dlg-title"><h3><span id="lb-dlg-title">${esc(title)}</span><button class="btn" data-dlg-close title="${closeLabel}" aria-label="${closeLabel}">${this.i18n.icon('close')}</button></h3><div class="body">${bodyHtml}</div>${footHtml ? `<div class="foot">${footHtml}</div>` : ''}</div>`;
+    this.el.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="lb-dlg-title"><div class="dlg-t"><span id="lb-dlg-title">${esc(title)}</span><button class="btn" data-dlg-close title="${closeLabel}" aria-label="${closeLabel}">${this.i18n.icon('close')}</button></div><div class="body">${bodyHtml}</div>${footHtml ? `<div class="foot">${footHtml}</div>` : ''}</div>`;
     this.el.classList.add('on');
     this.setInert(true);
     this.dirty = false; this.warned = false;
