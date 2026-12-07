@@ -2717,6 +2717,13 @@ export class LogbuchViewer extends HTMLElement {
     }, { passive: true });
     scroller.addEventListener('mousedown', (ev) => {
       if (ev.button !== 0) return;
+      // Shift+click (and Ctrl/⌘+click) on a line selects lines, not text: keep the browser from extending a text
+      // selection across the rows (and drop one left from before), and keep the focus in the table
+      if ((ev.shiftKey || ev.ctrlKey || ev.metaKey) && (ev.target as HTMLElement).closest?.('.row') && !(ev.target as HTMLElement).closest('button, a, input')) {
+        ev.preventDefault();
+        if (this.tableTextSelected()) ((this.shadow as ShadowRoot & { getSelection?: () => Selection | null }).getSelection?.() ?? document.getSelection())?.removeAllRanges();
+        if (this.shadow.activeElement !== scroller) scroller.focus({ preventScroll: true });
+      }
       this.pressInTable = true;
       const up = () => { this.pressInTable = false; window.removeEventListener('mouseup', up, true); };
       window.addEventListener('mouseup', up, true);
@@ -5954,8 +5961,6 @@ export class LogbuchViewer extends HTMLElement {
       ...(this.has('formatStudio') && e.format && !e.unparsed && (this.userConfig.formats ?? []).some((f) => f.id === e.format!.id && (f.kind ?? 'regex') === 'regex')
         ? [{ label: t.t('menu.row.editFormat', { name: e.format.name }), action: () => this.formatStudio([e.raw.split('\n')[0], ...this.sampleLines(e.format!.id)], this.userConfig.formats!.find((f) => f.id === e.format!.id)) }] : []),
       { sep: true },
-      { label: t.t('menu.row.hideBefore'), action: () => { this.range.from = e; this.refresh(); } },
-      { label: t.t('menu.row.hideAfter'), action: () => { this.range.to = e; this.follow = false; this.syncFollow(); this.refresh(); } },
       ...this.removeMenu(e).submenu!.slice(0, 1),
     ];
     items.push(
@@ -5969,6 +5974,9 @@ export class LogbuchViewer extends HTMLElement {
       ...(n > 1 && targets.every((x) => this.selection.has(x.id)) ? [{ label: t.t('menu.row.exportSelected', { count: n }), action: () => this.showExportDialog('raw', 'selected') }] : []),
       ...this.when('bookmarks', [this.colorMenu(n > 1 ? t.t('menu.row.bookmarkMany', { count: n }) : t.t('menu.bookmark.title'), this.bookmarks.get(e.id), (c) => this.setBookmark(targets, c), t.t('menu.bookmark.remove'), 'M')]),
       ...this.when('bookmarks', [{ label: this.notes.has(e.id) ? t.t('menu.note.edit') : t.t('menu.note.add'), hint: 'N', action: () => this.editNote(e) }]),
+      // cut the log at this line – directly here, not only under “More”
+      { label: t.t('menu.row.hideBefore'), disabled: this.range.from === e, action: () => { this.range.from = e; this.refresh(); } },
+      { label: t.t('menu.row.hideAfter'), disabled: this.range.to === e, action: () => { this.range.to = e; this.follow = false; this.syncFollow(); this.refresh(); } },
       { label: t.t('menu.row.more'), submenu: more },
       { sep: true },
       ...this.logItems(e),

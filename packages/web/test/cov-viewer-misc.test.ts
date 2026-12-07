@@ -10,8 +10,8 @@ const press = (b: Element) => b.dispatchEvent(new MouseEvent('mousedown', { bubb
 describe('removing filter chips with ✕', () => {
   it('lines before / after, time range, anchors, unparsed, only matches', async () => {
     const v = await viewer([...LOG, 'garbage']);
-    menu(v, cellOf(v, 2, 'msg'), 'More for this line', 'Hide lines before this');
-    menu(v, cellOf(v, 2, 'msg'), 'More for this line', 'Hide lines after this');
+    menu(v, cellOf(v, 2, 'msg'), 'Hide lines before this');
+    menu(v, cellOf(v, 2, 'msg'), 'Hide lines after this');
     expect(v.result.view.map((e: any) => e.line)).toEqual([2, 3, 4]);
     press(chipX(v, 'from'));
     press(chipX(v, 'to'));

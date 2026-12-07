@@ -10,6 +10,10 @@ All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. T
 
 ### Changed
 - Scrolling (back) to the end of a live log turns **Follow** on again – for connected sources as before, and now also for lines the host pushes with `appendLines`; wheeling down while already at the end does it too. A scroll the viewer makes itself (bringing a clicked line into view) does not.
+- Right-click on a line: **Hide lines before this** and **Hide lines after this** are in the line menu itself (they were under *More for this line*).
+
+### Fixes
+- Shift+click (and Ctrl/⌘+click) on lines selects lines without also selecting the text across the rows; a text selection left from before is dropped.
 
 ## [1.1.0]
 

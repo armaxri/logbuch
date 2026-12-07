@@ -63,3 +63,20 @@ describe('exporting the selection', () => {
     expect(JSON.parse(d.content)).toHaveLength(3);
   });
 });
+
+describe('Shift/Ctrl+click selects lines, not text', () => {
+  it('the press is not left to the browser (no text selection) and the lines get selected', async () => {
+    const v = await viewer();
+    const down = (i: number, opts: MouseEventInit) => {
+      const ev = new MouseEvent('mousedown', { bubbles: true, composed: true, cancelable: true, button: 0, ...opts });
+      cellOf(v, i, 'msg').dispatchEvent(ev);
+      return ev.defaultPrevented;
+    };
+    expect(down(1, {})).toBe(false); // a plain press still allows selecting text
+    cellOf(v, 1, 'msg').dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+    expect(down(4, { shiftKey: true })).toBe(true);
+    cellOf(v, 4, 'msg').dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, shiftKey: true }));
+    expect(v.selection.size).toBe(4);
+    expect(down(6, { ctrlKey: true })).toBe(true);
+  });
+});

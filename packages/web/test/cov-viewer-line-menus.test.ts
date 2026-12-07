@@ -97,9 +97,9 @@ describe('line menu: line actions', () => {
 
   it('Hide lines before / after this line', async () => {
     const v = await viewer();
-    menu(v, cellOf(v, 2, 'msg'), 'More for this line', 'Hide lines before this');
+    menu(v, cellOf(v, 2, 'msg'), 'Hide lines before this');
     expect(v.result.view.length).toBe(LOG.length - 2);
-    menu(v, cellOf(v, 3, 'msg'), 'More for this line', 'Hide lines after this');
+    menu(v, cellOf(v, 3, 'msg'), 'Hide lines after this');
     expect(v.result.view.map((e: any) => e.line)).toEqual([2, 3, 4, 5]);
   });
 
