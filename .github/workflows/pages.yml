@@ -2,19 +2,30 @@ name: Web app (GitHub Pages)
 
 # Builds the Logbuch web app (app/ → site/) from main and publishes it on GitHub Pages:
 # https://armaxri.github.io/logbuch/
+# Every open pull request from this repository gets a preview next to it, rebuilt on each push to the pull request:
+# https://armaxri.github.io/logbuch/pr/<number>/ (list: …/logbuch/pr/). A bar on the page says which pull request
+# and commit it is; a preview keeps its own browser storage and registers no service worker (app/src/preview.ts).
+# The pull request gets a comment with the link. Previews disappear with the next deployment after the pull request
+# is closed or merged.
 # One-time setup: Settings → Pages → Build and deployment → Source: "GitHub Actions".
+#
+# Security: pull_request_target runs in the context of main (so it may deploy), and the build job runs the code of
+# the pull requests. That is why only pull requests from this repository are built (people with write access – never
+# forks), the build job can only read (no Pages or write token, checkout without credentials, no actions cache that
+# main would restore later), and deploying and commenting run in separate jobs that execute no pull request code.
 
 on:
   push:
     branches: [main]
+  pull_request_target:
+    types: [opened, synchronize, reopened, closed]
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
-# one deployment at a time; a newer push replaces a queued one, a running deployment finishes
+# one deployment at a time; a newer run replaces a queued one, a running deployment finishes.
+# Every run builds main and all open pull requests, so the newest run has everything.
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -22,27 +33,89 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      status: ${{ steps.previews.outputs.status }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: main
+          path: main
+          persist-credentials: false
       - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: main/package.json
+      # no `cache: pnpm`: pull request code runs in this job and must not write a cache that main restores
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: pnpm site
+      - name: Build main
+        working-directory: main
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          pnpm site -- --out "$GITHUB_WORKSPACE/out"
+      - name: Open pull requests from this repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/$REPO/pulls?state=open&sort=updated&direction=desc&per_page=10" \
+            --jq '[.[] | select(.head.repo.full_name == env.REPO) | { number, sha: .head.sha, title, url: .html_url }]' > prs.json
+          cat prs.json
+      - name: Build previews
+        id: previews
+        run: |
+          node main/scripts/pr-previews.mjs prs.json out | tee previews.log
+          echo "status=$(tail -n 1 previews.log)" >> "$GITHUB_OUTPUT"
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: out
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # the link to the preview, as one comment on the pull request that is updated on every push
+  comment:
+    needs: [build, deploy]
+    if: github.event_name == 'pull_request_target' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          PAGE: ${{ needs.deploy.outputs.page_url }}
+          STATUS: ${{ needs.build.outputs.status }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          state=$(echo "$STATUS" | jq -r --arg n "$PR" '.[$n] // "missing"')
+          url="${PAGE%/}/pr/$PR/"
+          if [ "$state" = ok ]; then
+            text="⚓ **Preview:** $url – built from ${SHA:0:7}. It keeps its own browser storage (recent logs, settings), separate from the app."
+          else
+            text="⚓ No preview for ${SHA:0:7}: the pull request did not build – see [the run]($RUN)."
+          fi
+          body="<!-- logbuch-pr-preview -->
+          $text"
+          id=$(gh api "repos/$REPO/issues/$PR/comments?per_page=100" --jq '[.[] | select(.body | startswith("<!-- logbuch-pr-preview -->"))][0].id // empty')
+          if [ -n "$id" ]; then gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$body" > /dev/null
+          else gh api "repos/$REPO/issues/$PR/comments" -f body="$body" > /dev/null; fi
