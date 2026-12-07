@@ -4,6 +4,9 @@ All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. T
 
 ## [Unreleased]
 
+### Changed
+- Scrolling (back) to the end of a live log turns **Follow** on again – for connected sources as before, and now also for lines the host pushes with `appendLines`; wheeling down while already at the end does it too. A scroll the viewer makes itself (bringing a clicked line into view) does not.
+
 ## [1.1.0]
 
 Feedback from a host application that replaced its own log grid with `<logbuch-viewer>`.
