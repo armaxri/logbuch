@@ -4,7 +4,12 @@ All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. T
 
 ## [Unreleased]
 
+### Added
+- Web app: previews of pull requests on GitHub Pages (`…/logbuch/pr/<number>/`), with a bar naming the pull request and storage of their own (see [Development](docs/development.md#pull-request-previews)); `npm run site -- --preview <n>`.
+- Web app: the offline cache of the service worker is kept per scope, so another app below the same path does not delete it.
+
 ### Changed
+- Scrolling (back) to the end of a live log turns **Follow** on again – for connected sources as before, and now also for lines the host pushes with `appendLines`; wheeling down while already at the end does it too. A scroll the viewer makes itself (bringing a clicked line into view) does not.
 - Right-click on a line: **Hide lines before this** and **Hide lines after this** are in the line menu itself (they were under *More for this line*).
 
 ### Fixes

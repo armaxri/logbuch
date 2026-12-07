@@ -2700,9 +2700,21 @@ export class LogbuchViewer extends HTMLElement {
       this.renderRows();
       const atEnd = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4;
       if (!atEnd && this.follow && !this.autoScroll) { this.follow = false; this.syncFollow(); }
-      if (atEnd && !this.follow && this.stopSource) { this.follow = true; this.syncFollow(); }
+      // scrolled (back) to the end of a live log: follow again – a connected source and lines pushed by the host alike
+      // only a scroll the user made (not the viewer bringing a clicked line into view)
+      if (atEnd && !this.follow && !this.autoScroll && performance.now() - this.userScrollAt < 1000) this.refollowAtEnd();
       this.autoScroll = false;
     });
+    // already at the end (e.g. after clicking a line there), scrolling down fires no scroll event: the wheel does
+    const userScroll = () => { this.userScrollAt = performance.now(); };
+    scroller.addEventListener('touchmove', userScroll, { passive: true });
+    scroller.addEventListener('keydown', userScroll);
+    // the scrollbar (a press on the scroller itself, not on a line)
+    scroller.addEventListener('mousedown', (ev) => { if (ev.target === scroller) userScroll(); });
+    scroller.addEventListener('wheel', (ev) => {
+      userScroll();
+      if (ev.deltaY > 0 && !this.follow && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4) this.refollowAtEnd();
+    }, { passive: true });
     scroller.addEventListener('mousedown', (ev) => {
       if (ev.button !== 0) return;
       // Shift+click (and Ctrl/⌘+click) on a line selects lines, not text: keep the browser from extending a text
@@ -6899,6 +6911,14 @@ export class LogbuchViewer extends HTMLElement {
       b.setAttribute('aria-pressed', String(on));
     });
   }
+  /** Last wheel, touch, key or scrollbar press in the table (a scroll the user made). */
+  private userScrollAt = -Infinity;
+  /** At the end of a live log (scrolled or wheeled there): turn Follow on again. */
+  private refollowAtEnd() {
+    if (!this.live || this.follow) return;
+    this.follow = true; this.syncFollow();
+  }
+
   private syncFollow() {
     const b = this.els.followBtn;
     b.classList.toggle('on', this.follow); b.setAttribute('aria-pressed', String(this.follow));
