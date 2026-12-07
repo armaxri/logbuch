@@ -4,6 +4,10 @@ All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. T
 
 ## [Unreleased]
 
+### Added
+- Web app: previews of pull requests on GitHub Pages (`…/logbuch/pr/<number>/`), with a bar naming the pull request and storage of their own (see [Development](docs/development.md#pull-request-previews)); `npm run site -- --preview <n>`.
+- Web app: the offline cache of the service worker is kept per scope, so another app below the same path does not delete it.
+
 ## [1.1.0]
 
 Feedback from a host application that replaced its own log grid with `<logbuch-viewer>`.

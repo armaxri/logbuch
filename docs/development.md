@@ -16,6 +16,14 @@ npm run package:vscode  # .vsix in packages/vscode
 
 Releases are described in [releasing.md](releasing.md).
 
+## Pull request previews
+
+Every open pull request from this repository (not from forks) is built next to the web app on GitHub Pages: **https://armaxri.github.io/logbuch/pr/<number>/**, all of them listed at [/logbuch/pr/](https://armaxri.github.io/logbuch/pr/). The workflow `.github/workflows/pages.yml` runs on every push to `main` and every push to a pull request; it builds `main` and the ten most recently updated open pull requests (`scripts/pr-previews.mjs`) and deploys them together, then comments the link on the pull request (one comment, updated on each push). A pull request that does not build gets a page saying so. Previews disappear with the next deployment after the pull request is closed or merged.
+
+A preview (`npm run site -- --preview <n> --label "…" --url <pr>`) shows a bar with the pull request and commit, marks its tab title with `PR #n`, keeps its own browser storage – recent logs (IndexedDB `logbuch-app-pr-<n>`), settings and the viewer's remembered state (`logbuch:pr-<n>:…`) – and registers no service worker, so testing a pull request never changes the data of the app itself. (Pull requests branched before this existed build without the bar and share the app's storage.)
+
+The build job runs pull request code with read-only permissions and without the actions cache; deploying and commenting are separate jobs that run no pull request code.
+
 ## `npm run dev`
 
 Builds `@logbuch/web` in watch mode, serves everything on <http://localhost:5173> and **opens the app in your browser** with the custom example log and a live fake stream already running (`--no-open` to skip). Pages reload on every change; build errors and runtime errors are shown on the page.
