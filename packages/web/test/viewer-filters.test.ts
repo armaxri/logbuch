@@ -113,8 +113,7 @@ describe('facets and chips', () => {
   it('“Hide lines before this” / after this show as chips and can be removed', async () => {
     const v = await viewer();
     rightClick(cellOf(v, 2, 'msg'));
-    clickMenu(v, 'More for this line');
-    clickMenu(v, 'Hide lines before this', 'ctx2');
+    clickMenu(v, 'Hide lines before this');
     expect(msgs(v)[0]).toBe('peer reset connection, retry 1/5');
     expect(el(v, 'chips').textContent).toContain('from line 3');
     press(sr(v).querySelector('[data-chip="from"]')!);

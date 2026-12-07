@@ -4,6 +4,12 @@ All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. T
 
 ## [Unreleased]
 
+### Changed
+- Right-click on a line: **Hide lines before this** and **Hide lines after this** are in the line menu itself (they were under *More for this line*).
+
+### Fixes
+- Shift+click (and Ctrl/⌘+click) on lines selects lines without also selecting the text across the rows; a text selection left from before is dropped.
+
 ## [1.1.0]
 
 Feedback from a host application that replaced its own log grid with `<logbuch-viewer>`.

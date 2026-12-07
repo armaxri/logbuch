@@ -102,12 +102,14 @@ describe('line context menu', () => {
     expect(el(v, 'chips').textContent).toContain('without "mqtt"');
   });
 
-  it('the “More for this line” submenu holds the rarely used actions (charts, states, anchors, ranges, remove)', async () => {
+  it('“Hide lines before / after this” are in the line menu itself; “More for this line” holds the rarely used actions', async () => {
     const v = await viewer();
     rightClick(cellOf(v, 3, 'msg'));
+    expect(menuLabels(v, 'ctx')).toEqual(expect.arrayContaining(['Hide lines before this', 'Hide lines after this']));
     clickMenu(v, 'More for this line');
     const sub = menuLabels(v, 'ctx2');
-    expect(sub).toEqual(expect.arrayContaining(['Set time anchor', 'Hide lines before this', 'Hide lines after this']));
+    expect(sub).toContain('Set time anchor');
+    expect(sub).not.toContain('Hide lines before this');
   });
 });
 
