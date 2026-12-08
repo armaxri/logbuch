@@ -36,6 +36,8 @@ export interface ReportPayload {
   /** One text per origin (merged by time again when opened), or a single unnamed text. */
   sources: { name?: string; text: string }[];
   state: ViewerState;
+  /** Line (numbered as in `sources`) that was selected when the page was saved: it opens selected and in view. */
+  focus?: number;
 }
 
 const mdEsc = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
@@ -135,6 +137,7 @@ ${notes ? `<ol>${notes}</ol>` : `<div class="empty">${htmlEsc(t.t('report.noBook
   v.setState(data.state);
   const named = data.sources.filter((s) => s.name);
   if (named.length) v.loadSources(named); else await v.load(data.sources.map((s) => s.text).join('\\n'));
+  if (data.focus != null) requestAnimationFrame(() => v.revealLine(data.focus));
   document.querySelectorAll('li[data-line]').forEach((li) => li.addEventListener('click', () => v.revealLine(+li.dataset.line)));
 })();
 </script>

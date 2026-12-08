@@ -10,6 +10,7 @@ All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. T
 
 ### Added
 
+- **Share as an interactive page:** the Export dialog offers *Interactive page to share (.html)* – the single-file HTML page with viewer, whole log, configuration and state that used to be reachable only as a report. The page now also opens with the sender's selected line selected and in view (`focus` in the embedded payload). The ⋯ menu entry is called *Share as interactive page (.html)*; the README presents it as a feature.
 - *View ▾ › Colour rows by highlight rules* turns the row tints from `highlights` off (remembered per log, `rowColors: false` in the state). A tinted row's tooltip and accessible description name the rule that coloured it.
 
 ## [1.1.0]

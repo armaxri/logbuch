@@ -227,7 +227,7 @@ The UI state (`viewer.getState()`, event `logbuch:state`) is remembered in `loca
 `viewer.exportReport('md' | 'html', { title? })` creates a report with the bookmarks, notes, active filters, level counts and watch counts. It dispatches `logbuch:export` like `export()` and downloads unless the event is cancelled.
 
 - **Markdown** – a table plus every bookmarked line with its note, for tickets and wikis.
-- **Interactive HTML** – one file with the viewer, the whole log, the configuration and the state. It opens offline in any browser; filters, search and the timeline keep working, and clicking a note jumps to its line.
+- **Interactive HTML** – one file with the viewer, the whole log, the configuration and the state (filters, search, bookmarks and notes, marks, watches, charts, time anchors and range, columns). It opens offline in any browser with the line that was selected when it was saved selected and in view; filters, search and the timeline keep working, and clicking a note jumps to its line. Also in the Export dialog as *Interactive page to share* (`viewer.showExportDialog('page')`).
 
 The HTML report embeds the Logbuch script. When the viewer is loaded from `logbuch.iife.js` this happens automatically; with a bundler, set `report-bundle="/path/to/logbuch.iife.js"` (a URL) or pass `{ bundle: scriptText }`.
 

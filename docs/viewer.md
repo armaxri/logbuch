@@ -121,7 +121,7 @@ Very large files are loaded time-sliced with progress; only the lines the line l
 
 ## Notes, exports and reports
 
-Attach notes to lines (**N**); export a Markdown report or a single interactive HTML file that contains the log and can still be filtered; exports and reports can redact IP and e-mail addresses, tokens and your own patterns (`redact`). See [Notes and reports](configuration.md#notes-and-reports) and [Redaction](configuration.md#redaction).
+Attach notes to lines (**N**); export a Markdown report or **share the investigation as one interactive HTML file** (*Export… → Interactive page to share*): it contains the viewer and the whole log and opens in any browser with your filters, search, notes, marks, watches, time range and selected line – the recipient can keep filtering; exports and reports can redact IP and e-mail addresses, tokens and your own patterns (`redact`). See [Notes and reports](configuration.md#notes-and-reports) and [Redaction](configuration.md#redaction).
 
 ## Comfort
 

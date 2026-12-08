@@ -1949,18 +1949,19 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   /**
-   * Export dialog: format, lines (visible, selected, whole log, time range, last minutes, from the selected line),
+   * Export dialog: format (incl. `page`: the interactive HTML page of `exportReport('html')`), lines (visible, selected, whole log, time range, last minutes, from the selected line),
    * what is missing (dropped by the line limit, held back by Pause) and redaction with a preview. Works during a
    * live stream without pausing: the counts follow the stream while the dialog is open; the file is the moment
    * Export is pressed.
    */
-  showExportDialog(kind: ExportKind = 'raw', scope: ExportScope = 'visible'): void {
+  showExportDialog(kind: ExportKind | 'page' = 'raw', scope: ExportScope = 'visible'): void {
     if (this.pending || this.searchTimer) this.refresh();
     const hasRange = this.timeRange.from !== undefined;
     const hasTimes = this.fullRange.max > this.fullRange.min && this.store.entries.some((e) => this.store.timeKey(e) != null);
     const t = this.i18n;
     const body = this.dialogs.show(t.t('export.title'), `<div class="form">
-        <label>${esc(t.t('export.format'))}<select data-x="kind"><option value="raw">${esc(t.t('export.kind.raw'))}</option><option value="shown">${esc(t.t('export.kind.shown'))}</option><option value="json">${esc(t.t('export.kind.json'))}</option></select></label>
+        <label>${esc(t.t('export.format'))}<select data-x="kind"><option value="raw">${esc(t.t('export.kind.raw'))}</option><option value="shown">${esc(t.t('export.kind.shown'))}</option><option value="json">${esc(t.t('export.kind.json'))}</option>${this.has('report') ? `<option value="page">${esc(t.t('export.kind.page'))}</option>` : ''}</select></label>
+        <div class="fhint" data-x="pagenote" hidden>${t.html('export.pageNote')}</div>
         <label>${esc(t.t('export.lines'))}<select data-x="scope"></select></label>
         <label data-x="minrow" hidden>${esc(t.t('export.minutes'))}<input type="number" data-x="minutes" min="1" max="100000" value="15" class="num-in"></label>
         <div class="xnote" data-x="note" aria-live="polite"></div>
@@ -1993,6 +1994,9 @@ export class LogbuchViewer extends HTMLElement {
       sc.value = pick ? cur : 'visible';
     };
     const note = () => {
+      const page = k.value === 'page';
+      sc.closest('label')!.hidden = page; q('pagenote').hidden = !page;
+      if (page) { q('minrow').hidden = true; q('heldrow').hidden = true; q('headrow').hidden = true; q('note').innerHTML = ''; return; }
       const s = sc.value as ExportScope, held = this.pausedBuffer.length, dropped = this.store.dropped;
       q('minrow').hidden = s !== 'last';
       q('heldrow').hidden = !(held && s === 'all');
@@ -2014,6 +2018,7 @@ export class LogbuchViewer extends HTMLElement {
     const changed = () => { note(); body.querySelector<HTMLInputElement>('[data-red]')!.dispatchEvent(new Event('change')); };
     sc.addEventListener('change', changed);
     k.addEventListener('change', () => { q('headrow').hidden = k.value !== 'raw'; changed(); });
+    if (k.value !== 'raw') q('headrow').hidden = true;
     minutes.addEventListener('input', () => { fill(); changed(); });
     heldBox.addEventListener('change', note);
     // counts follow a live stream while the dialog is open
@@ -2022,6 +2027,7 @@ export class LogbuchViewer extends HTMLElement {
       const redact = option();
       clearInterval(timer);
       this.dialogs.dismiss();
+      if (k.value === 'page') { void this.exportReport('html', { redact }); return; }
       this.export(k.value as ExportKind, sc.value as ExportScope, { redact, minutes: mins(), held: heldBox.checked, header: k.value === 'raw' && header.checked });
     });
   }
@@ -2137,7 +2143,9 @@ export class LogbuchViewer extends HTMLElement {
         if (state.excludeText) state.excludeText = state.excludeText.map((x) => red.apply(x));
         state.marks = state.marks?.map((m) => ({ ...m, value: red.apply(m.value) }));
       }
-      content = htmlReport(data, { config: this.userConfig, sources, state }, bundle, this.i18n);
+      const sel = this.selected !== null ? this.store.entries.find((e) => e.id === this.selected) : undefined;
+      const focus = sel ? lineMap.get(sel.id) : undefined;
+      content = htmlReport(data, { config: this.userConfig, sources, state, ...(focus != null ? { focus } : {}) }, bundle, this.i18n);
     }
     const detail: ExportDetail = {
       filename: this.exportName('report', stamp, kind),
