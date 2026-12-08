@@ -25,7 +25,8 @@ It comes as a **web app** you can use right now, as a **framework-free web compo
 |  |  |
 | --- | --- |
 | **🧭 It understands your log** | 11 built-in formats, a format detected from the lines for everything else, and your own formats in a small JSON file – with readable names and emoji for cryptic IDs. |
-| **🔎 Built for investigations** | Facets, a query language, context lines, a timeline, bookmarks, notes, time anchors – and reports you can hand to someone else. |
+| **🔎 Built for investigations** | Facets, a query language, context lines, a timeline, bookmarks, notes, time anchors. |
+| **🤝 Hand it over** | Save the log as **one HTML file** – viewer, filters and notes included – and send it to a colleague. It opens in any browser, exactly as you saw it, and stays fully interactive. |
 | **📡 Live and large** | WebSocket, Server-Sent Events or your own transport; archives and rotated files open directly; big files load with progress. |
 | **🔒 Yours** | Runs entirely in the browser or in VS Code. No server, no upload, no framework, no `unsafe-eval` – embeddable under a strict Content Security Policy. |
 
@@ -79,10 +80,18 @@ Load or stream several logs **merged by time**, each line tagged with its origin
 
 ![Two gateway logs side by side; selecting a line in the left one moved the right one to the same time](docs/images/split.png)
 
+### Send your investigation, not just the log
+
+*Export… → Interactive page to share* writes **a single HTML file** with the viewer and the whole log inside. Your colleague double-clicks it – no installation, no upload, no server, also offline – and sees what you saw at that moment: the same filters and search, bookmarks with your notes listed on top, colour marks, watches, time anchors, the time range and the line you had selected. From there they can keep digging: change filters, search, open charts and state machines. Sensitive data (IP and e-mail addresses, tokens, your own patterns) can be redacted on the way out. Works the same in the web app, in VS Code and in your own page.
+
+![A shared HTML page opened in a browser: the sender's note on top, the search “level:error,warn” and the Debug filter still active, the note on its line and the sender's selected line in view](docs/images/share.png)
+
+→ [Notes and sharing](docs/configuration.md#notes-and-sharing)
+
 ### And everything you need around it
 
 - **Files and archives:** `.gz`, `.zip`, `.tar`/`.tgz`, UTF-16 and rotated parts (`app.log`, `app.log.1`, `app.log.2.gz`) open directly, also by drag and drop; your own binary formats plug in as decoders.
-- **Notes, exports and reports:** notes on lines, exports as `.log`, `.tsv` or JSON, Markdown reports and single-file interactive HTML reports that can still be filtered – optionally with IP addresses, e-mails, tokens and your own patterns redacted.
+- **Notes and exports:** notes on lines, exports as `.log`, `.tsv` or JSON, a Markdown summary of notes and bookmarks for tickets, and the interactive page above – optionally with IP addresses, e-mails, tokens and your own patterns redacted.
 - **Time:** times as logged, in UTC, local time or any IANA zone, in the time format you like; time anchors show durations relative to a line.
 - **Keyboard first:** `E`/`W` jump to the next error or warning, `M` bookmarks, `Ctrl/⌘ G` goes to a line or time, `?` lists the rest. Every area has its own right-click menu.
 - **Accessible:** an ARIA grid that screen readers follow, announced status changes, visible focus everywhere, 4.5:1 text contrast in both themes, high-contrast and *reduce motion* support – checked in headless Chrome.

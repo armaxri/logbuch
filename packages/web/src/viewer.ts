@@ -2,7 +2,7 @@ import {
   LogStore, BUILTIN_REDACTIONS, compileRedactions, type CompiledRedaction, redactJson, redactRulesFromText, redactRulesToText, type RedactRule, collectMetrics, collectStates, compileMachine, type CompiledMachine, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, flattenTerms, formatOffset, formatTimestamp, inferFormat, TIME_FORMATS, type TimeFormat, dayOf, queryEffect, querySearch, levelAlias, parseDuration, parseQueryTime, type ParsedQuery, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
   type CompiledMetric, type MetricDefinition, type StateMachineDefinition, stateOf,
   type ColumnDefinition, type FormatDefinition, type LogEntry, type LogSource, type LogSourceText, type LogbuchConfig,
-  type BadgeStyle, type DisplayMode, type PatternDiff, type QueryResult, type QueryState, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition,
+  type BadgeStyle, type DisplayMode, type PatternDiff, type QueryResult, type QueryState, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition, type HighlightDefinition, type HighlightRule,
   type LineRecord, type LogInput, type ValueResolver, type InputFilter, type LoadSummary, isSafeColor, safeColor,
 } from '@logbuch/core';
 import { BUILTIN_FORMATS, withDefaults } from '@logbuch/formats';
@@ -12,7 +12,7 @@ import { Timeline } from './timeline';
 import { Charts } from './charts';
 import { StateLanes } from './states';
 import { openFormatStudio } from './studio';
-import { htmlReport, markdownReport, type ReportData, type ReportLine } from './report';
+import { notesMarkdown, sharePage, type ShareData, type ShareLine } from './share';
 import { hydrateStyles, addRecent, cleanMenu, copyText, download, esc, fmtMs, hue, isTextField, labelIconButtons, menuHtml, nextIndex, onActivate, onPress, overlayScrollbars, parseGoTo, plainError, rewrite, recentMatches, short, textFieldMenu, valueFilterLabel, type MenuItem } from './util';
 import { embeddedJson, isNested, jsonTreeHtml } from './jsontree';
 import { I18n } from './i18n';
@@ -61,21 +61,33 @@ const WATCH_COLORS = ['#f5a524', '#c084fc', '#46c37b', '#5aa9ff', '#ff6b6b', '#7
 const WATCH_DEFAULT = 'var(--lb-watch)';
 /** A watch / mark / bookmark colour that may reach the page (validated; see `safeColor`). */
 const watchColor = (c: string | undefined) => safeColor(c, WATCH_DEFAULT);
+/** A colour at full strength, for swatches of faint row tints (`rgba(…, .08)`, `#rrggbbaa`, `hsla(…)`). */
+const opaque = (c: string): string => {
+  const fn = /^(rgb|hsl)a?\(\s*([^,)\s]+)[\s,]+([^,)\s]+)[\s,]+([^,)\s/]+)/i.exec(c);
+  if (fn) return `${fn[1].toLowerCase()}(${fn[2]}, ${fn[3]}, ${fn[4]})`;
+  if (/^#[0-9a-f]{8}$/i.test(c)) return c.slice(0, 7);
+  if (/^#[0-9a-f]{4}$/i.test(c)) return c.slice(0, 4);
+  return c;
+};
 const TIME_ZONES = ['source', 'utc', 'local'];
-/** URL of the script that defined the viewer (IIFE build) – embedded into interactive HTML reports. */
+/** URL of the script that defined the viewer (IIFE build) – embedded into interactive pages. */
 const CURRENT_SCRIPT = typeof document !== 'undefined' ? (document.currentScript as HTMLScriptElement | null) : null;
 const SCRIPT_URL = CURRENT_SCRIPT?.src || undefined;
-/** Inline copy (e.g. inside an interactive report), so reports can be exported again from a report. */
+/** Inline copy (e.g. inside an interactive page), so a page can be shared again from a page. */
 const SCRIPT_TEXT = CURRENT_SCRIPT && !CURRENT_SCRIPT.src ? CURRENT_SCRIPT.textContent ?? undefined : undefined;
 /** The self-contained ES module (`logbuch.bundle.js`) knows its own URL; set by its build, undefined elsewhere. */
 declare const LOGBUCH_MODULE_URL: string | undefined;
 const MODULE_URL = typeof LOGBUCH_MODULE_URL === 'string' ? LOGBUCH_MODULE_URL : undefined;
-/** The script embedded in an interactive report (classic or module; `document.currentScript` is null for modules). */
+/** The script embedded in an interactive page (classic or module; `document.currentScript` is null for modules). */
 const embeddedBundle = () => (typeof document !== 'undefined' ? document.getElementById('logbuch-bundle')?.textContent || undefined : undefined);
 
 export interface OpenSourceDetail { file: string; line?: number; entry: LogEntry }
 export interface ExportDetail {
-  filename: string; mime: string; content: string; lines: number;
+  filename: string; mime: string; content: string;
+  /** What was exported: lines (`raw`, `shown`, `json`), the notes summary (`notes`) or the interactive page (`page`). */
+  format: ExportFormat;
+  /** Exported lines; for `notes` and `page` the number of bookmarks. */
+  lines: number;
   /** The content was redacted. */ redacted?: boolean;
   /** Older lines dropped by the line limit (`maxLines`) – not in the content. */ dropped?: number;
   /** Lines held back by Pause that are in the content (whole log), appended at the end. */ held?: number;
@@ -93,10 +105,12 @@ export interface ExportOptions {
 /** `true`: the built-in and configured patterns (or the ones edited in a dialog), `false`: none, or own rules. */
 export type RedactOption = boolean | RedactRule[];
 export type ExportKind = 'raw' | 'shown' | 'json';
+/** Everything the Export dialog makes: lines (`ExportKind`), the Markdown summary of notes and bookmarks, the interactive page. */
+export type ExportFormat = ExportKind | 'notes' | 'page';
 /** `range`: visible lines in the time range · `last`: visible lines of the last minutes · `since`: from the selected line on. */
 export type ExportScope = 'visible' | 'selected' | 'all' | 'range' | 'last' | 'since';
 /** Configuration keys of items that can be saved to the team configuration from the UI. */
-export type ConfigItemKind = 'watches' | 'metrics' | 'stateMachines';
+export type ConfigItemKind = 'watches' | 'metrics' | 'stateMachines' | 'highlights';
 /** Serializable description of an entry, sent with `logbuch:detail` (e.g. to show it elsewhere). */
 export interface EntryDetail {
   line: number;
@@ -188,6 +202,12 @@ export interface ViewerState {
   hscroll?: boolean;
   /** `false`: no pause markers between lines that are far apart in time (`time.gapMs`). */
   gaps?: boolean;
+  /** `false`: rows are not tinted by the configuration's `highlights` rules (e.g. errors in red). Marks stay. */
+  rowColors?: boolean;
+  /** `highlights` rules switched off one by one (`field=regex`, see `HighlightRule.key`); the next matching rule colours the row. */
+  hiddenHighlights?: string[];
+  /** Row colour rules added in the viewer (View ▾ › Row colours › New rule…); tried before the configuration's. */
+  highlights?: HighlightDefinition[];
   /** Consecutive lines with the same message pattern are collapsed into one row (× n). */
   collapseRepeats?: boolean;
   timeline?: boolean;
@@ -252,7 +272,7 @@ export interface ViewerState {
  * ```
  *
  * Attributes and events: see the tables in docs/embedding.md (`src`, `ws`, `config-src`, `persist-key`, `theme`, `sidebar`,
- * `detail`, `formats`, `no-builtins`, `no-drop`, `no-theme-toggle`, `notify`, `report-bundle`, `compact-columns`,
+ * `detail`, `formats`, `no-builtins`, `no-drop`, `no-theme-toggle`, `notify`, `page-bundle`, `compact-columns`,
  * `config-save`; `logbuch:select`, `logbuch:detail`, `logbuch:export`, `logbuch:state`, `logbuch:watch` …).
  */
 /** Sidebar sections that start folded: watches, charts and state machines take room before the filters. */
@@ -428,6 +448,10 @@ export class LogbuchViewer extends HTMLElement {
   private hscroll = false;
   /** Pause markers between lines far apart in time (`time.gapMs`); switchable in View ▾. */
   private showGaps = true;
+  /** Row tints from the configuration's `highlights` rules; switchable in View ▾. */
+  private showRowColors = true;
+  /** Keys of `highlights` rules switched off in View ▾ › Colour rows. */
+  private hiddenHighlights = new Set<string>();
   /** Width of the longest message in the view (horizontal scrolling), cached per view. */
   private msgWidthCache: { view: LogEntry[] | null; px: number } = { view: null, px: 0 };
   private charW = 0;
@@ -1151,13 +1175,14 @@ export class LogbuchViewer extends HTMLElement {
       excludeText: this.excludeText.length ? [...this.excludeText] : undefined, onlyMatches: this.onlyMatches || undefined,
       showUnparsed: this.showUnparsed ? undefined : false, context: this.context || undefined, timeZone: this.timeZone, timeFormat: this.timeFormat,
       hiddenColumns: [...this.hiddenColumns], shownColumns: this.shownColumns.size ? [...this.shownColumns] : undefined, colWidths: { ...this.colWidths }, colOrder: [...this.colOrder],
-      wrap: this.wrap || undefined, hscroll: this.hscroll || undefined, gaps: this.showGaps ? undefined : false, collapseRepeats: this.collapseRepeats || undefined, timeline: this.showTimeline ? undefined : false, querySyntax: this.querySyntax ? undefined : false,
+      wrap: this.wrap || undefined, hscroll: this.hscroll || undefined, gaps: this.showGaps ? undefined : false, rowColors: this.showRowColors ? undefined : false, hiddenHighlights: this.hiddenHighlights.size ? [...this.hiddenHighlights] : undefined, collapseRepeats: this.collapseRepeats || undefined, timeline: this.showTimeline ? undefined : false, querySyntax: this.querySyntax ? undefined : false,
       bookmarks: this.store.entries.filter((e) => ids.has(e.id)).map((e) => {
         const color = ids.get(e.id)!, note = this.notes.get(e.id);
         return color === DEFAULT_BOOKMARK && !note ? e.line : { line: e.line, ...(color !== DEFAULT_BOOKMARK ? { color } : {}), ...(note ? { note } : {}) };
       }),
       marks: this.marks.length ? [...this.marks] : undefined,
       watches: this.store.runtimeWatches.length ? this.store.runtimeWatches : undefined,
+      highlights: this.store.runtimeHighlights.length ? this.store.runtimeHighlights : undefined,
       views: this.savedViews.length ? [...this.savedViews] : undefined,
       // with the theme toggle off the host owns the theme: it is not part of the user's state
       theme: this.themeMode === 'auto' || !this.has('themeToggle') ? undefined : this.themeMode,
@@ -1208,6 +1233,9 @@ export class LogbuchViewer extends HTMLElement {
     this.setWrap(!!st.wrap);
     this.setHScroll(!st.wrap && !!st.hscroll);
     this.showGaps = st.gaps !== false;
+    this.showRowColors = st.rowColors !== false;
+    this.hiddenHighlights = new Set(st.hiddenHighlights ?? []);
+    this.store.setRuntimeHighlights(st.highlights ?? []);
     this.collapseRepeats = !!st.collapseRepeats;
     this.showTimeline = st.timeline !== false;
     this.querySyntax = st.querySyntax !== false;
@@ -1841,7 +1869,7 @@ export class LogbuchViewer extends HTMLElement {
     const detail: ExportDetail = {
       filename: this.exportName(scope === 'visible' ? 'filtered' : scope, stamp, kind === 'json' ? 'json' : kind === 'shown' ? 'tsv' : 'log'),
       mime: kind === 'json' ? 'application/json' : kind === 'shown' ? 'text/tab-separated-values' : 'text/plain',
-      content, lines: entries.length + held.length, ...(red ? { redacted: true } : {}), ...(dropped ? { dropped } : {}),
+      content, format: kind, lines: entries.length + held.length, ...(red ? { redacted: true } : {}), ...(dropped ? { dropped } : {}),
       ...(heldOut ? { heldBack: heldOut } : {}), ...(held.length ? { held: held.length } : {}),
       ...(span ? { from: span.fromIso, to: span.toIso } : {}), snapshotAt: new Date().toISOString(),
     };
@@ -1894,7 +1922,7 @@ export class LogbuchViewer extends HTMLElement {
     return c.size ? c : null;
   }
 
-  /** The redaction part of the export and report dialogs: checkbox, editable patterns and a preview. */
+  /** The redaction part of the Export dialog: checkbox, editable patterns and a preview. */
   private redactHtml(): string {
     const rules = this.redactRules();
     const t = this.i18n;
@@ -1944,18 +1972,21 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   /**
-   * Export dialog: format, lines (visible, selected, whole log, time range, last minutes, from the selected line),
+   * Export dialog: format – lines (`raw`, `shown`, `json`), the notes summary (`notes`, see `exportNotes`) or the
+   * interactive page (`page`, see `exportPage`) –, lines (visible, selected, whole log, time range, last minutes, from the selected line),
    * what is missing (dropped by the line limit, held back by Pause) and redaction with a preview. Works during a
    * live stream without pausing: the counts follow the stream while the dialog is open; the file is the moment
    * Export is pressed.
    */
-  showExportDialog(kind: ExportKind = 'raw', scope: ExportScope = 'visible'): void {
+  showExportDialog(kind: ExportFormat = 'raw', scope: ExportScope = 'visible'): void {
     if (this.pending || this.searchTimer) this.refresh();
     const hasRange = this.timeRange.from !== undefined;
     const hasTimes = this.fullRange.max > this.fullRange.min && this.store.entries.some((e) => this.store.timeKey(e) != null);
     const t = this.i18n;
     const body = this.dialogs.show(t.t('export.title'), `<div class="form">
-        <label>${esc(t.t('export.format'))}<select data-x="kind"><option value="raw">${esc(t.t('export.kind.raw'))}</option><option value="shown">${esc(t.t('export.kind.shown'))}</option><option value="json">${esc(t.t('export.kind.json'))}</option></select></label>
+        <label>${esc(t.t('export.format'))}<select data-x="kind"><option value="raw">${esc(t.t('export.kind.raw'))}</option><option value="shown">${esc(t.t('export.kind.shown'))}</option><option value="json">${esc(t.t('export.kind.json'))}</option>${this.has('share') ? `<option value="page">${esc(t.t('export.kind.page'))}</option><option value="notes">${esc(t.t('export.kind.notes'))}</option>` : ''}</select></label>
+        <div class="fhint" data-x="pagenote" hidden>${t.html('export.pageNote')}</div>
+        <div class="fhint" data-x="notesnote" hidden>${t.html('export.notesNote', { count: this.bookmarks.size })}</div>
         <label>${esc(t.t('export.lines'))}<select data-x="scope"></select></label>
         <label data-x="minrow" hidden>${esc(t.t('export.minutes'))}<input type="number" data-x="minutes" min="1" max="100000" value="15" class="num-in"></label>
         <div class="xnote" data-x="note" aria-live="polite"></div>
@@ -1988,6 +2019,9 @@ export class LogbuchViewer extends HTMLElement {
       sc.value = pick ? cur : 'visible';
     };
     const note = () => {
+      const page = k.value === 'page', notes = k.value === 'notes', whole = page || notes;
+      sc.closest('label')!.hidden = whole; q('pagenote').hidden = !page; q('notesnote').hidden = !notes;
+      if (whole) { q('minrow').hidden = true; q('heldrow').hidden = true; q('headrow').hidden = true; q('note').innerHTML = ''; return; }
       const s = sc.value as ExportScope, held = this.pausedBuffer.length, dropped = this.store.dropped;
       q('minrow').hidden = s !== 'last';
       q('heldrow').hidden = !(held && s === 'all');
@@ -2009,6 +2043,7 @@ export class LogbuchViewer extends HTMLElement {
     const changed = () => { note(); body.querySelector<HTMLInputElement>('[data-red]')!.dispatchEvent(new Event('change')); };
     sc.addEventListener('change', changed);
     k.addEventListener('change', () => { q('headrow').hidden = k.value !== 'raw'; changed(); });
+    if (k.value !== 'raw') q('headrow').hidden = true;
     minutes.addEventListener('input', () => { fill(); changed(); });
     heldBox.addEventListener('change', note);
     // counts follow a live stream while the dialog is open
@@ -2017,31 +2052,19 @@ export class LogbuchViewer extends HTMLElement {
       const redact = option();
       clearInterval(timer);
       this.dialogs.dismiss();
+      if (k.value === 'page') { void this.exportPage({ redact }); return; }
+      if (k.value === 'notes') { this.exportNotes({ redact }); return; }
       this.export(k.value as ExportKind, sc.value as ExportScope, { redact, minutes: mins(), held: heldBox.checked, header: k.value === 'raw' && header.checked });
     });
   }
 
-  private reportDialog() {
-    const t = this.i18n;
-    const body = this.dialogs.show(t.t('report.title'), `<p>${t.html('report.intro')}</p>
-      <p>${t.html('report.markdownInfo')}<br>${t.html('report.htmlInfo')}</p>
-      ${this.redactHtml()}`,
-      `<button class="btn" data-dlg-close>${esc(t.t('common.cancel'))}</button><button class="btn" data-r="md">${esc(t.t('report.markdown'))}</button><button class="btn on" data-r="html">${esc(t.t('report.html'))}</button>`);
-    const option = this.bindRedact(body, () => this.store.entries.slice(0, 5000).map((e) => e.raw));
-    body.parentElement!.querySelectorAll<HTMLButtonElement>('[data-r]').forEach((b) => b.addEventListener('click', () => {
-      const redact = option();
-      this.dialogs.dismiss();
-      void this.exportReport(b.dataset.r as 'md' | 'html', { redact });
-    }));
-  }
-
-  /** Data for a report; line numbers refer to `sources` as returned by `reportSources`. */
-  private reportData(title: string, lineMap: Map<number, number>): ReportData {
+  /** Data for the notes summary and the page; line numbers refer to `sources` as returned by `shareSources`. */
+  private shareData(title: string, lineMap: Map<number, number>): ShareData {
     const view = this.result?.view ?? [];
     const levels = new Map<string, number>();
     let unparsed = 0;
     for (const e of view) { if (e.unparsed) { unparsed++; continue; } const l = e.fields.level ?? ''; if (l) levels.set(l, (levels.get(l) ?? 0) + 1); }
-    const bookmarks: ReportLine[] = this.store.entries.filter((e) => this.bookmarks.has(e.id)).map((e) => ({
+    const bookmarks: ShareLine[] = this.store.entries.filter((e) => this.bookmarks.has(e.id)).map((e) => ({
       line: lineMap.get(e.id) ?? e.line,
       time: e.unparsed || e.fields.time == null ? '' : this.store.timeText(e, this.timeZone),
       level: e.unparsed ? '' : this.store.display(e, 'level', e.fields.level ?? ''),
@@ -2055,11 +2078,11 @@ export class LogbuchViewer extends HTMLElement {
       title,
       generated: new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC',
       sources: [...this.store.origins],
-      filters: [...this.filterList().map(([, , full]) => full), ...(this.search.query ? [this.i18n.t('report.searchFilter', { query: this.search.query })] : [])],
+      filters: [...this.filterList().map(([, , full]) => full), ...(this.search.query ? [this.i18n.t('share.searchFilter', { query: this.search.query })] : [])],
       totals: { entries: this.store.entries.length, visible: view.length, unparsed },
       incomplete: [
-        ...(this.store.dropped ? [this.i18n.t('report.incompleteDropped', { count: this.store.dropped, limit: this.store.maxLines })] : []),
-        ...(this.pausedBuffer.length ? [this.i18n.t('report.incompleteHeld', { count: this.pausedBuffer.length })] : []),
+        ...(this.store.dropped ? [this.i18n.t('share.incompleteDropped', { count: this.store.dropped, limit: this.store.maxLines })] : []),
+        ...(this.pausedBuffer.length ? [this.i18n.t('share.incompleteHeld', { count: this.pausedBuffer.length })] : []),
       ],
       levels: [...levels].sort((a, b) => b[1] - a[1]),
       bookmarks,
@@ -2068,7 +2091,7 @@ export class LogbuchViewer extends HTMLElement {
   }
 
   /** The log grouped by origin (in the order first seen) and the new line number of every entry after reloading it. */
-  private reportSources(): { sources: { name?: string; text: string }[]; lineMap: Map<number, number> } {
+  private shareSources(): { sources: { name?: string; text: string }[]; lineMap: Map<number, number> } {
     const groups = new Map<string, LogEntry[]>();
     for (const e of this.store.entries) {
       const k = e.fields.origin ?? '';
@@ -2088,60 +2111,86 @@ export class LogbuchViewer extends HTMLElement {
     return { sources, lineMap };
   }
 
-  /**
-   * Build a report of bookmarks, notes, filters and totals. `md` is Markdown; `html` is a single file that
-   * contains the viewer, the whole log, the configuration and the current state, so it can still be filtered.
-   * The viewer script is read from the `report-bundle` attribute (URL) or from the script that loaded Logbuch (the IIFE
-   * or the ES module `logbuch.bundle.js`; a report embeds either one).
-   * Dispatches `logbuch:export` like `export()`; downloads unless the event is cancelled.
-   */
-  async exportReport(kind: 'md' | 'html' = 'html', options: { title?: string; bundle?: string; redact?: RedactOption } = {}): Promise<ExportDetail | null> {
+  /** Title of an export: the given one, else "Log – <sources>". */
+  private shareTitle(title?: string): string {
     const origins = [...this.store.origins];
-    const title = options.title ?? (origins.length ? this.i18n.t('report.defaultTitleSources', { sources: origins.join(', ') }) : this.i18n.t('report.defaultTitle'));
+    return title ?? (origins.length ? this.i18n.t('share.defaultTitleSources', { sources: origins.join(', ') }) : this.i18n.t('share.defaultTitle'));
+  }
+
+  /** Dispatch `logbuch:export` and download unless a host cancelled it (then the host saves the file). */
+  private deliver(detail: ExportDetail, toast: string): ExportDetail {
+    const ev = new CustomEvent('logbuch:export', { detail, cancelable: true, bubbles: true, composed: true });
+    if (this.dispatchEvent(ev)) { download(detail.filename, detail.content, detail.mime); this.toast(toast); }
+    return detail;
+  }
+
+  /**
+   * The notes summary: a Markdown file with the bookmarks and their notes, the active filters, level and watch counts –
+   * for tickets, chats and wikis. Dispatches `logbuch:export` (`format: 'notes'`) like `export()`; downloads unless the
+   * event is cancelled.
+   */
+  exportNotes(options: { title?: string; redact?: RedactOption } = {}): ExportDetail {
     const red = this.redaction(options.redact);
-    const rs = this.reportSources();
+    const plain = this.shareData(this.shareTitle(options.title), this.shareSources().lineMap);
+    const data = red ? redactJson(plain, red) : plain;
+    const md = notesMarkdown(data, this.i18n);
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    const detail: ExportDetail = {
+      filename: this.exportName('notes', stamp, 'md'), mime: 'text/markdown', format: 'notes',
+      content: red ? red.apply(md) : md, lines: data.bookmarks.length, ...(red ? { redacted: true } : {}),
+    };
+    return this.deliver(detail, this.i18n.html('toast.notesSaved', { file: detail.filename, count: data.bookmarks.length, redacted: !!red }));
+  }
+
+  /**
+   * The interactive page: one HTML file with the viewer, the whole log, the configuration and the current state –
+   * filters, search, bookmarks and notes, marks, watches, time anchors and range – that opens in any browser with the
+   * selected line in view and can still be filtered: an investigation to hand to someone else.
+   * The viewer script is read from the `page-bundle` attribute (URL) or from the script that loaded Logbuch (the IIFE
+   * or the ES module `logbuch.bundle.js`; a page embeds either one), or passed as `bundle`.
+   * Dispatches `logbuch:export` (`format: 'page'`) like `export()`; downloads unless the event is cancelled. `null` when
+   * the viewer script could not be found.
+   */
+  async exportPage(options: { title?: string; bundle?: string; redact?: RedactOption } = {}): Promise<ExportDetail | null> {
+    const red = this.redaction(options.redact);
+    const rs = this.shareSources();
     const sources = red ? rs.sources.map((x) => ({ ...x, text: red.apply(x.text) })) : rs.sources;
     const lineMap = rs.lineMap;
-    const plainData = this.reportData(title, lineMap);
+    const plain = this.shareData(this.shareTitle(options.title), lineMap);
     // everything taken from the log is redacted: lines, messages, notes, filters (the embedded log above)
-    const data = red ? redactJson(plainData, red) : plainData;
-    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-    let content: string;
-    if (kind === 'md') content = red ? red.apply(markdownReport(data, this.i18n)) : markdownReport(data, this.i18n);
-    else {
-      let bundle = options.bundle ?? (this.hasAttribute('report-bundle') ? undefined : SCRIPT_TEXT ?? embeddedBundle());
-      if (!bundle) {
-        // the IIFE (`<script src>`) or the ES module bundle find themselves; with a bundler set `report-bundle`
-        const url = this.getAttribute('report-bundle') ?? SCRIPT_URL ?? MODULE_URL;
-        try {
-          if (!url) throw new Error(this.i18n.t('report.unknownScript'));
-          const r = await fetch(url);
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          bundle = await r.text();
-        } catch (err) {
-          this.toast(this.i18n.html('toast.reportNoBundle', { message: (err as Error).message }), { err: true });
-          return null;
-        }
+    const data = red ? redactJson(plain, red) : plain;
+    let bundle = options.bundle ?? (this.hasAttribute('page-bundle') ? undefined : SCRIPT_TEXT ?? embeddedBundle());
+    if (!bundle) {
+      // the IIFE (`<script src>`) or the ES module bundle find themselves; with a bundler set `page-bundle`
+      const url = this.getAttribute('page-bundle') ?? SCRIPT_URL ?? MODULE_URL;
+      try {
+        if (!url) throw new Error(this.i18n.t('share.unknownScript'));
+        const r = await fetch(url);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        bundle = await r.text();
+      } catch (err) {
+        this.toast(this.i18n.html('toast.pageNoBundle', { message: (err as Error).message }), { err: true });
+        return null;
       }
-      const state = this.getState();
-      state.bookmarks = data.bookmarks.map((b) => ({ line: b.line, color: COLORS.find(([, hex]) => hex === b.color)?.[0] ?? b.color, ...(b.note ? { note: b.note } : {}) }));
-      delete state.sidebar; delete state.details;
-      if (state.anchors) state.anchors = this.anchors.map((e) => lineMap.get(e.id) ?? e.line);
-      if (red) {
-        if (state.query) state.query = red.apply(state.query);
-        if (state.excludeText) state.excludeText = state.excludeText.map((x) => red.apply(x));
-        state.marks = state.marks?.map((m) => ({ ...m, value: red.apply(m.value) }));
-      }
-      content = htmlReport(data, { config: this.userConfig, sources, state }, bundle, this.i18n);
     }
+    const state = this.getState();
+    state.bookmarks = data.bookmarks.map((b) => ({ line: b.line, color: COLORS.find(([, hex]) => hex === b.color)?.[0] ?? b.color, ...(b.note ? { note: b.note } : {}) }));
+    delete state.sidebar; delete state.details;
+    if (state.anchors) state.anchors = this.anchors.map((e) => lineMap.get(e.id) ?? e.line);
+    if (red) {
+      if (state.query) state.query = red.apply(state.query);
+      if (state.excludeText) state.excludeText = state.excludeText.map((x) => red.apply(x));
+      state.marks = state.marks?.map((m) => ({ ...m, value: red.apply(m.value) }));
+    }
+    const sel = this.selected !== null ? this.store.entries.find((e) => e.id === this.selected) : undefined;
+    const focus = sel ? lineMap.get(sel.id) : undefined;
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
     const detail: ExportDetail = {
-      filename: this.exportName('report', stamp, kind),
-      mime: kind === 'md' ? 'text/markdown' : 'text/html',
-      content, lines: data.bookmarks.length, ...(red ? { redacted: true } : {}),
+      filename: this.exportName('page', stamp, 'html'), mime: 'text/html', format: 'page',
+      content: sharePage(data, { config: this.userConfig, sources, state, ...(focus != null ? { focus } : {}) }, bundle, this.i18n),
+      lines: data.bookmarks.length, ...(red ? { redacted: true } : {}),
     };
-    const ev = new CustomEvent('logbuch:export', { detail, cancelable: true, bubbles: true, composed: true });
-    if (this.dispatchEvent(ev)) { download(detail.filename, detail.content, detail.mime); this.toast(this.i18n.html('toast.reportSaved', { file: detail.filename, count: data.bookmarks.length, redacted: !!red })); }
-    return detail;
+    return this.deliver(detail, this.i18n.html('toast.pageSaved', { file: detail.filename, redacted: !!red }));
   }
 
   /* ================= lifecycle ================= */
@@ -2797,7 +2846,7 @@ export class LogbuchViewer extends HTMLElement {
       this.renderFacets();
     });
     onActivate(this.els.bmarks, (_ev, t) => {
-      if (t.closest('[data-bexport]')) { this.reportDialog(); return true; }
+      if (t.closest('[data-bexport]')) { this.showExportDialog('notes'); return true; }
       const li = t.closest<HTMLElement>('li[data-bid]');
       if (!li) return false;
       const e = this.store.entries.find((x) => x.id === +li.dataset.bid!);
@@ -4097,7 +4146,7 @@ export class LogbuchViewer extends HTMLElement {
       ?? this.columnsAll().find((c) => c.field === field)?.label ?? field;
   }
 
-  /** Active filters as `[id, short text, full text]` (chips and reports). */
+  /** Active filters as `[id, short text, full text]` (chips and shared exports). */
   private filterList(): [string, string, string][] {
     const out: [string, string, string][] = [];
     const chip = (id: string, text: string, title = text) => out.push([id, text, title]);
@@ -4436,13 +4485,16 @@ export class LogbuchViewer extends HTMLElement {
       if (isMatch) cls.push('match');
       if (this.flashing.has(e.id)) cls.push('synced');
       const bm = this.bookmarks.get(e.id);
-      const bg = this.markOf(e) ?? (e.unparsed ? '' : safeColor(this.store.rowBackground(e), ''));
+      const hlRule = this.showRowColors && !e.unparsed ? this.store.rowHighlight(e, this.hiddenHighlights) : undefined;
+      const mark = this.markOf(e);
+      const bg = mark ?? (hlRule ? safeColor(hlRule.background, '') : '');
+      const hlDesc = !mark && bg && hlRule ? t.t('row.highlight', { rule: this.ruleText(hlRule) }) : '';
       const w = this.store.watchOf(e);
       const stripes = [bm ? `inset 4px 0 0 ${colorVar(bm)}` : '', w ? `inset ${bm ? 7 : 3}px 0 0 ${watchColor(w.color)}` : ''].filter(Boolean);
       if (stripes.length && isMatch) stripes.push(`inset ${bm && w ? 10 : 7}px 0 0 var(--lb-hl)`);
       const shadow = stripes.length ? `box-shadow:${stripes.join(',')};` : '';
       const note = bm ? this.notes.get(e.id) : undefined;
-      const style = `top:${i * this.rowH - shift}px;height:${this.rowH}px;grid-template-columns:${cols};${bg ? `background:${bg};` : ''}${shadow}`;
+      const style = `top:${i * this.rowH - shift}px;height:${this.rowH}px;grid-template-columns:${cols};${bg ? `--lb-rowbg:${bg};` : ''}${shadow}`;
       const inner = e.unparsed ? `<div role="gridcell" part="cell" data-field="raw" aria-colspan="${columns.length}">${this.hl(e.raw) || '&nbsp;'}</div>` : columns.map((c, ci) => this.cell(e, c, ci)).join('');
       let el = this.rowEls.get(e.id);
       if (!el) { el = document.createElement('div'); el.setAttribute('role', 'row'); el.setAttribute('part', 'row'); spacer.appendChild(el); }
@@ -4454,9 +4506,9 @@ export class LogbuchViewer extends HTMLElement {
       attr(el, 'data-gap', gap);
       attr(el, 'data-note', note ? short(note.replace(/\s+/g, ' '), 60) : null);
       // what the stripes and badges at the edge say, for assistive technology
-      const desc = [bm ? t.t('row.bookmarked') : '', note ? t.t('row.note', { note: short(note.replace(/\s+/g, ' '), 80) }) : '', isMatch ? t.t('row.match') : '', w ? t.t('row.watch', { name: w.name }) : '', ctxIds.has(e.id) ? t.t('row.context') : '', gapDesc].filter(Boolean).join(', ');
+      const desc = [bm ? t.t('row.bookmarked') : '', note ? t.t('row.note', { note: short(note.replace(/\s+/g, ' '), 80) }) : '', isMatch ? t.t('row.match') : '', w ? t.t('row.watch', { name: w.name }) : '', ctxIds.has(e.id) ? t.t('row.context') : '', hlDesc, gapDesc].filter(Boolean).join(', ');
       attr(el, 'aria-description', desc || null);
-      attr(el, 'title', note ? withGlyph(t.glyph('note'), note) : null);
+      attr(el, 'title', note ? withGlyph(t.glyph('note'), note) : hlDesc ? t.t('row.highlightTitle', { desc: hlDesc }) : null);
       if ((el as HTMLElement & { _s?: string })._s !== style) { el.style.cssText = style; (el as HTMLElement & { _s?: string })._s = style; }
       if ((el as HTMLElement & { _h?: string })._h !== inner) { el.innerHTML = inner; (el as HTMLElement & { _h?: string })._h = inner; hydrateStyles(el); }
       next.set(e.id, el);
@@ -4716,7 +4768,7 @@ export class LogbuchViewer extends HTMLElement {
     const list = this.has('bookmarks') ? this.store.entries.filter((e) => this.bookmarks.has(e.id)) : [];
     if (!list.length) { host.innerHTML = ''; return; }
     const shown = list.slice(0, 300), t = this.i18n, ng = t.glyph('note');
-    rewrite(host, `<div class="facet${this.collapsed.has('bookmarks') ? ' closed' : ''}">${this.secHead('bookmarks', `${esc(t.t('bookmarks.heading'))} <span class="n">(${esc(t.n(list.length))})</span>`, this.has('report') ? `<button class="ib" data-bexport title="${esc(t.t('bookmarks.reportTitle'))}">${esc(t.t('bookmarks.report'))}</button>` : '')}<ul class="wl bl">${shown.map((e) => {
+    rewrite(host, `<div class="facet${this.collapsed.has('bookmarks') ? ' closed' : ''}">${this.secHead('bookmarks', `${esc(t.t('bookmarks.heading'))} <span class="n">(${esc(t.n(list.length))})</span>`, this.has('share') ? `<button class="ib" data-bexport title="${esc(t.t('bookmarks.exportTitle'))}">${esc(t.t('bookmarks.export'))}</button>` : '')}<ul class="wl bl">${shown.map((e) => {
       const note = this.notes.get(e.id), msg = e.unparsed ? e.raw : (e.fields.msg ?? e.raw);
       return `<li data-bid="${e.id}" tabindex="0" role="button" title="${esc(note ? `${ng ? `${ng} ` : ''}${note}\n\n` : '')}${esc(short(e.raw, 300))}"><i class="wdot" data-css="background:${esc(colorVar(this.bookmarks.get(e.id)!))}"></i><span class="lbl">${note ? `${t.icon('note')} ${esc(short(note, 60))}` : esc(short(msg, 60))}</span><span class="c">#${esc(t.n(e.line + 1))}</span></li>`;
     }).join('')}${list.length > shown.length ? `<li class="more">${esc(t.t('bookmarks.more', { count: list.length - shown.length }))}</li>` : ''}</ul></div>`);
@@ -4902,8 +4954,6 @@ export class LogbuchViewer extends HTMLElement {
   /** Follow the end of the log (tail) or stop following; without an argument it toggles. */
   setFollow(on = !this.follow): void { this.follow = on; this.syncFollow(); if (on) this.toEnd(); }
 
-  /** The report dialog (Markdown or interactive HTML). */
-  showReportDialog(): void { this.reportDialog(); }
 
   /** Show a short message in the viewer (plain text). */
   showMessage(text: string, ms?: number): void { this.toast(esc(text), { ms }); }
@@ -5424,6 +5474,7 @@ export class LogbuchViewer extends HTMLElement {
       ...(this.has('charts') && field !== 'msg' && /^-?\d+(?:[.,]\d+)?\s*\S{0,3}$/.test(value) ? [{ label: t.t('menu.value.chart', { field: this.fieldLabel(field) }), action: () => this.editMetric(undefined, { name: field, field, regex: '(-?\\d+(?:[.,]\\d+)?)', by: this.defaultSplit() }) }] : []),
       ...this.when('watches', [{ label: t.t('menu.value.watch'), action: () => this.editWatch(undefined, { name: `${this.fieldLabel(field)}=${short(shown, 18)}`, field, regex: `^${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$` }) }]),
       this.colorMenu(t.t('menu.value.mark'), mark?.color, (c) => (c ? this.addMark(field, value, c) : this.removeMark(field, value)), t.t('menu.removeMark')),
+      { label: t.t('menu.value.colourRule'), action: () => this.editHighlight(undefined, { name: `${this.fieldLabel(field)}=${short(shown, 18)}`, field, regex: `^${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$` }) },
       ...(location && e.fields.file ? [{ label: t.t('menu.value.openSource'), hint: t.t('menu.hint.doubleClick'), action: () => this.openSource(e) }] : []),
     ];
   }
@@ -5532,7 +5583,7 @@ export class LogbuchViewer extends HTMLElement {
       items.push({ heading: t.t('bookmarks.heading') },
         { label: t.t('menu.bookmarks.next'), hint: 'F2', disabled: !this.bookmarks.size, action: () => this.jumpBookmark(1) },
         { label: t.t('menu.bookmarks.prev'), hint: 'Shift+F2', disabled: !this.bookmarks.size, action: () => this.jumpBookmark(-1) },
-        ...this.when('report', [{ label: t.t('menu.bookmarks.report'), action: () => this.reportDialog() }]));
+        ...this.when('share', [{ label: t.t('menu.bookmarks.export'), action: () => this.showExportDialog('notes') }]));
     } else if (id.startsWith('facet:')) {
       const f = id.slice(6);
       items.push({ heading: this.fieldLabel(f) },
@@ -5589,7 +5640,7 @@ export class LogbuchViewer extends HTMLElement {
       this.colorMenu(t.t('common.colour'), this.bookmarks.get(e.id), (c) => this.setBookmark([e], c), t.t('menu.bookmark.remove')),
       { label: t.t('menu.copyLine'), action: () => this.copy(e.raw, t.t('copied.line')) },
       ...(note ? [{ label: t.t('menu.note.copy'), action: () => this.copy(note, t.t('copied.note')) }] : []),
-      ...this.when('report', [{ label: t.t('menu.bookmarks.report'), action: () => this.reportDialog() }]),
+      ...this.when('share', [{ label: t.t('menu.bookmarks.export'), action: () => this.showExportDialog('notes') }]),
       { sep: true },
       ...(note ? [{ label: t.t('menu.note.remove'), action: () => this.setNote(e, null) }] : []),
       { label: t.t('menu.bookmark.remove'), hint: 'M', action: () => this.setBookmark([e], null) },
@@ -6017,7 +6068,7 @@ export class LogbuchViewer extends HTMLElement {
     ] }];
   }
 
-  /** Export submenu: the dialog, the common quick exports and the report. */
+  /** Export submenu: the dialog, the common quick exports, the interactive page and the notes summary. */
   private exportMenu(): MenuItem {
     const sel = this.selection.size, t = this.i18n;
     return { label: t.t('menu.export.title'), submenu: [
@@ -6034,8 +6085,8 @@ export class LogbuchViewer extends HTMLElement {
       { label: t.t('menu.export.json'), action: () => this.export('json', 'visible') },
       ...(sel === 1 ? [{ label: t.t('menu.export.selected', { count: sel }), action: () => this.export('raw', 'selected') }] : []),
       { sep: true },
-      ...this.when('report', [{ label: t.t('menu.export.reportMd'), action: () => void this.exportReport('md') }]),
-      ...this.when('report', [{ label: t.t('menu.export.reportHtml'), action: () => void this.exportReport('html') }]),
+      ...this.when('share', [{ label: t.t('menu.export.page'), action: () => void this.exportPage() }]),
+      ...this.when('share', [{ label: t.t('menu.export.notes'), action: () => this.exportNotes() }]),
     ] };
   }
 
@@ -6382,7 +6433,7 @@ export class LogbuchViewer extends HTMLElement {
   private menuAnchor(btn: HTMLElement): HTMLElement { return btn.getClientRects().length ? btn : this.els.actBtn; }
 
   /**
-   * The ⋯ menu: a few groups instead of one long list. Live controls and Export/Report sit at the top (reachable
+   * The ⋯ menu: a few groups instead of one long list. Live controls and Export sit at the top (reachable
    * without pausing), everything else in submenus; items for features that are not in use are left out.
    */
   private actionsMenu(): MenuItem[] {
@@ -6393,7 +6444,6 @@ export class LogbuchViewer extends HTMLElement {
     return [
       ...(live.length > 1 ? [...live, { sep: true }] : []),
       { label: t.t('menu.actions.export'), hint: t.t('menu.actions.exportHint'), action: () => this.showExportDialog() },
-      ...this.when('report', [{ label: t.t('bookmarks.report'), hint: t.t('menu.actions.reportHint'), action: () => this.reportDialog() }]),
       { label: t.t('menu.actions.copyExport'), submenu: [
         { heading: t.t('menu.actions.copy') },
         { label: t.t('menu.actions.copySelected', { count: sel }), hint: 'Ctrl+C', disabled: !sel, action: () => this.copy(this.entriesFor('selected').map((e) => e.raw).join('\n'), t.t('copied.nLines', { count: sel })) },
@@ -6407,8 +6457,8 @@ export class LogbuchViewer extends HTMLElement {
         ...(sel ? [{ label: t.t('menu.actions.exportSelected', { count: sel }), action: () => this.export('raw', 'selected') }] : []),
         { label: t.t('menu.actions.exportAll'), action: () => this.export('raw', 'all') },
         { sep: true },
-        ...this.when('report', [{ label: t.t('menu.export.reportMd'), action: () => void this.exportReport('md') }]),
-        ...this.when('report', [{ label: t.t('menu.export.reportHtml'), action: () => void this.exportReport('html') }]),
+        ...this.when('share', [{ label: t.t('menu.export.page'), action: () => void this.exportPage() }]),
+        ...this.when('share', [{ label: t.t('menu.export.notes'), action: () => this.exportNotes() }]),
       ] },
       { sep: true },
       { label: t.t('menu.actions.goTo'), submenu: this.goToItems() },
@@ -6578,6 +6628,7 @@ export class LogbuchViewer extends HTMLElement {
       ...this.when('views', [{ label: t.t('menu.view.savedViews'), hint: this.savedViews.length + (this.store.config.views?.length ?? 0) ? String(this.savedViews.length + (this.store.config.views?.length ?? 0)) : undefined, submenu: this.viewsMenu() }]),
       { label: this.i18n.t('menu.longLines.title'), hint: this.i18n.text(`menu.longLines.${this.wrap ? 'wrap' : this.hscroll ? 'scroll' : 'cut'}Hint`), submenu: this.longLinesItems() },
       { label: t.t('menu.view.collapseRepeats'), checked: this.collapseRepeats, action: () => this.setCollapseRepeats(!this.collapseRepeats) },
+      this.rowColorsMenu(),
       { label: t.t('menu.view.gaps'), checked: this.showGaps, disabled: (this.store.config.time?.gapMs ?? 2000) <= 0, action: () => { this.showGaps = !this.showGaps; this.renderRows(); this.stateChanged(); } },
       this.displayMenu(null),
       { sep: true },
@@ -6593,6 +6644,125 @@ export class LogbuchViewer extends HTMLElement {
       { label: this.sideRight ? t.t('menu.view.sidebarLeft') : t.t('menu.view.sidebarRight'), action: () => { this.sideRight = !this.sideRight; this.applyLayout(); this.stateChanged(); } },
       ...(!this.has('themeToggle') ? [] : [{ sep: true } as MenuItem, { label: t.t('menu.theme.title'), hint: t.text(`menu.theme.hint.${this.themeMode}`), submenu: this.themeItems() }]),
     ];
+  }
+
+  /** “level matches /^ERROR$/”, with the rule's name in front when it has one. */
+  private ruleText(r: HighlightRule | HighlightDefinition): string {
+    const what = this.i18n.t('menu.rowColors.rule', { field: r.field ? r.field : this.i18n.t('menu.rowColors.line'), regex: r.regex + (r.flags?.includes('i') ? 'i' : '') });
+    return r.name ? `“${r.name}” – ${what}` : what;
+  }
+
+  /**
+   * View ▾ › Row colours ▸: the master switch, your own rules (tried first) and the configuration's `highlights` –
+   * each with its colour, what it matches and how many lines it colours now, switchable one by one –, then New rule…
+   * and Edit your rules ▸.
+   */
+  private rowColorsMenu(): MenuItem {
+    const t = this.i18n, rules = this.store.highlightRules();
+    const on = rules.filter((r) => !this.hiddenHighlights.has(r.key)).length;
+    const counts = this.highlightCounts();
+    const redraw = () => { this.renderRows(); this.stateChanged(); };
+    const item = (r: HighlightRule): MenuItem => ({
+      label: r.name ?? this.ruleText(r),
+      swatch: opaque(safeColor(r.background, 'transparent')),
+      hint: t.t('menu.rowColors.lines', { count: counts.get(r.key) ?? 0 }),
+      checked: !this.hiddenHighlights.has(r.key),
+      disabled: !this.showRowColors,
+      action: () => { if (!this.hiddenHighlights.delete(r.key)) this.hiddenHighlights.add(r.key); redraw(); },
+    });
+    const own = rules.filter((r) => r.own), cfg = rules.filter((r) => !r.own);
+    return {
+      label: t.t('menu.view.rowColors'),
+      hint: !rules.length ? t.t('menu.rowColors.none') : !this.showRowColors ? t.t('menu.rowColors.off') : on === rules.length ? t.t('menu.rowColors.all', { count: rules.length }) : t.t('menu.rowColors.some', { on, count: rules.length }),
+      submenu: [
+        { label: t.t('menu.rowColors.toggle'), checked: this.showRowColors && rules.length > 0, disabled: !rules.length, action: () => { this.showRowColors = !this.showRowColors; redraw(); } },
+        { sep: true },
+        ...(own.length ? [{ heading: t.t('menu.rowColors.own') }, ...own.map(item)] : []),
+        ...(cfg.length ? [{ heading: t.t('menu.rowColors.config') }, ...cfg.map(item)] : []),
+        ...(rules.length ? [] : [{ heading: t.t('menu.rowColors.noRules') }]),
+        { sep: true },
+        { label: t.t('menu.rowColors.new'), action: () => this.editHighlight() },
+        ...(own.length ? [{ label: t.t('menu.rowColors.edit'), submenu: own.map((r) => ({ label: r.name ?? this.ruleText(r), swatch: opaque(safeColor(r.background, 'transparent')), action: () => this.editHighlight(this.store.runtimeHighlights.find((d) => d.name === r.name)) })) }] : []),
+      ],
+    };
+  }
+
+  /**
+   * Dialog for a row colour rule of your own: name, where to look (a field or the whole line), pattern, case and
+   * colour, with a count of the lines it matches. Saved rules are tried before the configuration's (first match wins),
+   * kept in the state and can be copied as JSON or saved to the team configuration (`highlights`).
+   */
+  editHighlight(existing?: HighlightDefinition, preset: Partial<HighlightDefinition> = {}): void {
+    const t = this.i18n;
+    const h: HighlightDefinition = { name: '', regex: '', background: '', ...preset, ...existing };
+    // facets and columns first, then every other field the log has, and the rule's own field
+    const fields = [...new Set([...(this.store.config.facets ?? []).map((f) => f.field), ...this.columnsAll().map((c) => c.field).filter(Boolean) as string[], ...[...this.store.fieldsPresent].sort(), ...(h.field ? [h.field] : [])])].filter((f) => f !== 'pattern');
+    const pal = COLORS.filter(([n]) => n !== 'gray');
+    const own = this.store.runtimeHighlights;
+    let color = pal.find(([, hex]) => h.background.toLowerCase().startsWith(hex))?.[1] ?? pal[(own.length + 3) % pal.length][1];
+    const body = this.dialogs.show(existing ? t.t('highlight.dialog.edit', { name: existing.name ?? '' }) : t.t('highlight.dialog.new'), `
+      <div class="form">
+        <p class="fhint">${t.html('highlight.intro')}</p>
+        <label>${esc(t.t('watch.name'))}<input type="text" data-f="name" value="${esc(h.name ?? '')}" placeholder="${esc(t.t('highlight.namePlaceholder'))}"></label>
+        <label>${esc(t.t('watch.lookIn'))}<select data-f="field"><option value="">${esc(t.t('watch.wholeLine'))}</option>${fields.map((f) => `<option value="${esc(f)}" ${h.field === f ? 'selected' : ''}>${esc(this.fieldLabel(f))} (${esc(f)})</option>`).join('')}</select></label>
+        <label>${esc(t.t('highlight.pattern'))}<input type="text" data-f="regex" value="${esc(h.regex)}" placeholder="${esc(t.t('highlight.patternPlaceholder'))}" spellcheck="false"><span class="fhint">${t.html('highlight.patternHint')}</span></label>
+        <label class="chk xchk"><input type="checkbox" data-f="icase" ${h.flags?.includes('i') || !existing ? 'checked' : ''}> ${esc(t.t('highlight.ignoreCase'))}</label>
+        <div class="lbl">${esc(t.t('common.colour'))}</div><div class="swatches">${pal.map(([n, hex]) => `<button class="swb ${color === hex ? 'on' : ''}" data-color="${hex}" data-css="background:${hex}" aria-label="${esc(t.t('common.colourNamed', { name: t.text(`colour.${n}`) }))}" aria-pressed="${color === hex}"></button>`).join('')}</div>
+        <div class="hint" data-f="test"></div>
+      </div>`, (existing ? `<button class="btn" data-hl-remove>${esc(t.t('common.remove'))}</button>` : '') + this.itemFoot());
+    const get = <T extends HTMLElement = HTMLInputElement>(k: string) => body.querySelector<T>(`[data-f="${k}"]`)!;
+    get<HTMLSelectElement>('field').value = h.field ?? '';
+    const test = () => {
+      const src = get('regex').value, field = get<HTMLSelectElement>('field').value;
+      if (!src) { get('test').textContent = ''; return; }
+      try {
+        const re = new RegExp(src, get('icase').checked ? 'i' : '');
+        const n = this.store.entries.reduce((c, e) => c + (this.store.ruleMatches(e, field || undefined, re) ? 1 : 0), 0);
+        get('test').textContent = t.t('highlight.test', { count: n, total: this.store.entries.length });
+      } catch (err) { get('test').textContent = plainError((err as Error).message, t); }
+    };
+    get('regex').addEventListener('input', test); get('field').addEventListener('change', test); get('icase').addEventListener('change', test); test();
+    body.querySelectorAll<HTMLButtonElement>('[data-color]').forEach((b) => b.addEventListener('click', () => {
+      color = b.dataset.color!; body.querySelectorAll('.swb').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); this.dialogs.markDirty();
+    }));
+    const keyOf = (name: string) => `own:${name}`;
+    const store = (list: HighlightDefinition[]) => { this.store.setRuntimeHighlights(list); this.renderRows(); this.stateChanged(); };
+    this.dialogs.el.querySelector('[data-hl-remove]')?.addEventListener('click', () => {
+      this.dialogs.dismiss();
+      this.hiddenHighlights.delete(keyOf(existing!.name ?? ''));
+      store(own.filter((x) => x.name !== existing!.name));
+      this.toast(t.html('toast.highlightRemoved', { name: existing!.name ?? '' }));
+    });
+    this.bindItemFoot();
+    this.dialogs.el.querySelector('[data-save]')!.addEventListener('click', () => {
+      const then = this.saveThen;
+      const name = get('name').value.trim(), regex = get('regex').value.trim(), field = get<HTMLSelectElement>('field').value;
+      if (!name) { get('test').textContent = t.t('highlight.needName'); return; }
+      if (own.some((x) => x.name === name && x !== existing && x.name !== existing?.name)) { get('test').textContent = t.t('highlight.nameTaken', { name }); return; }
+      if (!regex) { get('test').textContent = t.t('watch.needPattern'); return; }
+      const flags = get('icase').checked ? 'i' : '';
+      try { new RegExp(regex, flags); } catch (err) { get('test').textContent = plainError((err as Error).message, t); return; }
+      const def: HighlightDefinition = { name, ...(field ? { field } : {}), regex, ...(flags ? { flags } : {}), background: `${color}33` };
+      const list = existing ? own.map((x) => (x.name === existing.name ? def : x)) : [...own, def];
+      if (existing && existing.name !== name && this.hiddenHighlights.delete(keyOf(existing.name ?? ''))) this.hiddenHighlights.add(keyOf(name));
+      this.dialogs.dismiss();
+      if (!this.showRowColors) this.showRowColors = true;
+      store(list);
+      this.toast(t.html('toast.highlightSaved', { name, count: this.highlightCounts().get(keyOf(name)) ?? 0 }));
+      this.afterItemSaved('highlights', def, then);
+    });
+  }
+
+  /** Lines each `highlights` rule colours now (first enabled match wins, like the table), by rule key. */
+  private highlightCounts(): Map<string, number> {
+    const out = new Map<string, number>();
+    if (!this.store.highlightRules().length) return out;
+    for (const e of this.store.entries) {
+      if (e.unparsed) continue;
+      const h = this.store.rowHighlight(e, this.hiddenHighlights);
+      if (h) out.set(h.key, (out.get(h.key) ?? 0) + 1);
+    }
+    return out;
   }
 
   /** Go to ▸ in the ⋯ menu. */

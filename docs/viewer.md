@@ -11,7 +11,7 @@ Everything the Logbuch viewer does, in one place. It is the same viewer in the [
 - [Live data](#live-data)
 - [Several logs](#several-logs)
 - [Files and archives](#files-and-archives)
-- [Notes, exports and reports](#notes-exports-and-reports)
+- [Notes, exports and sharing](#notes-exports-and-sharing)
 - [Comfort](#comfort)
 - [Time](#time)
 - [Accessibility](#accessibility)
@@ -26,8 +26,8 @@ The table gets the room; the toolbar holds only what matters during an investiga
 
 - **✖ errors ⚠ warnings ▾** – counts in the current view (hidden when there are none); a click jumps to the next error (**E**), ▾ / right-click: previous/next error or warning, *Only errors and warnings* (`level:>=warn`).
 - **● Live** (only while lines arrive): the connection state in words – *Connecting…*, *Live*, *Reconnecting…*, *Stopped* – and *Paused · 55 new* while paused; a click (or **P**) pauses and resumes. **Follow** appears with live input as well; scrolling up turns it off, scrolling back to the end turns it on again; when it is off, **↓ n new lines** floats above the status bar (click: follow again). While Follow is off the line you read stays in place even when the line limit drops older lines. A lost and regained connection leaves a marker row (*⟳ connection lost for 4 s – lines may be missing*).
-- **View ▾** – everything about *how* the log is shown: time zone, time format, *Go to line or time…*, columns (also move and resize them from the keyboard), context lines (±N), saved views, *Long lines* (cut off with … – the default –, wrapped to three lines, or scrolled horizontally: the message column becomes as wide as the longest line), collapse repeats, *Mark pauses between lines* (the ⏸ markers between lines far apart in time; off is remembered per log), display of mapped values, panels (timeline, charts and state lanes, line details, sidebar) and the theme.
-- **⋯** – *Pause* (while live), **Export…** and **Report…** at the top (no pause needed), *Copy & quick export ▸*, *Go to ▸*, *Search & filters ▸*, *Analyse ▸* (watch, chart, state machine, span analysis when the log has spans, compare, format studio), *View ▸*, *Remove lines ▸*, keyboard shortcuts. *Clear bookmarks / time anchors / colour marks* appear only when there are some.
+- **View ▾** – everything about *how* the log is shown: time zone, time format, *Go to line or time…*, columns (also move and resize them from the keyboard), context lines (±N), saved views, *Long lines* (cut off with … – the default –, wrapped to three lines, or scrolled horizontally: the message column becomes as wide as the longest line), collapse repeats, *Row colours ▸* (rows coloured by rules – by default errors in red: a switch for all of them, then your own rules and the configuration's `highlights`, each with its colour, what it matches and how many lines it colours, each switchable on its own – the next matching rule then colours the row; **New rule…** adds your own – a name, a field or the whole line, a pattern, a colour –, *Edit your rules ▸* changes or removes them; *Colour rows with this value (rule)…* in a value's menu starts one; hover a coloured row to see which rule coloured it; all remembered per log), *Mark pauses between lines* (the ⏸ markers between lines far apart in time; off is remembered per log), display of mapped values, panels (timeline, charts and state lanes, line details, sidebar) and the theme.
+- **⋯** – *Pause* (while live), **Export…** at the top (no pause needed; lines, the interactive page and the notes summary), *Copy & quick export ▸*, *Go to ▸*, *Search & filters ▸*, *Analyse ▸* (watch, chart, state machine, span analysis when the log has spans, compare, format studio), *View ▸*, *Remove lines ▸*, keyboard shortcuts. *Clear bookmarks / time anchors / colour marks* appear only when there are some.
 - Search options **Aa \b .\*** show while the search box is used (or switched on); notes of the query parser (*“or” is read as OR*, *No line has a field …*) appear muted below the box, errors in red.
 - The sidebar lists bookmarks and filters; **Watches**, **Charts** and **State machines** appear once there is one – *＋ Watch, chart or state machine…* at the end adds one. *Show unparsed lines* appears when the log has unparsed lines.
 - More than two configured charts and state lanes start **folded into one line** (*▸ 📈 5 charts · 🚦 2 state machines ⚠ 3 unexpected*); a click shows them, the choice is saved (`panelsFolded`).
@@ -119,9 +119,9 @@ WebSocket, Server-Sent Events, `ReadableStream` or your own transport; partial l
 
 Very large files are loaded time-sliced with progress; only the lines the line limit keeps are parsed. Beyond the line limit a banner offers **Load all n lines** instead of dropping silently.
 
-## Notes, exports and reports
+## Notes, exports and sharing
 
-Attach notes to lines (**N**); export a Markdown report or a single interactive HTML file that contains the log and can still be filtered; exports and reports can redact IP and e-mail addresses, tokens and your own patterns (`redact`). See [Notes and reports](configuration.md#notes-and-reports) and [Redaction](configuration.md#redaction).
+Attach notes to lines (**N**). **Export…** saves lines (`.log`, `.tsv`, JSON), a **notes & bookmarks summary** in Markdown for tickets, or **shares the investigation as one interactive HTML page**: it contains the viewer and the whole log and opens in any browser with your filters, search, notes, marks, watches, time range and selected line – the recipient can keep filtering. Every export can redact IP and e-mail addresses, tokens and your own patterns (`redact`). See [Notes and sharing](configuration.md#notes-and-sharing) and [Redaction](configuration.md#redaction).
 
 ## Comfort
 

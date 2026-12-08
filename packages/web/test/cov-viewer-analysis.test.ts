@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Analyse: span analysis, comparing logs, reports, watches (notifications, heartbeats), charts and state machines.
+// Analyse: span analysis, comparing logs, notes summary and interactive page, watches (notifications, heartbeats), charts and state machines.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG, LOG, actions, answer, cellOf, dlgOpen, dlgTitle, el, labels, menu, msgs, pick, q, rightClick, row, selMsg, sr, tick, toast, viewer, type V } from './cov-viewer-helpers';
 
@@ -119,14 +119,14 @@ describe('compare with another log', () => {
   });
 });
 
-describe('report', () => {
-  it('the report dialog exports Markdown with redaction', async () => {
+describe('notes summary and interactive page', () => {
+  it('the Export dialog saves the notes summary (Markdown) with redaction', async () => {
     const v = await viewer();
     v.setState({ bookmarks: [{ line: 4, color: 'red', note: 'call http://example.org/api' }] });
     await tick();
     const got: any[] = [];
     v.addEventListener('logbuch:export', (e: CustomEvent) => got.push(e.detail));
-    v.showReportDialog();
+    v.showExportDialog('notes');
     const box = q<HTMLInputElement>(v, '.dialog [data-red]');
     box.checked = true;
     box.dispatchEvent(new Event('change'));
@@ -139,37 +139,41 @@ describe('report', () => {
     expect(q(v, '.dialog [data-red-prev]').textContent).toMatch(/NODE/);
     q(v, '.dialog [data-red-reset]').click();
     expect(ta.value).not.toContain('NODE');
-    q(v, '.dialog [data-r="md"]').click();
+    q(v, '.dialog [data-save]').click();
     await tick();
     expect(got[0].mime).toBe('text/markdown');
+    expect(got[0].format).toBe('notes');
+    expect(got[0].filename).toMatch(/^logbuch-notes-.*\.md$/);
     expect(got[0].redacted).toBe(true);
   });
 
-  it('the HTML report fetches the viewer bundle from report-bundle and embeds log and state', async () => {
-    const v = await viewer(LOG, CONFIG, { 'report-bundle': 'https://example.test/logbuch.js' });
+  it('the interactive page fetches the viewer bundle from page-bundle and embeds log and state', async () => {
+    const v = await viewer(LOG, CONFIG, { 'page-bundle': 'https://example.test/logbuch.js' });
     v.setState({ bookmarks: [{ line: 2, color: 'blue', note: 'n' }], anchors: [1] });
     await tick();
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, text: async () => 'console.log("bundle")' })));
-    const d = await v.exportReport('html', { title: 'T', redact: false });
+    const d = await v.exportPage({ title: 'T', redact: false });
     expect(d.mime).toBe('text/html');
+    expect(d.format).toBe('page');
+    expect(d.filename).toMatch(/^logbuch-page-.*\.html$/);
     expect(d.content).toContain('console.log("bundle")');
     expect(d.content).toContain('peer reset connection');
   });
 
   it('a failing bundle download is reported in a toast', async () => {
-    const v = await viewer(LOG, CONFIG, { 'report-bundle': 'https://example.test/missing.js' });
+    const v = await viewer(LOG, CONFIG, { 'page-bundle': 'https://example.test/missing.js' });
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 404, text: async () => '' })));
-    expect(await v.exportReport('html')).toBeNull();
+    expect(await v.exportPage()).toBeNull();
     expect(toast(v)).toMatch(/404/);
   });
 
-  it('the bookmarks section and the ⋯ menu open the report dialog', async () => {
+  it('the bookmarks section menu opens the Export dialog with the notes summary chosen', async () => {
     const v = await viewer();
     v.setState({ bookmarks: [1] });
     await tick();
     rightClick(el(v, 'bmarks'));
-    pick(v, 'Report with notes and bookmarks…');
-    expect(q(v, '.dialog [data-r="html"]')).not.toBeNull();
+    pick(v, 'Export notes and bookmarks…');
+    expect(q<HTMLSelectElement>(v, '.dialog select[data-x="kind"]').value).toBe('notes');
   });
 });
 

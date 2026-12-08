@@ -1,10 +1,10 @@
 /**
- * QA: pure helpers of the web package – formatting, go-to parsing, menus, JSON trees and reports.
+ * QA: pure helpers of the web package – formatting, go-to parsing, menus, JSON trees, notes summary and interactive page.
  */
 import { describe, expect, it } from 'vitest';
 import { addRecent, cleanMenu, esc, fmtMs, friendlyRegexError, hue, isIconText, menuHtml, nextIndex, parseGoTo, plural, short } from '../src/util';
 import { embeddedJson, isNested, jsonTreeHtml } from '../src/jsontree';
-import { htmlReport, markdownReport, type ReportData } from '../src/report';
+import { sharePage, notesMarkdown, type ShareData } from '../src/share';
 
 describe('QA util', () => {
   it('esc escapes HTML specials and stringifies null/undefined as empty', () => {
@@ -141,13 +141,13 @@ describe('QA jsontree', () => {
   });
 });
 
-describe('QA reports', () => {
-  const data = (over: Partial<ReportData> = {}): ReportData => ({
+describe('QA notes summary and interactive page', () => {
+  const data = (over: Partial<ShareData> = {}): ShareData => ({
     title: 'T <1>', generated: '2026-11-13', sources: [], filters: [], totals: { entries: 3, visible: 2, unparsed: 0 }, levels: [], bookmarks: [], watches: [], ...over,
   });
 
   it('markdown without bookmarks, sources, levels or watches', () => {
-    const md = markdownReport(data());
+    const md = notesMarkdown(data());
     expect(md).toContain('_No bookmarks._');
     expect(md).toContain('- Filters: none');
     expect(md).not.toContain('Sources');
@@ -156,14 +156,14 @@ describe('QA reports', () => {
   });
 
   it('markdown escapes pipes and newlines in table cells and fences raw lines with backticks', () => {
-    const md = markdownReport(data({ bookmarks: [{ line: 0, time: 't', level: 'E', message: 'a|b\r\nc', raw: 'x ```` y', note: 'n1\nn2', color: '#f00' }] }));
+    const md = notesMarkdown(data({ bookmarks: [{ line: 0, time: 't', level: 'E', message: 'a|b\r\nc', raw: 'x ```` y', note: 'n1\nn2', color: '#f00' }] }));
     expect(md).toContain('| a\\|b c |');
     expect(md).toContain('> n1\n> n2');
     expect(md).toContain('`````\nx ```` y\n`````');
   });
 
-  it('HTML report escapes title, notes and colours; JSON payload cannot break out of its script', () => {
-    const h = htmlReport(data({ bookmarks: [{ line: 4, time: '', level: 'E', message: '', raw: '<img src=x>', note: '"q"', color: 'red"><script>' }] }),
+  it('the interactive page escapes title, notes and colours; JSON payload cannot break out of its script', () => {
+    const h = sharePage(data({ bookmarks: [{ line: 4, time: '', level: 'E', message: '', raw: '<img src=x>', note: '"q"', color: 'red"><script>' }] }),
       { config: {}, sources: [{ text: '</script><script>alert(1)</script> ' }], state: {} as never }, 'console.log("</SCRIPT>")');
     expect(h).toContain('<title>T &lt;1&gt;</title>');
     expect(h).toContain('line 5');

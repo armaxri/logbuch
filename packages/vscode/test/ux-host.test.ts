@@ -314,12 +314,21 @@ describe('export (save dialog in the host)', () => {
     expect(saveDialogs[0].title).toBe('Export 1 line');
   });
 
-  it('FIXED: a saved report is announced as “Exported n lines” although n counts bookmarks', async () => {
+  it('FIXED: a notes summary is announced with its bookmarks, not as “Exported n lines”', async () => {
     saveTo(Uri.file(path.join(dir, 'r.md')));
     const panel = await openEditor(logFile());
-    await panel.send({ type: 'export', filename: 'logbuch-report-x.md', content: '# r', lines: 3 });
-    expect(saveDialogs[0].title).toBe('Save report (3 bookmarks)');
+    await panel.send({ type: 'export', filename: 'logbuch-notes-x.md', content: '# r', exportFormat: 'notes', lines: 3 });
+    expect(saveDialogs[0].title).toBe('Save notes summary (3 bookmarks)');
     expect(notices('info').at(-1)![1]).not.toMatch(/lines/);
+  });
+
+  it('the interactive page is saved as a page, also under a custom export name, and never mentions dropped lines', async () => {
+    saveTo(Uri.file(path.join(dir, 'p.html')));
+    const panel = await openEditor(logFile());
+    await panel.send({ type: 'export', filename: 'device_page_x.html', content: '<!DOCTYPE html>', exportFormat: 'page', lines: 2, dropped: 5, redacted: true });
+    expect(saveDialogs[0].title).toBe('Save interactive page (redacted)');
+    expect(notices('info').at(-1)![1]).toMatch(/^Saved interactive page \(redacted\) to /);
+    expect(notices('info').at(-1)![1]).not.toMatch(/dropped/);
   });
 
   it('FIXED: a failed write (read-only folder, full disk) is swallowed – no error notification', async () => {

@@ -4,6 +4,26 @@ All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. T
 
 ## [Unreleased]
 
+### Fixed
+
+- Marked rows (Ctrl/⌘ or ⇧ click) were hard to see and lost their selection colour on rows tinted by `highlights` or colour marks (e.g. errors): the tint was an inline background that beat the selection class. Tints are now a CSS variable (`--lb-rowbg`), marked rows get the full selection colour and an accent edge, and hover works on tinted rows too.
+
+### Added
+
+- **Share as an interactive page:** *Export… → Interactive page to share (.html)* – one HTML file with the viewer, the whole log, the configuration and the state (filters, search, bookmarks and notes, marks, watches, time anchors and range). It opens in any browser and now also with the sender's selected line selected and in view (`focus` in the embedded payload). The README presents it as a feature.
+- **Row colours you can define:** *View ▾ › Row colours ▸* shows what colours the rows – a switch for all of them, then your own rules and the configuration's `highlights`, each with its colour, what it matches and how many lines it colours now, each switchable on its own – and **New rule…** adds your own (name, a field or the whole line, pattern, case, colour; *Edit your rules ▸* changes or removes them; *Colour rows with this value (rule)…* in a value's menu starts one). Your rules are tried before the configuration's, kept in the state (`highlights`, `hiddenHighlights`, `rowColors`) and, like watches, can be copied as JSON or saved to the team configuration (`logbuch:save-config` with `kind: 'highlights'`; VS Code and the web app store them). A coloured row's tooltip and accessible description name the rule. `highlights` rules take an optional `name`, and without `field` test the whole line. `LogStore.highlightRules()`, `setRuntimeHighlights()`, `rowHighlight(entry, off?)`.
+- `ExportDetail.format` (`raw`, `shown`, `json`, `notes`, `page`) says what an export is.
+
+### Changed (breaking)
+
+Reports are folded into **Export…** – one place for every file the viewer writes:
+
+- The *Report…* dialog and the ⋯ menu entry are gone. The Export dialog offers *Interactive page to share (.html)* and *Notes & bookmarks summary (.md)* (the former Markdown report) next to the line formats; the *Export…* button in the Bookmarks section and *Export notes and bookmarks…* in the bookmark menus open it with the summary chosen.
+- API: `exportReport('md' | 'html', options)` → `exportNotes(options)` and `exportPage(options)`; `showReportDialog()` → `showExportDialog('notes' | 'page')`.
+- Attribute `report-bundle` → `page-bundle`; feature `report` → `share`.
+- File names `logbuch-report-<stamp>.md|html` → `logbuch-notes-<stamp>.md` and `logbuch-page-<stamp>.html` (`…_notes_…` / `…_page_…` with `export-name`).
+- Strings `report.*` → `share.*`; `toast.reportSaved` → `toast.notesSaved` / `toast.pageSaved`, `toast.reportNoBundle` → `toast.pageNoBundle`; `bookmarks.report*` → `bookmarks.export*`, `menu.bookmarks.report` → `menu.bookmarks.export`, `menu.export.reportMd` / `reportHtml` → `menu.export.notes` / `page`; `report.title`, `report.intro`, `report.markdownInfo`, `report.htmlInfo`, `report.markdown`, `report.html` and `menu.actions.reportHint` are gone. The page's payload script is `#logbuch-page`.
+
 ## [1.1.0]
 
 Feedback from a host application that replaced its own log grid with `<logbuch-viewer>`, and from testing the viewer.

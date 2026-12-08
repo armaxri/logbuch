@@ -194,8 +194,12 @@ export interface FacetDefinition {
   hidden?: boolean;
 }
 
+/** A row colour rule (`highlights`): rows whose field – or whole line – matches get a background. First match wins. */
 export interface HighlightDefinition {
-  field: string;
+  /** Shown in View ▾ › Colour rows; rules added in the viewer always have one. */
+  name?: string;
+  /** Field to test; without one the whole line (`raw`). */
+  field?: string;
   regex: string;
   flags?: string;
   background: string;
@@ -346,8 +350,8 @@ export interface LogbuchConfig {
    */
   detectFormat?: boolean;
   /**
-   * Redaction for exports and reports: matches are replaced (in addition to the built-in patterns for IPs,
-   * e-mail addresses and tokens). When set, redaction is on by default in the export and report dialogs.
+   * Redaction for exports: matches are replaced (in addition to the built-in patterns for IPs,
+   * e-mail addresses and tokens). When set, redaction is on by default in the Export dialog.
    */
   redact?: import('./redact').RedactRule[];
   /** Variant for built-ins (and custom formats) without an explicit setting. Default `emoji`. */

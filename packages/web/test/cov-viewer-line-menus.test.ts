@@ -151,13 +151,13 @@ describe('line menu: line actions', () => {
     expect(q(v, '.dialog [data-save]')).not.toBeNull();
   });
 
-  it('Report (.md) from the menu exports Markdown with the bookmarks', async () => {
+  it('the notes summary (.md) from the menu exports Markdown with the bookmarks', async () => {
     const v = await viewer();
     v.setState({ bookmarks: [{ line: 3, color: 'red', note: 'look here' }] });
     await tick();
     const got: any[] = [];
     v.addEventListener('logbuch:export', (e: CustomEvent) => got.push(e.detail));
-    menu(v, cellOf(v, 0, 'msg'), 'Export / save', 'Report: notes & bookmarks (.md)');
+    menu(v, cellOf(v, 0, 'msg'), 'Export / save', 'Notes & bookmarks summary (.md)');
     await tick();
     expect(got[0].mime).toBe('text/markdown');
     expect(got[0].content).toContain('look here');

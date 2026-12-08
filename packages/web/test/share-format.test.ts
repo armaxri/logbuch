@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { htmlReport, markdownReport, type ReportData } from '../src/report';
+import { sharePage, notesMarkdown, type ShareData } from '../src/share';
 
-const data: ReportData = {
+const data: ShareData = {
   title: 'Night run',
   generated: '2026-11-13 09:00:00 UTC',
   sources: ['gw-01.log'],
@@ -14,9 +14,9 @@ const data: ReportData = {
   watches: [{ name: 'nack', count: 3 }],
 };
 
-describe('reports', () => {
+describe('notes summary and interactive page', () => {
   it('writes markdown with a table, notes as quotes and raw lines in safe fences', () => {
-    const md = markdownReport(data);
+    const md = notesMarkdown(data);
     expect(md).toContain('# Night run');
     expect(md).toContain('| 1 | 5 | 09:12:31.400 | ERROR | i2c \\| nack | first nack after reboot |');
     expect(md).toContain('> first nack\n> after reboot');
@@ -24,9 +24,9 @@ describe('reports', () => {
   });
 
   it('embeds bundle and data so that no </script> can end the script early', () => {
-    const html = htmlReport(data, { config: {}, sources: [{ text: 'a </script><script>alert(1)</script>' }], state: {} }, 'var x = "</script>";');
+    const html = sharePage(data, { config: {}, sources: [{ text: 'a </script><script>alert(1)</script>' }], state: {} }, 'var x = "</script>";');
     expect(html.match(/<\/script>/g)?.length).toBe(3); // bundle, data, init
-    const json = html.match(/<script type="application\/json" id="logbuch-report">(.*?)<\/script>/s)![1];
+    const json = html.match(/<script type="application\/json" id="logbuch-page">(.*?)<\/script>/s)![1];
     expect(JSON.parse(json).sources[0].text).toBe('a </script><script>alert(1)</script>');
     expect(html).toContain('data-line="4"');
     expect(html).toContain('first nack');

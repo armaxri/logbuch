@@ -145,7 +145,7 @@ describe('export while a stream is live', () => {
   it('“Pause incoming lines” and Export are both at the top of the ⋯ menu during a stream (export needs no pause)', async () => {
     const { v } = await live();
     const labels = v.actionsMenu().map((i: any) => i.label).filter(Boolean);
-    expect(labels.slice(0, 3)).toEqual(['Pause incoming lines', 'Export…', 'Report…']);
+    expect(labels.slice(0, 3)).toEqual(['Pause incoming lines', 'Export…', 'Copy & quick export']);
     const quick = v.actionsMenu().find((i: any) => i.label === 'Copy & quick export').submenu.map((i: any) => i.label);
     expect(quick).toContain('Export visible lines (.log)');
   });
@@ -216,20 +216,20 @@ describe('export while a stream is live', () => {
     expect(v.export('raw', 'visible').lines).toBe(3);
   });
 
-  it('the Markdown report works mid-stream and lists bookmarks with notes', async () => {
+  it('the notes summary works mid-stream and lists bookmarks with notes', async () => {
     const { v, sink } = await live();
     sink.lines([at(1, 'a'), at(2, 'broker gone', 'E')]); await flush();
     v.setNote(v.store.entries[1], 'first failure');
     sink.lines([at(3, 'c')]); await flush();
-    const r = await v.exportReport('md');
+    const r = await v.exportNotes();
     expect(r.content).toContain('first failure');
     expect(r.content).toContain('broker gone');
   });
 
-  it('UX-FIXED: the report does not mention lines dropped by the ring buffer (totals look complete)', async () => {
+  it('UX-FIXED: the notes summary does not mention lines dropped by the ring buffer (totals look complete)', async () => {
     const { v, sink } = await live({ ...CONFIG, maxLines: 3 });
     sink.lines(Array.from({ length: 6 }, (_, i) => at(i, `m${i}`))); await flush();
-    const r = await v.exportReport('md');
+    const r = await v.exportNotes();
     expect(r.content).toMatch(/dropped|oldest|incomplete/);
   });
 });

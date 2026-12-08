@@ -19,7 +19,7 @@ Logbuch opens `.log` files as a fast table. It recognises the format, splits eve
 |  |  |
 | --- | --- |
 | **🧭 It understands your log** | JSON Lines, logfmt, syslog, Apache/Nginx, JVM, Python, Rust, klog, logcat – and a format detected from the lines for everything else. |
-| **🔎 Built for investigations** | Facets with live counts, a query language, context lines, a timeline, bookmarks and reports you can hand on. |
+| **🔎 Built for investigations** | Facets with live counts, a query language, context lines, a timeline, bookmarks, notes – and the whole investigation as one HTML page you can send to a colleague. |
 | **📡 Live and large** | Follows growing files (also remote), connects to streams, opens `.gz`, `.zip`, `.tar` and rotated parts directly. |
 | **👥 Shared with your team** | Formats, columns, names for cryptic IDs and saved views live in `logbuch.config.json` in your repository. |
 
@@ -59,7 +59,7 @@ Select several logs in the Explorer → **Logbuch → Open Logs Merged by Time**
 
 ## And everything around it
 
-- **Export and reports:** visible, selected or all lines as raw text, `.tsv` or JSON, optionally redacted; Markdown or interactive HTML reports.
+- **Export and share:** visible, selected or all lines as raw text, `.tsv` or JSON; a Markdown summary of notes and bookmarks; or the interactive page – one HTML file with viewer, log, filters and notes that opens in any browser. Everything optionally redacted.
 - **Keyboard first:** `F8` / `⇧F8` next/previous error, `Ctrl+G` go to line or time, `Ctrl/⌘+F` search.
 - **Configuration with help:** completion and hover docs in `logbuch.config.json`; items you create in the viewer are saved there with one click.
 - **Safe in untrusted folders:** in Restricted Mode logs are shown; workspace decoders and `$ command` streams wait until you trust the folder.
@@ -86,7 +86,7 @@ Always available:
 | Logbuch: Open Workspace Configuration | Create or open `logbuch.config.json` |
 | Logbuch: Use as Default Editor for .log Files / Stop Using as Default Editor | Editor association for `*.log` and `*.log.*` |
 
-While a log is open in Logbuch: **Export…**, **Export Visible Lines…**, **Create Report…**, **Focus Search**, **Compare with File…**, **Next Error / Previous Error**, **Go to Line or Time…**, **Toggle Follow**, **Format Studio…**, **Reopen as Text**, **Open with Rotated Parts**, **Forget Remembered View State**. For streams: **Record Stream to File…** and **Stop Recording**.
+While a log is open in Logbuch: **Export…**, **Export Visible Lines…**, **Share as Interactive Page…**, **Focus Search**, **Compare with File…**, **Next Error / Previous Error**, **Go to Line or Time…**, **Toggle Follow**, **Format Studio…**, **Reopen as Text**, **Open with Rotated Parts**, **Forget Remembered View State**. For streams: **Record Stream to File…** and **Stop Recording**.
 
 ## Keyboard
 

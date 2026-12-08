@@ -18,7 +18,7 @@ Build the extension (`pnpm package:vscode`) and install the `.vsix` (*Extensions
 - Logbuch follows the VS Code colour theme.
 - Line details appear in the **Logbuch → Line details** view in the bottom panel next to the terminal (setting `logbuch.details`: `panel`, `editor` or `off`).
 - Exports open a save dialog.
-- While a Logbuch editor is active (context key `logbuch.active`), the command palette offers **Export Visible Lines**, **Create Report**, **Focus Search** (`Ctrl/⌘ F`), **Compare with File…**, **Next / Previous Error** (`F8` / `⇧F8`), **Go to Line or Time…** (`Ctrl/⌘ G`, also with a line or time as argument), **Toggle Follow** and **Format Studio…**; they act on the active panel (in side-by-side panels on the pane that had the focus).
+- While a Logbuch editor is active (context key `logbuch.active`), the command palette offers **Export Visible Lines**, **Share as Interactive Page**, **Focus Search** (`Ctrl/⌘ F`), **Compare with File…**, **Next / Previous Error** (`F8` / `⇧F8`), **Go to Line or Time…** (`Ctrl/⌘ G`, also with a line or time as argument), **Toggle Follow** and **Format Studio…**; they act on the active panel (in side-by-side panels on the pane that had the focus).
 - Watches with `"notify": true` show notifications.
 
 ## Sharing items with the team

@@ -384,7 +384,7 @@ describe('sidebar buttons', () => {
     expect(v.result.unparsed).toBe(v.result.total);
   });
 
-  it('a bookmark in the sidebar: click and Enter go to the line; the report button', async () => {
+  it('a bookmark in the sidebar: click and Enter go to the line; the export button', async () => {
     const v = await viewer();
     v.setState({ bookmarks: [{ line: 5, color: 'red' }] });
     await tick();
@@ -394,7 +394,7 @@ describe('sidebar buttons', () => {
     q(v, 'li[data-bid]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     expect(v.store.entries.find((e: any) => e.id === v.selected).line).toBe(5);
     press(must(v, '[data-bexport]'));
-    expect(q(v, '.dialog [data-r="md"]')).not.toBeNull();
+    expect(q<HTMLSelectElement>(v, '.dialog select[data-x="kind"]').value).toBe('notes');
   });
 });
 

@@ -7,7 +7,7 @@ import { compare, termMatches } from './query';
 import { formatElapsed, formatTimeAs, formatTimeOfDay, formatTimestamp, isYearless, parseDuration, resolveTimestamp, timeOfDay, zoneOffset, type TimeFormat } from './time';
 import type {
   CompiledFormat, FacetResult, FacetValue, FormatDefinition, LineRecord, LogbuchConfig, LogEntry,
-  DisplayMode, QueryResult, QueryState, QueryTerm, Variant, WatchDefinition,
+  DisplayMode, HighlightDefinition, QueryResult, QueryState, QueryTerm, Variant, WatchDefinition,
 } from './types';
 
 export interface LogStoreOptions {
@@ -106,6 +106,12 @@ const TIME_PARTS = new Set(['time.date', 'time.clock']);
  * Holds parsed entries. Feed it lines with `append`, read it with `query`.
  * Framework-free; usable in browsers, workers and Node.
  */
+/**
+ * A row colour rule as the viewer lists it: your own rules (added at runtime, `own: true`, tried first), then the
+ * configuration's `highlights`. `key` identifies it for switching it off: `own:<name>`, or `<field>=<regex>`.
+ */
+export interface HighlightRule { key: string; name?: string; field?: string; regex: string; flags?: string; background: string; own: boolean }
+
 export class LogStore {
   compiled!: CompiledConfig;
   entries: LogEntry[] = [];
@@ -1116,12 +1122,59 @@ export class LogStore {
 
 
   rowBackground(entry: LogEntry): string {
-    for (const h of this.compiled.highlights) {
-      const v = entry.fields[h.field];
-      if (v != null && h.re.test(v)) return h.background;
-    }
-    return '';
+    return this.rowHighlight(entry)?.background ?? '';
   }
+
+  /** Row colour rules added at runtime (tried before the configuration's `highlights`). */
+  get runtimeHighlights(): HighlightDefinition[] { return this.ownHighlights.map((h) => ({ ...h.def })); }
+
+  /** Replace the row colour rules added at runtime; invalid regular expressions are left out. */
+  setRuntimeHighlights(defs: HighlightDefinition[]): void {
+    this.ownHighlights = [];
+    for (const def of defs) {
+      const flags = (def.flags ?? '').replace(/[gy]/g, '');
+      try { this.ownHighlights.push({ def: { ...def }, re: new RegExp(def.regex, flags), flags }); } catch { /* skipped */ }
+    }
+  }
+
+  /** All row colour rules in the order they are tried (first match wins): runtime rules, then `highlights`. */
+  highlightRules(): HighlightRule[] {
+    return this.highlightList().map(({ rule }) => rule);
+  }
+
+  /** The first row colour rule that colours this row, if any – rules whose key is in `off` are skipped. */
+  rowHighlight(entry: LogEntry, off?: ReadonlySet<string>): HighlightRule | undefined {
+    for (const { rule, re } of this.highlightList()) {
+      if (off?.has(rule.key) || !this.ruleMatches(entry, rule.field, re)) continue;
+      return rule;
+    }
+    return undefined;
+  }
+
+  /**
+   * Does a row colour pattern match this entry? With a field: its value as logged or as shown (`0x21` and
+   * `0x21 · mqtt` both match `mqtt`); without one: the whole line.
+   */
+  ruleMatches(entry: LogEntry, field: string | undefined, re: RegExp): boolean {
+    if (!field) return re.test(entry.raw);
+    const v = entry.fields[field];
+    if (v == null) return false;
+    if (re.test(v)) return true;
+    const shown = this.display(entry, field, v);
+    return shown !== v && re.test(shown);
+  }
+
+  private highlightList(): { rule: HighlightRule; re: RegExp }[] {
+    if (this.hlCache && this.hlCache.compiled === this.compiled && this.hlCache.own === this.ownHighlights) return this.hlCache.list;
+    const list = [
+      ...this.ownHighlights.map(({ def, re, flags }) => ({ re, rule: { key: `own:${def.name ?? def.regex}`, ...(def.name ? { name: def.name } : {}), ...(def.field ? { field: def.field } : {}), regex: def.regex, ...(flags ? { flags } : {}), background: def.background, own: true } })),
+      ...this.compiled.highlights.map((h) => ({ re: h.re, rule: { key: `${h.field ?? ''}=${h.re.source}`, ...(h.name ? { name: h.name } : {}), ...(h.field ? { field: h.field } : {}), regex: h.re.source, ...(h.flags ? { flags: h.flags } : {}), background: h.background, own: false } })),
+    ];
+    this.hlCache = { compiled: this.compiled, own: this.ownHighlights, list };
+    return list;
+  }
+  private ownHighlights: { def: HighlightDefinition; re: RegExp; flags: string }[] = [];
+  private hlCache: { compiled: unknown; own: unknown; list: { rule: HighlightRule; re: RegExp }[] } | null = null;
 
   /** Initial exclusions from `defaultFilters`. */
   defaultExcluded(): Record<string, Set<string>> {

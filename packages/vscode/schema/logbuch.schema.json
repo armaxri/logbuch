@@ -734,14 +734,17 @@
       "items": {
         "type": "object",
         "required": [
-          "field",
           "regex",
           "background"
         ],
         "properties": {
+          "name": {
+            "type": "string",
+            "markdownDescription": "Shown in *View ▾ › Row colours*; rules saved from the viewer have one."
+          },
           "field": {
             "type": "string",
-            "markdownDescription": "Field to test."
+            "markdownDescription": "Field to test; without one the whole line."
           },
           "regex": {
             "type": "string",
@@ -757,7 +760,7 @@
           }
         }
       },
-      "markdownDescription": "Colour lines whose field matches a regex: `{ \"field\": \"msg\", \"regex\": \"timeout\", \"background\": \"#5a1d1d\" }`."
+      "markdownDescription": "Row colours: lines whose field (or whole line) matches a regex get a background; the first matching rule wins. `{ \"name\": \"timeouts\", \"field\": \"msg\", \"regex\": \"timeout\", \"background\": \"#ff6b6b33\" }`. Rules added in *View ▾ › Row colours* are tried first."
     },
     "defaultFilters": {
       "type": "object",
@@ -1137,7 +1140,7 @@
     },
     "redact": {
       "type": "array",
-      "markdownDescription": "Redaction for exports and reports: every match is replaced – in exported lines, the Markdown report and the log embedded in the interactive HTML report. Added to the built-in patterns (IP and e-mail addresses, tokens, `password=…`); when set, redaction is on by default in the export and report dialogs.",
+      "markdownDescription": "Redaction for exports: every match is replaced – in exported lines, the notes summary and the log embedded in the interactive page. Added to the built-in patterns (IP and e-mail addresses, tokens, `password=…`); when set, redaction is on by default in the Export dialog.",
       "items": {
         "type": "object",
         "required": [

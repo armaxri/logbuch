@@ -8,7 +8,7 @@ export { isSafeColor, safeColor } from './color';
 export { tryFormat, displayValue, valueMeta, fillTemplate, parseLogfmt, flattenJson } from './match';
 export type { ValueResolver } from './match';
 export { LogStore, buildSearch } from './store';
-export type { LogStoreOptions, LogSourceText, LogInput, LoadSummary, WatchStatus, SpanStats, WatchAbsence } from './store';
+export type { LogStoreOptions, LogSourceText, LogInput, LoadSummary, WatchStatus, SpanStats, WatchAbsence, HighlightRule } from './store';
 export { parseQuery, querySearch, termMatches, aliasOf, compare, flattenTerms, parseQueryTime, queryEffect } from './query';
 export type { ParsedQuery, ParseQueryOptions, QueryEffect } from './query';
 export { normalizePattern, patternOf, countPatterns, comparePatterns } from './patterns';

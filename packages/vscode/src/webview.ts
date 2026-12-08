@@ -67,8 +67,8 @@ function wire(viewer: LogbuchViewer, pane?: string) {
   viewer.setAttribute('theme', theme);
   // watch notifications are shown by VS Code itself
   viewer.setAttribute('notify', 'host');
-  // interactive HTML reports embed the standalone viewer
-  if (document.body.dataset.bundle) viewer.setAttribute('report-bundle', document.body.dataset.bundle);
+  // the interactive page (Export) embeds the standalone viewer
+  if (document.body.dataset.bundle) viewer.setAttribute('page-bundle', document.body.dataset.bundle);
   if (pane) viewer.addEventListener('focusin', () => { focusedPane = pane; });
   const send = (msg: Record<string, unknown>) => vscode.postMessage(pane ? { ...msg, pane } : msg);
   viewer.addEventListener('logbuch:open-source', (ev) => {
@@ -85,7 +85,7 @@ function wire(viewer: LogbuchViewer, pane?: string) {
     const d = (ev as CustomEvent<ExportDetail>).detail;
     // honest exports: lines dropped by the line limit (or not read from a large file) are not in the content
     const dropped = viewer.store.dropped + (skippedOnLoad.get(viewer) ?? 0);
-    send({ type: 'export', filename: d.filename, content: d.content, lines: d.lines, redacted: !!d.redacted, dropped, maxLines: viewer.store.maxLines });
+    send({ type: 'export', filename: d.filename, content: d.content, exportFormat: d.format, lines: d.lines, redacted: !!d.redacted, dropped, maxLines: viewer.store.maxLines });
   });
   viewer.addEventListener('logbuch:pick-compare', (ev) => { ev.preventDefault(); send({ type: 'pickCompare' }); });
   viewer.addEventListener('logbuch:pick-files', (ev) => { ev.preventDefault(); send({ type: 'pickFiles' }); });
@@ -179,7 +179,7 @@ function runCommand(v: LogbuchViewer, name: string, text?: string, m: { scope?: 
   switch (name) {
     case 'exportVisible': v.export('raw', 'visible'); break;
     case 'export': v.export(m.kind ?? 'raw', m.scope ?? 'visible', { redact: !!m.redact }); break;
-    case 'report': v.showReportDialog(); break;
+    case 'sharePage': v.showExportDialog('page'); break;
     case 'focusSearch': v.focusSearch(); break;
     case 'nextError': v.jumpLevel('error', 1); break;
     case 'previousError': v.jumpLevel('error', -1); break;

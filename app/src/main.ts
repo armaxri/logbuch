@@ -114,7 +114,7 @@ function upsert<T extends { name?: string; id?: string }>(list: T[] | undefined,
 
 viewer.setAttribute('config-save', 'the browser configuration');
 viewer.addEventListener('logbuch:save-config', (ev) => {
-  const { kind, item } = (ev as CustomEvent<{ kind: 'watches' | 'metrics' | 'stateMachines'; item: { name: string } }>).detail;
+  const { kind, item } = (ev as CustomEvent<{ kind: 'watches' | 'metrics' | 'stateMachines' | 'highlights'; item: { name: string } }>).detail;
   appConfig = { ...appConfig, [kind]: upsert(appConfig[kind] as { name: string }[] | undefined, item) };
   storeConfig(appConfig); applyConfig();
   say(`Saved to the browser configuration`);

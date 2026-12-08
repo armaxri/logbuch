@@ -5,7 +5,7 @@ type N = { count: number };
 const count = (n: number, one: string, many: string, h: TextHelpers) => `${h.n(n)} ${n === 1 ? one : many}`;
 const lines = (n: number, h: TextHelpers) => count(n, 'line', 'lines', h);
 
-/** Texts of the parts around the table: dialogs, format studio, timeline, charts, state lanes, split view, reports. */
+/** Texts of the parts around the table: dialogs, format studio, timeline, charts, state lanes, split view, shared exports (notes summary, interactive page). */
 export const PARTS_STRINGS = {
   // durations (`digits`: exactly that many decimals)
   'unit.ms': ({ n }: { n: number }, h: TextHelpers) => `${h.n(n)} ms`,
@@ -155,26 +155,26 @@ export const PARTS_STRINGS = {
   'split.undoTitle': 'Bring the pane back',
   'split.undoClose': ({ name }: { name: string }) => `Undo close “${name}”`,
 
-  // reports (Markdown and HTML files)
-  'report.generated': 'Generated',
-  'report.sources': 'Sources',
-  'report.filters': 'Filters',
-  'report.none': 'none',
-  'report.incomplete': 'Incomplete',
-  'report.levels': 'Levels',
-  'report.levelsVisible': 'Levels (visible)',
-  'report.watches': 'Watches',
-  'report.mdLines': ({ entries, visible, unparsed }: { entries: number; visible: number; unparsed: number }, h: TextHelpers) =>
+  // notes summary (.md) and interactive page (.html)
+  'share.generated': 'Generated',
+  'share.sources': 'Sources',
+  'share.filters': 'Filters',
+  'share.none': 'none',
+  'share.incomplete': 'Incomplete',
+  'share.levels': 'Levels',
+  'share.levelsVisible': 'Levels (visible)',
+  'share.watches': 'Watches',
+  'share.mdLines': ({ entries, visible, unparsed }: { entries: number; visible: number; unparsed: number }, h: TextHelpers) =>
     `Lines: ${h.n(entries)} (${h.n(visible)} visible with the filters below${unparsed ? `, ${h.n(unparsed)} unparsed` : ''})`,
-  'report.htmlLines': ({ entries, visible }: { entries: number; visible: number }, h: TextHelpers) => `Lines **${h.n(entries)}** · visible **${h.n(visible)}**`,
-  'report.notesHeading': ({ count }: N, h: TextHelpers) => `Notes and bookmarks (${h.n(count)})`,
-  'report.noBookmarks': 'No bookmarks.',
-  'report.colLine': 'Line',
-  'report.colTime': 'Time',
-  'report.colLevel': 'Level',
-  'report.colMessage': 'Message',
-  'report.colNote': 'Note',
-  'report.bookmarkHeading': ({ index, line }: { index: number; line: number }) => `${index}. Line ${line}`,
-  'report.showLine': 'Show this line',
-  'report.lineFallback': ({ line }: { line: number }) => `line ${line}`,
+  'share.htmlLines': ({ entries, visible }: { entries: number; visible: number }, h: TextHelpers) => `Lines **${h.n(entries)}** · visible **${h.n(visible)}**`,
+  'share.notesHeading': ({ count }: N, h: TextHelpers) => `Notes and bookmarks (${h.n(count)})`,
+  'share.noBookmarks': 'No bookmarks.',
+  'share.colLine': 'Line',
+  'share.colTime': 'Time',
+  'share.colLevel': 'Level',
+  'share.colMessage': 'Message',
+  'share.colNote': 'Note',
+  'share.bookmarkHeading': ({ index, line }: { index: number; line: number }) => `${index}. Line ${line}`,
+  'share.showLine': 'Show this line',
+  'share.lineFallback': ({ line }: { line: number }) => `line ${line}`,
 } satisfies StringTable;

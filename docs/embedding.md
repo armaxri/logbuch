@@ -51,19 +51,19 @@ Several logs side by side: `<logbuch-split>` shows several logs as tabs, columns
 | `no-builtins` | Start without the built-in formats (read when the element is created). |
 | `theme="auto\|light\|dark"` | Colour theme; `auto` follows the operating system. |
 | `no-theme-toggle` | Hide the theme toggle (e.g. when the host sets the theme, as VS Code does). The host owns the theme then: it is neither saved in nor restored from the UI state (`persist-key`). Set the theme with the `theme` attribute or `viewer.theme`. |
-| `landmark="main\|region"` | The viewer is no landmark by default – the page owns its `<main>`. `main`: the table area is the page's main landmark (a page that is only the viewer; the VS Code extension and interactive reports use it); `region`: a region named by `aria-label` on the element or the string `landmark.label` (“Log”). |
+| `landmark="main\|region"` | The viewer is no landmark by default – the page owns its `<main>`. `main`: the table area is the page's main landmark (a page that is only the viewer; the VS Code extension and the interactive page use it); `region`: a region named by `aria-label` on the element or the string `landmark.label` (“Log”). |
 | `heading-level="2"` | The titles of the sidebar sections and the empty view become headings of this level (`role="heading"`, `aria-level`). Without it they are plain labels, so the viewer does not break the page's heading order. The web app uses `2`. |
 | `sidebar="left\|right\|hidden"` | Position of the filter sidebar. |
 | `detail="panel\|none"` | Line details below the table, or none (listen to `logbuch:detail` to show them elsewhere). |
 | `persist-key="…"` | Remember the UI state (filters, columns, bookmarks, anchors …) under this key – in `localStorage` (`logbuch:<key>`), or in `viewer.storage` when the host sets one; changing it switches to the state of the new key. |
-| `export-name="device-a_serial"` | Name of exported files: `device-a_serial_filtered_<stamp>.log` (visible lines), `…_all_…`, `…_selected_…`, `…_report_…`. Without it: `logbuch-visible-<stamp>.log` etc. |
+| `export-name="device-a_serial"` | Name of exported files: `device-a_serial_filtered_<stamp>.log` (visible lines), `…_all_…`, `…_selected_…`, `…_page_…` (interactive page), `…_notes_…` (notes summary). Without it: `logbuch-visible-<stamp>.log` etc. |
 | `compact-columns` | Kept for compatibility: every viewer narrower than 760 px now starts with time, level, message and origin. |
 | `log-name="gateway.log"` | Name of the log, used to name a detected format (“Detected – gateway.log”). |
 | `no-drop` | Do not open files dropped onto the viewer. |
 | `no-paste` | Do not open pasted text as a log (Ctrl/⌘ V outside the viewer's text fields). |
 | `no-detect` | Do not detect a format when most lines match none (see `detectFormat`). |
 | `notify="host"` | Watch notifications are only dispatched (`logbuch:watch`), not shown as cards – the host shows them. |
-| `report-bundle="…/logbuch.bundle.js"` | URL of the standalone script embedded into interactive HTML reports – the ES module or the IIFE (needed with bundlers; the standalone files find themselves). |
+| `page-bundle="…/logbuch.bundle.js"` | URL of the standalone script embedded into the interactive page (Export) – the ES module or the IIFE (needed with bundlers; the standalone files find themselves). |
 | `config-save="logbuch.config.json"` | Offer **Save to …** for watches, charts and state machines (dispatches `logbuch:save-config`). |
 
 `<logbuch-split>` has its own attributes (`layout`, `nosync`), see [Several logs side by side](configuration.md#several-logs-side-by-side).
@@ -95,7 +95,7 @@ All events bubble and cross the shadow root (`composed`), except `logbuch:status
 | `logbuch:loaded` | `LoadSummary`: `{ lines, unparsed, formats: { [id]: n }, dropped, filtered, ms }` | A load finished (`load`, `loadSources`, `loadFiles`, drop, paste): lines, lines no format matched, lines per format, older lines dropped by the line limit, lines the input filter dropped. `load()` resolves with the same object. |
 | `logbuch:progress` | `{ done, total }` | A large `load()` is parsed in slices (lines done of all) – for a progress display outside the viewer. |
 | `logbuch:pause` | `{ paused, held }` | Pause was switched on or off (`held`: lines held back). |
-| `logbuch:export` | `{ filename, mime, content, lines, redacted?, dropped?, held?, heldBack?, from?, to?, snapshotAt }` – cancelable (`dropped`: older lines the line limit removed; `held` / `heldBack`: lines held back by Pause that are / are not in the content; `from` / `to`: time of the first / last line) | An export or report is ready; `preventDefault()` to save it yourself instead of downloading. |
+| `logbuch:export` | `{ filename, mime, content, format, lines, redacted?, dropped?, held?, heldBack?, from?, to?, snapshotAt }` – cancelable (`format`: `raw`, `shown`, `json`, `page` or `notes`; `lines`: exported lines, for `page` / `notes` the bookmarks; `dropped`: older lines the line limit removed; `held` / `heldBack`: lines held back by Pause that are / are not in the content; `from` / `to`: time of the first / last line) | An export is ready; `preventDefault()` to save it yourself instead of downloading. |
 | `logbuch:state` | `ViewerState` | The UI state changed (debounced) – store it and pass it to `setState` later. |
 | `logbuch:watch` | `{ watch, line, entry, notify, ratePerMinute, absent?, silentMs? }` | A watch matched a line, or a heartbeat watch misses its line. |
 | `logbuch:pick-compare` | – cancelable | *Compare with log…* was chosen; cancel it and call `compareWith(text, name)` where file inputs do not work. |
@@ -109,7 +109,7 @@ All events bubble and cross the shadow root (`composed`), except `logbuch:status
 
 ## Methods and properties
 
-`load(text)` (resolves with a `LoadSummary`), `appendLines(lines)`, `loadSources([{ name, text }])`, `loadFiles(files)`, `loadSummary`, `inputFilter`, `setSourceStatus(status, detail)`, `connect(source, { origin, keepOthers: true })`, `compareWith(text)`, `pickFiles()`, `addWatch({ name, regex })`, `saveView(name)`, `applyView(view)`, `getState()` / `setState(state)`, `loadConfig(url)`, `export(kind, scope, { redact, minutes, held, header })` (scopes `visible`, `selected`, `all`, `range` – visible lines in the time range –, `last` – the last `minutes` of the log –, `since` – from the selected line on), `exportReport(kind, { redact })`, `showExportDialog()`, `showReportDialog()`, `showShortcuts()`, `setPaused(on)` / `paused` / `live`, `setContext(n)`, `focusSearch()`, `setFollow(on?)`, `goTo(lineOrTime)` (also `+30s`, `-5m` from the selected line), `jumpLevel('error' | 'warn', 1 | -1)`, `formatStudio()`, `copyItem(kind, item)`, `saveItemToConfig(kind, item)`.
+`load(text)` (resolves with a `LoadSummary`), `appendLines(lines)`, `loadSources([{ name, text }])`, `loadFiles(files)`, `loadSummary`, `inputFilter`, `setSourceStatus(status, detail)`, `connect(source, { origin, keepOthers: true })`, `compareWith(text)`, `pickFiles()`, `addWatch({ name, regex })`, `saveView(name)`, `applyView(view)`, `getState()` / `setState(state)`, `loadConfig(url)`, `export(kind, scope, { redact, minutes, held, header })` (scopes `visible`, `selected`, `all`, `range` – visible lines in the time range –, `last` – the last `minutes` of the log –, `since` – from the selected line on), `exportPage({ redact, title, bundle })` (the interactive page), `exportNotes({ redact, title })` (the Markdown summary), `showExportDialog(format?, scope?)`, `showShortcuts()`, `setPaused(on)` / `paused` / `live`, `setContext(n)`, `focusSearch()`, `setFollow(on?)`, `goTo(lineOrTime)` (also `+30s`, `-5m` from the selected line), `jumpLevel('error' | 'warn', 1 | -1)`, `formatStudio()`, `copyItem(kind, item)`, `saveItemToConfig(kind, item)`.
 
 The line details panel below the table stays folded until a line is selected (▴ Expand opens it anyway). Show line details somewhere else: set `viewer.detail = 'none'` (or `<logbuch-viewer detail="none">`) and listen to `logbuch:detail`.
 
@@ -175,7 +175,7 @@ viewer.locale = 'de-DE';
 
 ### Features
 
-`viewer.features = { … }` switches parts off – they disappear from the toolbar, menus, sidebar, keyboard shortcuts and help: `detectFormat`, `formatStudio`, `formatSelector`, `watches`, `charts`, `stateMachines`, `spans`, `compare`, `paste`, `configSave`, `themeToggle`, `timeline`, `bookmarks`, `dropFiles`, `openFiles`, `anchors`, `views`, `report`, `clockOffsets` (all on by default, `DEFAULT_FEATURES`). The `no-*` attributes still work.
+`viewer.features = { … }` switches parts off – they disappear from the toolbar, menus, sidebar, keyboard shortcuts and help: `detectFormat`, `formatStudio`, `formatSelector`, `watches`, `charts`, `stateMachines`, `spans`, `compare`, `paste`, `configSave`, `themeToggle`, `timeline`, `bookmarks`, `dropFiles`, `openFiles`, `anchors`, `views`, `share` (interactive page and notes summary in Export), `clockOffsets` (all on by default, `DEFAULT_FEATURES`). The `no-*` attributes still work.
 
 ### Keyboard
 
@@ -236,11 +236,11 @@ Copy the files byte-identical (no reformatting, no line-ending conversion), so t
 
 The bundle exports the whole API of `@logbuch/web`, `@logbuch/core` and `@logbuch/formats` (`LogbuchViewer`, `LogbuchSplit`, `registerDerive`, `registerTransform`, `registerDecoder`, `TRANSFORMS`, `DECODERS`, `BUILTIN_FORMATS`, …); its types are `@logbuch/web`'s (`import … from '@logbuch/web/bundle'` resolves to the same file).
 
-**It fetches nothing by itself at runtime** – no CDN, no web fonts, no workers, no dynamic `import()`. `fetch` is used only for URLs the host configures: the `src` and `config-src` attributes (and `loadConfig(url)`), the `valuesFrom` files of a configuration loaded from a URL (resolved relative to it), and the `report-bundle` attribute. Live connections are opened only by `connect()` / the `ws` attribute.
+**It fetches nothing by itself at runtime** – no CDN, no web fonts, no workers, no dynamic `import()`. `fetch` is used only for URLs the host configures: the `src` and `config-src` attributes (and `loadConfig(url)`), the `valuesFrom` files of a configuration loaded from a URL (resolved relative to it), and the `page-bundle` attribute. Live connections are opened only by `connect()` / the `ws` attribute.
 
-Interactive HTML reports embed the script that runs the page: the ES module knows its own URL (`import.meta.url`) and is embedded as an inline `<script type="module">`, which also runs from a report opened as a `file://` – one copied file is enough. Only with a bundler (the module is then part of your own bundle) point `report-bundle` at a copy of `logbuch.bundle.js` (or `logbuch.iife.js`). Markdown reports and all exports need nothing.
+The interactive page embeds the script that runs it: the ES module knows its own URL (`import.meta.url`) and is embedded as an inline `<script type="module">`, which also runs from a page opened as a `file://` – one copied file is enough. Only with a bundler (the module is then part of your own bundle) point `page-bundle` at a copy of `logbuch.bundle.js` (or `logbuch.iife.js`). The notes summary and all other exports need nothing.
 
-**Classic script instead of a module:** `<script src="../vendor/logbuch/logbuch.iife.js"></script>` (also `node_modules/@logbuch/web/dist/`, with a `.map`) defines the elements as well and exposes the same API on the global `Logbuch` (`Logbuch.registerTransform(…)`). It also finds itself for interactive reports.
+**Classic script instead of a module:** `<script src="../vendor/logbuch/logbuch.iife.js"></script>` (also `node_modules/@logbuch/web/dist/`, with a `.map`) defines the elements as well and exposes the same API on the global `Logbuch` (`Logbuch.registerTransform(…)`). It also finds itself for the interactive page.
 
 ## Browser support
 
