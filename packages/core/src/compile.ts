@@ -224,7 +224,7 @@ export interface CompiledConfig {
   formats: CompiledFormat[];
   levels: LevelDefinition[];
   levelOrder: string[];
-  highlights: { field: string; re: RegExp; background: string }[];
+  highlights: { name?: string; field?: string; re: RegExp; flags: string; background: string }[];
   maxLines: number;
   sourceTimeZone: string;
   year: number;
@@ -319,7 +319,7 @@ export function compileConfig(config: LogbuchConfig, builtins: FormatDefinition[
     formats,
     levels,
     levelOrder: levels.map((l) => l.id),
-    highlights: (config.highlights ?? []).map((h) => ({ field: h.field, re: new RegExp(h.regex, (h.flags ?? '').replace(/[gy]/g, '')), background: h.background })),
+    highlights: (config.highlights ?? []).map((h) => { const flags = (h.flags ?? '').replace(/[gy]/g, ''); return { ...(h.name ? { name: h.name } : {}), ...(h.field ? { field: h.field } : {}), re: new RegExp(h.regex, flags), flags, background: h.background }; }),
     maxLines: config.maxLines ?? 200_000,
     sourceTimeZone: config.time?.sourceTimeZone ?? 'UTC',
     year: config.time?.year ?? new Date().getFullYear(),

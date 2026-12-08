@@ -321,6 +321,7 @@ const CONFIG_LISTS = {
   watches: { id: 'name', label: 'watch' },
   metrics: { id: 'name', label: 'chart' },
   stateMachines: { id: 'name', label: 'state machine' },
+  highlights: { id: 'name', label: 'row colour rule' },
 } as const;
 type ConfigList = keyof typeof CONFIG_LISTS;
 

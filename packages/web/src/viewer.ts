@@ -2,7 +2,7 @@ import {
   LogStore, BUILTIN_REDACTIONS, compileRedactions, type CompiledRedaction, redactJson, redactRulesFromText, redactRulesToText, type RedactRule, collectMetrics, collectStates, compileMachine, type CompiledMachine, decodeFiles, groupRotated, type InputFile, compileMetric, comparePatterns, connectSource, fillTemplate, flattenTerms, formatOffset, formatTimestamp, inferFormat, TIME_FORMATS, type TimeFormat, dayOf, queryEffect, querySearch, levelAlias, parseDuration, parseQueryTime, type ParsedQuery, parseQuery, resolveExternalMappings, suggestMetrics, webSocketSource,
   type CompiledMetric, type MetricDefinition, type StateMachineDefinition, stateOf,
   type ColumnDefinition, type FormatDefinition, type LogEntry, type LogSource, type LogSourceText, type LogbuchConfig,
-  type BadgeStyle, type DisplayMode, type PatternDiff, type QueryResult, type QueryState, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition,
+  type BadgeStyle, type DisplayMode, type PatternDiff, type QueryResult, type QueryState, type SourceStatus, type Variant, type ViewDefinition, type WatchDefinition, type HighlightDefinition, type HighlightRule,
   type LineRecord, type LogInput, type ValueResolver, type InputFilter, type LoadSummary, isSafeColor, safeColor,
 } from '@logbuch/core';
 import { BUILTIN_FORMATS, withDefaults } from '@logbuch/formats';
@@ -110,7 +110,7 @@ export type ExportFormat = ExportKind | 'notes' | 'page';
 /** `range`: visible lines in the time range · `last`: visible lines of the last minutes · `since`: from the selected line on. */
 export type ExportScope = 'visible' | 'selected' | 'all' | 'range' | 'last' | 'since';
 /** Configuration keys of items that can be saved to the team configuration from the UI. */
-export type ConfigItemKind = 'watches' | 'metrics' | 'stateMachines';
+export type ConfigItemKind = 'watches' | 'metrics' | 'stateMachines' | 'highlights';
 /** Serializable description of an entry, sent with `logbuch:detail` (e.g. to show it elsewhere). */
 export interface EntryDetail {
   line: number;
@@ -206,6 +206,8 @@ export interface ViewerState {
   rowColors?: boolean;
   /** `highlights` rules switched off one by one (`field=regex`, see `HighlightRule.key`); the next matching rule colours the row. */
   hiddenHighlights?: string[];
+  /** Row colour rules added in the viewer (View ▾ › Row colours › New rule…); tried before the configuration's. */
+  highlights?: HighlightDefinition[];
   /** Consecutive lines with the same message pattern are collapsed into one row (× n). */
   collapseRepeats?: boolean;
   timeline?: boolean;
@@ -1180,6 +1182,7 @@ export class LogbuchViewer extends HTMLElement {
       }),
       marks: this.marks.length ? [...this.marks] : undefined,
       watches: this.store.runtimeWatches.length ? this.store.runtimeWatches : undefined,
+      highlights: this.store.runtimeHighlights.length ? this.store.runtimeHighlights : undefined,
       views: this.savedViews.length ? [...this.savedViews] : undefined,
       // with the theme toggle off the host owns the theme: it is not part of the user's state
       theme: this.themeMode === 'auto' || !this.has('themeToggle') ? undefined : this.themeMode,
@@ -1232,6 +1235,7 @@ export class LogbuchViewer extends HTMLElement {
     this.showGaps = st.gaps !== false;
     this.showRowColors = st.rowColors !== false;
     this.hiddenHighlights = new Set(st.hiddenHighlights ?? []);
+    this.store.setRuntimeHighlights(st.highlights ?? []);
     this.collapseRepeats = !!st.collapseRepeats;
     this.showTimeline = st.timeline !== false;
     this.querySyntax = st.querySyntax !== false;
@@ -4484,7 +4488,7 @@ export class LogbuchViewer extends HTMLElement {
       const hlRule = this.showRowColors && !e.unparsed ? this.store.rowHighlight(e, this.hiddenHighlights) : undefined;
       const mark = this.markOf(e);
       const bg = mark ?? (hlRule ? safeColor(hlRule.background, '') : '');
-      const hlDesc = !mark && bg && hlRule ? t.t('row.highlight', { field: hlRule.field, regex: hlRule.regex }) : '';
+      const hlDesc = !mark && bg && hlRule ? t.t('row.highlight', { rule: this.ruleText(hlRule) }) : '';
       const w = this.store.watchOf(e);
       const stripes = [bm ? `inset 4px 0 0 ${colorVar(bm)}` : '', w ? `inset ${bm ? 7 : 3}px 0 0 ${watchColor(w.color)}` : ''].filter(Boolean);
       if (stripes.length && isMatch) stripes.push(`inset ${bm && w ? 10 : 7}px 0 0 var(--lb-hl)`);
@@ -5470,6 +5474,7 @@ export class LogbuchViewer extends HTMLElement {
       ...(this.has('charts') && field !== 'msg' && /^-?\d+(?:[.,]\d+)?\s*\S{0,3}$/.test(value) ? [{ label: t.t('menu.value.chart', { field: this.fieldLabel(field) }), action: () => this.editMetric(undefined, { name: field, field, regex: '(-?\\d+(?:[.,]\\d+)?)', by: this.defaultSplit() }) }] : []),
       ...this.when('watches', [{ label: t.t('menu.value.watch'), action: () => this.editWatch(undefined, { name: `${this.fieldLabel(field)}=${short(shown, 18)}`, field, regex: `^${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$` }) }]),
       this.colorMenu(t.t('menu.value.mark'), mark?.color, (c) => (c ? this.addMark(field, value, c) : this.removeMark(field, value)), t.t('menu.removeMark')),
+      { label: t.t('menu.value.colourRule'), action: () => this.editHighlight(undefined, { name: `${this.fieldLabel(field)}=${short(shown, 18)}`, field, regex: `^${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$` }) },
       ...(location && e.fields.file ? [{ label: t.t('menu.value.openSource'), hint: t.t('menu.hint.doubleClick'), action: () => this.openSource(e) }] : []),
     ];
   }
@@ -6641,32 +6646,111 @@ export class LogbuchViewer extends HTMLElement {
     ];
   }
 
+  /** “level matches /^ERROR$/”, with the rule's name in front when it has one. */
+  private ruleText(r: HighlightRule | HighlightDefinition): string {
+    const what = this.i18n.t('menu.rowColors.rule', { field: r.field ? r.field : this.i18n.t('menu.rowColors.line'), regex: r.regex + (r.flags?.includes('i') ? 'i' : '') });
+    return r.name ? `“${r.name}” – ${what}` : what;
+  }
+
   /**
-   * View ▾ › Colour rows ▸: the master switch, then every `highlights` rule – its colour, what it matches and how many
-   * lines it colours now – switchable one by one.
+   * View ▾ › Row colours ▸: the master switch, your own rules (tried first) and the configuration's `highlights` –
+   * each with its colour, what it matches and how many lines it colours now, switchable one by one –, then New rule…
+   * and Edit your rules ▸.
    */
   private rowColorsMenu(): MenuItem {
     const t = this.i18n, rules = this.store.highlightRules();
     const on = rules.filter((r) => !this.hiddenHighlights.has(r.key)).length;
     const counts = this.highlightCounts();
     const redraw = () => { this.renderRows(); this.stateChanged(); };
+    const item = (r: HighlightRule): MenuItem => ({
+      label: r.name ?? this.ruleText(r),
+      swatch: opaque(safeColor(r.background, 'transparent')),
+      hint: t.t('menu.rowColors.lines', { count: counts.get(r.key) ?? 0 }),
+      checked: !this.hiddenHighlights.has(r.key),
+      disabled: !this.showRowColors,
+      action: () => { if (!this.hiddenHighlights.delete(r.key)) this.hiddenHighlights.add(r.key); redraw(); },
+    });
+    const own = rules.filter((r) => r.own), cfg = rules.filter((r) => !r.own);
     return {
       label: t.t('menu.view.rowColors'),
       hint: !rules.length ? t.t('menu.rowColors.none') : !this.showRowColors ? t.t('menu.rowColors.off') : on === rules.length ? t.t('menu.rowColors.all', { count: rules.length }) : t.t('menu.rowColors.some', { on, count: rules.length }),
       submenu: [
         { label: t.t('menu.rowColors.toggle'), checked: this.showRowColors && rules.length > 0, disabled: !rules.length, action: () => { this.showRowColors = !this.showRowColors; redraw(); } },
         { sep: true },
-        { heading: rules.length ? t.t('menu.rowColors.rules') : t.t('menu.rowColors.noRules') },
-        ...rules.map((r) => ({
-          label: t.t('menu.rowColors.rule', { field: r.field, regex: r.regex }),
-          swatch: opaque(safeColor(r.background, 'transparent')),
-          hint: t.t('menu.rowColors.lines', { count: counts.get(r.key) ?? 0 }),
-          checked: !this.hiddenHighlights.has(r.key),
-          disabled: !this.showRowColors,
-          action: () => { if (!this.hiddenHighlights.delete(r.key)) this.hiddenHighlights.add(r.key); redraw(); },
-        })),
+        ...(own.length ? [{ heading: t.t('menu.rowColors.own') }, ...own.map(item)] : []),
+        ...(cfg.length ? [{ heading: t.t('menu.rowColors.config') }, ...cfg.map(item)] : []),
+        ...(rules.length ? [] : [{ heading: t.t('menu.rowColors.noRules') }]),
+        { sep: true },
+        { label: t.t('menu.rowColors.new'), action: () => this.editHighlight() },
+        ...(own.length ? [{ label: t.t('menu.rowColors.edit'), submenu: own.map((r) => ({ label: r.name ?? this.ruleText(r), swatch: opaque(safeColor(r.background, 'transparent')), action: () => this.editHighlight(this.store.runtimeHighlights.find((d) => d.name === r.name)) })) }] : []),
       ],
     };
+  }
+
+  /**
+   * Dialog for a row colour rule of your own: name, where to look (a field or the whole line), pattern, case and
+   * colour, with a count of the lines it matches. Saved rules are tried before the configuration's (first match wins),
+   * kept in the state and can be copied as JSON or saved to the team configuration (`highlights`).
+   */
+  editHighlight(existing?: HighlightDefinition, preset: Partial<HighlightDefinition> = {}): void {
+    const t = this.i18n;
+    const h: HighlightDefinition = { name: '', regex: '', background: '', ...preset, ...existing };
+    // facets and columns first, then every other field the log has, and the rule's own field
+    const fields = [...new Set([...(this.store.config.facets ?? []).map((f) => f.field), ...this.columnsAll().map((c) => c.field).filter(Boolean) as string[], ...[...this.store.fieldsPresent].sort(), ...(h.field ? [h.field] : [])])].filter((f) => f !== 'pattern');
+    const pal = COLORS.filter(([n]) => n !== 'gray');
+    const own = this.store.runtimeHighlights;
+    let color = pal.find(([, hex]) => h.background.toLowerCase().startsWith(hex))?.[1] ?? pal[(own.length + 3) % pal.length][1];
+    const body = this.dialogs.show(existing ? t.t('highlight.dialog.edit', { name: existing.name ?? '' }) : t.t('highlight.dialog.new'), `
+      <div class="form">
+        <p class="fhint">${t.html('highlight.intro')}</p>
+        <label>${esc(t.t('watch.name'))}<input type="text" data-f="name" value="${esc(h.name ?? '')}" placeholder="${esc(t.t('highlight.namePlaceholder'))}"></label>
+        <label>${esc(t.t('watch.lookIn'))}<select data-f="field"><option value="">${esc(t.t('watch.wholeLine'))}</option>${fields.map((f) => `<option value="${esc(f)}" ${h.field === f ? 'selected' : ''}>${esc(this.fieldLabel(f))} (${esc(f)})</option>`).join('')}</select></label>
+        <label>${esc(t.t('highlight.pattern'))}<input type="text" data-f="regex" value="${esc(h.regex)}" placeholder="${esc(t.t('highlight.patternPlaceholder'))}" spellcheck="false"><span class="fhint">${t.html('highlight.patternHint')}</span></label>
+        <label class="chk xchk"><input type="checkbox" data-f="icase" ${h.flags?.includes('i') || !existing ? 'checked' : ''}> ${esc(t.t('highlight.ignoreCase'))}</label>
+        <div class="lbl">${esc(t.t('common.colour'))}</div><div class="swatches">${pal.map(([n, hex]) => `<button class="swb ${color === hex ? 'on' : ''}" data-color="${hex}" data-css="background:${hex}" aria-label="${esc(t.t('common.colourNamed', { name: t.text(`colour.${n}`) }))}" aria-pressed="${color === hex}"></button>`).join('')}</div>
+        <div class="hint" data-f="test"></div>
+      </div>`, (existing ? `<button class="btn" data-hl-remove>${esc(t.t('common.remove'))}</button>` : '') + this.itemFoot());
+    const get = <T extends HTMLElement = HTMLInputElement>(k: string) => body.querySelector<T>(`[data-f="${k}"]`)!;
+    get<HTMLSelectElement>('field').value = h.field ?? '';
+    const test = () => {
+      const src = get('regex').value, field = get<HTMLSelectElement>('field').value;
+      if (!src) { get('test').textContent = ''; return; }
+      try {
+        const re = new RegExp(src, get('icase').checked ? 'i' : '');
+        const n = this.store.entries.reduce((c, e) => c + (this.store.ruleMatches(e, field || undefined, re) ? 1 : 0), 0);
+        get('test').textContent = t.t('highlight.test', { count: n, total: this.store.entries.length });
+      } catch (err) { get('test').textContent = plainError((err as Error).message, t); }
+    };
+    get('regex').addEventListener('input', test); get('field').addEventListener('change', test); get('icase').addEventListener('change', test); test();
+    body.querySelectorAll<HTMLButtonElement>('[data-color]').forEach((b) => b.addEventListener('click', () => {
+      color = b.dataset.color!; body.querySelectorAll('.swb').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); this.dialogs.markDirty();
+    }));
+    const keyOf = (name: string) => `own:${name}`;
+    const store = (list: HighlightDefinition[]) => { this.store.setRuntimeHighlights(list); this.renderRows(); this.stateChanged(); };
+    this.dialogs.el.querySelector('[data-hl-remove]')?.addEventListener('click', () => {
+      this.dialogs.dismiss();
+      this.hiddenHighlights.delete(keyOf(existing!.name ?? ''));
+      store(own.filter((x) => x.name !== existing!.name));
+      this.toast(t.html('toast.highlightRemoved', { name: existing!.name ?? '' }));
+    });
+    this.bindItemFoot();
+    this.dialogs.el.querySelector('[data-save]')!.addEventListener('click', () => {
+      const then = this.saveThen;
+      const name = get('name').value.trim(), regex = get('regex').value.trim(), field = get<HTMLSelectElement>('field').value;
+      if (!name) { get('test').textContent = t.t('highlight.needName'); return; }
+      if (own.some((x) => x.name === name && x !== existing && x.name !== existing?.name)) { get('test').textContent = t.t('highlight.nameTaken', { name }); return; }
+      if (!regex) { get('test').textContent = t.t('watch.needPattern'); return; }
+      const flags = get('icase').checked ? 'i' : '';
+      try { new RegExp(regex, flags); } catch (err) { get('test').textContent = plainError((err as Error).message, t); return; }
+      const def: HighlightDefinition = { name, ...(field ? { field } : {}), regex, ...(flags ? { flags } : {}), background: `${color}33` };
+      const list = existing ? own.map((x) => (x.name === existing.name ? def : x)) : [...own, def];
+      if (existing && existing.name !== name && this.hiddenHighlights.delete(keyOf(existing.name ?? ''))) this.hiddenHighlights.add(keyOf(name));
+      this.dialogs.dismiss();
+      if (!this.showRowColors) this.showRowColors = true;
+      store(list);
+      this.toast(t.html('toast.highlightSaved', { name, count: this.highlightCounts().get(keyOf(name)) ?? 0 }));
+      this.afterItemSaved('highlights', def, then);
+    });
   }
 
   /** Lines each `highlights` rule colours now (first enabled match wins, like the table), by rule key. */

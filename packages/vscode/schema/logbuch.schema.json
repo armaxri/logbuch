@@ -734,14 +734,17 @@
       "items": {
         "type": "object",
         "required": [
-          "field",
           "regex",
           "background"
         ],
         "properties": {
+          "name": {
+            "type": "string",
+            "markdownDescription": "Shown in *View ▾ › Row colours*; rules saved from the viewer have one."
+          },
           "field": {
             "type": "string",
-            "markdownDescription": "Field to test."
+            "markdownDescription": "Field to test; without one the whole line."
           },
           "regex": {
             "type": "string",
@@ -757,7 +760,7 @@
           }
         }
       },
-      "markdownDescription": "Colour lines whose field matches a regex: `{ \"field\": \"msg\", \"regex\": \"timeout\", \"background\": \"#5a1d1d\" }`."
+      "markdownDescription": "Row colours: lines whose field (or whole line) matches a regex get a background; the first matching rule wins. `{ \"name\": \"timeouts\", \"field\": \"msg\", \"regex\": \"timeout\", \"background\": \"#ff6b6b33\" }`. Rules added in *View ▾ › Row colours* are tried first."
     },
     "defaultFilters": {
       "type": "object",

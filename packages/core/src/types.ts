@@ -194,8 +194,12 @@ export interface FacetDefinition {
   hidden?: boolean;
 }
 
+/** A row colour rule (`highlights`): rows whose field – or whole line – matches get a background. First match wins. */
 export interface HighlightDefinition {
-  field: string;
+  /** Shown in View ▾ › Colour rows; rules added in the viewer always have one. */
+  name?: string;
+  /** Field to test; without one the whole line (`raw`). */
+  field?: string;
   regex: string;
   flags?: string;
   background: string;
