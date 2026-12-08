@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.3.0]
+
 - **Clear lines before this** in the line menu – start over on a live log without clearing everything.
 - Coloured rows show a tooltip only for named rules, never a regular expression; a stopped stream no longer offers to pause.
 

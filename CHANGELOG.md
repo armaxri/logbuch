@@ -4,6 +4,8 @@ All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. T
 
 ## [Unreleased]
 
+## [1.3.0]
+
 ### Added
 
 - **Clear lines before this** directly in the line menu, next to *Clear log* (was hidden under *More for this line ▸* as *Remove … lines before line n*): drops everything older than the clicked line – e.g. to start over on a live stream. Undo in the toast; with `onRemoveBefore` the host decides as before.
