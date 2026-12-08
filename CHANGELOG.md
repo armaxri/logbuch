@@ -4,6 +4,8 @@ All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. T
 
 ## [Unreleased]
 
+## [1.2.0]
+
 ### Fixed
 
 - Marked rows (Ctrl/⌘ or ⇧ click) were hard to see and lost their selection colour on rows tinted by `highlights` or colour marks (e.g. errors): the tint was an inline background that beat the selection class. Tints are now a CSS variable (`--lb-rowbg`), marked rows get the full selection colour and an accent edge, and hover works on tinted rows too.
