@@ -518,6 +518,11 @@
       "markdownDescription": "Variant for built-in formats (and custom formats) without an own setting: `emoji` (default), `plain` (text mappings only) or `off`.",
       "default": "emoji"
     },
+    "longLines": {
+      "enum": ["cut", "wrap", "scroll"],
+      "default": "cut",
+      "markdownDescription": "How long lines start out: cut off with … (`cut`), wrapped (`wrap`) or scrolled horizontally (`scroll`). The user's choice in *View ▾ › Long lines* is remembered and wins."
+    },
     "search": {
       "type": "object",
       "additionalProperties": false,

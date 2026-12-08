@@ -89,7 +89,7 @@ The time anchor can also be set with the **⚓** that appears next to a time on 
 
 Every area has its own context menu – the browser's never opens, also not in VS Code. Text fields get Cut / Copy / Paste / Select all; watches, charts, state machines and bookmarks can be added, edited, hidden or removed from their menus.
 
-On lines: filter by / exclude a value, hide lines containing a text selection, hide lines before/after a line, remove older lines, show in context, copy line / as shown / as JSON, bookmarks, time anchors, export (.log, .tsv, JSON) of visible, selected or all lines, pause live input, clear filters or log (removing lines and clearing bookmarks can be undone).
+On lines: filter by / exclude a value, hide lines containing a text selection, hide lines before/after a line, **clear the lines before this one** (on a live stream: start over from here), show in context, copy line / as shown / as JSON, bookmarks, time anchors, export (.log, .tsv, JSON) of visible, selected or all lines, pause live input, clear filters or log (removing lines and clearing bookmarks can be undone).
 
 The full list per area is in [Context menus](configuration.md#context-menus).
 

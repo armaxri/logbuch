@@ -4,6 +4,23 @@ All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. T
 
 ## [Unreleased]
 
+### Added
+
+- **Clear lines before this** directly in the line menu, next to *Clear log* (was hidden under *More for this line ▸* as *Remove … lines before line n*): drops everything older than the clicked line – e.g. to start over on a live stream. Undo in the toast; with `onRemoveBefore` the host decides as before.
+- `longLines: 'cut' | 'wrap' | 'scroll'` in the configuration: how long lines start out. The user's choice in *View ▾ › Long lines* is kept in the state (`wrap`, `hscroll`, now also `longLines: 'cut'`) and wins.
+- Stable test hook for free-text matches: matching rows have `part="row match"` and `data-match`.
+
+### Changed
+
+- Row colours: only rules with a `name` put a tooltip (*Row colour: Watchdog resets*) and an accessible description on their rows – unnamed rules, like the built-in one for errors, put none, and no row shows a regular expression any more. `row.highlight` / `row.highlightTitle` take `{ name }`.
+- The Live pill of a stopped or failed source (`setSourceStatus('closed' | 'error')`, a stream that ended) shows the state without the pause glyph; its tooltip is the state and detail, and clicking it or **P** only explains that there is nothing to pause. Resuming held-back lines still works.
+
+### Docs
+
+- `setSearch()`: free text highlights, field terms filter – said where the method is listed.
+- `facets`: an explicit list is not exclusive, the generic facets are appended unless hidden.
+- `@logbuch/web` README: *Upgrading from 1.0 / 1.1 to 1.2* with the renamed API.
+
 ## [1.2.0]
 
 ### Fixed

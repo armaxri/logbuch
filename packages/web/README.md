@@ -71,6 +71,22 @@ Browsers: Chrome / Edge 111+, Firefox 113+, Safari 16.4+ (ES2022).
 - [Configuration reference](https://github.com/armaxri/logbuch/blob/main/docs/configuration.md) – formats, mappings, columns, the query language, watches, charts, state machines
 - [Using the viewer](https://github.com/armaxri/logbuch/blob/main/docs/viewer.md) – the tour for your users
 
+## Upgrading
+
+**From 1.0 / 1.1 to 1.2** – reports are part of Export:
+
+| 1.1 | 1.2 |
+| --- | --- |
+| `viewer.exportReport('html', options)` | `viewer.exportPage(options)` |
+| `viewer.exportReport('md', options)` | `viewer.exportNotes(options)` |
+| `viewer.showReportDialog()` | `viewer.showExportDialog('page')` or `('notes')` |
+| attribute `report-bundle` | `page-bundle` |
+| feature `report` | `share` |
+| files `logbuch-report-*.html` / `.md` | `logbuch-page-*.html`, `logbuch-notes-*.md` |
+| strings `report.*`, `toast.report*`, `bookmarks.report*`, `menu.export.report*` | `share.*`, `toast.pageSaved` / `toast.notesSaved` / `toast.pageNoBundle`, `bookmarks.export*`, `menu.export.page` / `menu.export.notes` |
+
+`logbuch:export` now carries `format` (`raw`, `shown`, `json`, `page`, `notes`). The full list is in the [changelog](https://github.com/armaxri/logbuch/blob/main/CHANGELOG.md#120).
+
 ## Host API for live streams
 
 | API | What |

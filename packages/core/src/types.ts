@@ -356,6 +356,11 @@ export interface LogbuchConfig {
   redact?: import('./redact').RedactRule[];
   /** Variant for built-ins (and custom formats) without an explicit setting. Default `emoji`. */
   defaultVariant?: Variant;
+  /**
+   * How long lines start out: cut off with … (`cut`, default), wrapped (`wrap`) or scrolled horizontally (`scroll`).
+   * The user's choice in View ▾ › Long lines is kept in the state and wins.
+   */
+  longLines?: 'cut' | 'wrap' | 'scroll';
   /** Free-text search. */
   search?: SearchConfig;
   /** Ring buffer size. Oldest entries are dropped beyond this. Default 200000. */
