@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- **Logbuch: Share as Interactive Page…** replaces **Create Report…**: it opens the Export dialog with the interactive page chosen – one HTML file with viewer, log, filters and notes for a colleague. The Markdown summary of notes and bookmarks is a format of **Export…** as well. The save dialog names the page and the summary by what they are, also with a custom export name.
+- Marked rows stay visible on coloured (e.g. error) rows; *View ▾ › Colour rows by highlight rules* turns the row colours off.
+
 ## [1.1.0]
 
 - The viewer of 1.1.0: **View ▾ → Long lines** (cut off, wrap or scroll horizontally), **Mark pauses between lines** can be switched off, filter lists keep only the checked values after *None*, and free text finds mapped names.

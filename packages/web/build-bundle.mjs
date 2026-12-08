@@ -22,7 +22,7 @@ const common = {
 };
 
 await Promise.all([
-  // the module knows its own URL (interactive reports fetch it from there); the classic script finds itself
+  // the module knows its own URL (the interactive page fetches it from there); the classic script finds itself
   build({ ...common, format: 'esm', define: { LOGBUCH_MODULE_URL: 'import.meta.url' }, outfile: r('dist/logbuch.bundle.js') }),
   build({ ...common, format: 'iife', define: { LOGBUCH_MODULE_URL: 'undefined' }, globalName: 'Logbuch', outfile: r('dist/logbuch.iife.js') }),
 ]);

@@ -193,7 +193,7 @@ describe('commands for the active viewer', () => {
   });
 
   it('declares every forwarded command with palette entries limited to an active viewer', () => {
-    const names = ['exportVisible', 'report', 'focusSearch', 'compareWith', 'nextError', 'previousError', 'goTo', 'toggleFollow', 'formatStudio'];
+    const names = ['exportVisible', 'sharePage', 'focusSearch', 'compareWith', 'nextError', 'previousError', 'goTo', 'toggleFollow', 'formatStudio'];
     for (const n of names) {
       expect(mock.commands[`logbuch.${n}`], n).toBeTypeOf('function');
       expect(pkg.contributes.commands.some((c) => c.command === `logbuch.${n}`)).toBe(true);

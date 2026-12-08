@@ -1,5 +1,5 @@
 /**
- * Redaction of exports and reports: regular expressions whose matches are replaced, e.g. IP addresses,
+ * Redaction of exports: regular expressions whose matches are replaced, e.g. IP addresses,
  * e-mail addresses and tokens. Rules come from the built-ins, the `redact` list of the configuration and the
  * export dialog.
  */

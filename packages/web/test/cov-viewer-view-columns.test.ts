@@ -147,7 +147,7 @@ describe('⋯ menu', () => {
     actions(v, 'Copy & quick export', /^Copy selected lines/);
     actions(v, 'Copy & quick export', /^Copy visible lines \(/);
     actions(v, 'Copy & quick export', 'Copy visible lines as shown');
-    for (const l of ['Export visible lines (.log)', 'Export visible as shown (.tsv)', 'Export visible as JSON', /^Export selected lines/, 'Export whole log (.log)', 'Report: notes & bookmarks (.md)']) actions(v, 'Copy & quick export', l);
+    for (const l of ['Export visible lines (.log)', 'Export visible as shown (.tsv)', 'Export visible as JSON', /^Export selected lines/, 'Export whole log (.log)', 'Notes & bookmarks summary (.md)']) actions(v, 'Copy & quick export', l);
     await tick();
     expect(got.length).toBe(6);
     actions(v, 'Export…');

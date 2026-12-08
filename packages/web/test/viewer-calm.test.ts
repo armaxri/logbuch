@@ -77,10 +77,11 @@ describe('calm default screen', () => {
     expect(v.getState().context).toBe(2);
   });
 
-  it('the ⋯ menu is grouped: Export and Report on top, ≤ 15 entries, submenus for the rest', async () => {
+  it('the ⋯ menu is grouped: Export on top (no separate Report), ≤ 15 entries, submenus for the rest', async () => {
     const v = await viewer();
     const top = labels(v.actionsMenu());
-    expect(top.slice(0, 3)).toEqual(['Export…', 'Report…', 'Copy & quick export']);
+    expect(top.slice(0, 2)).toEqual(['Export…', 'Copy & quick export']);
+    expect(top).not.toContain('Report…');
     expect(top).toEqual(expect.arrayContaining(['Go to', 'Search & filters', 'Analyse', 'View', 'Remove lines', 'Keyboard shortcuts']));
     expect(top.length).toBeLessThanOrEqual(15);
     expect(labels(v.actionsMenu().find((i: any) => i.label === 'Analyse').submenu)).not.toContain('Span analysis…');
@@ -280,10 +281,10 @@ describe('honest live export', () => {
     expect(v.export('raw', 'since').lines).toBe(2);
   });
 
-  it('the report says when it is incomplete', async () => {
+  it('the notes summary says when it is incomplete', async () => {
     const { v, sink } = await live({ ...CONFIG, maxLines: 3 });
     sink.lines(Array.from({ length: 6 }, (_, i) => at(i, `m${i}`))); await flush();
-    const r = await v.exportReport('md');
+    const r = await v.exportNotes();
     expect(r.content).toMatch(/Incomplete:\*\* 3 older lines were dropped/);
   });
 });

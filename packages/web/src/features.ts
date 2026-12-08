@@ -39,8 +39,8 @@ export const DEFAULT_FEATURES = {
   anchors: true,
   /** Saved views (filters and layout by name). */
   views: true,
-  /** Reports (Markdown, interactive HTML). */
-  report: true,
+  /** Sharing in Export: the interactive page (.html) and the notes summary (.md). */
+  share: true,
   /** Clock offsets per source (align sources, set an offset). */
   clockOffsets: true,
 };

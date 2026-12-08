@@ -5,12 +5,12 @@ import { CONFIG, LOG, q, row, tick, viewer, type V } from './cov-viewer-helpers'
 
 afterEach(() => vi.unstubAllGlobals());
 
-const payloadOf = (html: string) => JSON.parse(/<script type="application\/json" id="logbuch-report">([\s\S]*?)<\/script>/.exec(html)![1]);
+const payloadOf = (html: string) => JSON.parse(/<script type="application\/json" id="logbuch-page">([\s\S]*?)<\/script>/.exec(html)![1]);
 const bundleStub = () => vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, text: async () => 'console.log("bundle")' })));
 
 describe('interactive page to share', () => {
   it('the export dialog offers it; scope and header options give way to a note', async () => {
-    const v = await viewer(LOG, CONFIG, { 'report-bundle': 'https://example.test/logbuch.js' });
+    const v = await viewer(LOG, CONFIG, { 'page-bundle': 'https://example.test/logbuch.js' });
     v.showExportDialog('page');
     const kind = q<HTMLSelectElement>(v, '.dialog select[data-x="kind"]');
     expect([...kind.options].map((o) => o.value)).toContain('page');
@@ -24,7 +24,7 @@ describe('interactive page to share', () => {
   });
 
   it('saving from the dialog writes the HTML page with filters, notes and the selected line', async () => {
-    const v = await viewer(LOG, CONFIG, { 'report-bundle': 'https://example.test/logbuch.js' });
+    const v = await viewer(LOG, CONFIG, { 'page-bundle': 'https://example.test/logbuch.js' });
     bundleStub();
     v.setState({ ...v.getState(), query: 'level:error,warn', bookmarks: [{ line: 3, note: 'first failure' }] });
     await tick();

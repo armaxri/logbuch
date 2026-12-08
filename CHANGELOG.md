@@ -10,8 +10,19 @@ All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. T
 
 ### Added
 
-- **Share as an interactive page:** the Export dialog offers *Interactive page to share (.html)* – the single-file HTML page with viewer, whole log, configuration and state that used to be reachable only as a report. The page now also opens with the sender's selected line selected and in view (`focus` in the embedded payload). The ⋯ menu entry is called *Share as interactive page (.html)*; the README presents it as a feature.
+- **Share as an interactive page:** *Export… → Interactive page to share (.html)* – one HTML file with the viewer, the whole log, the configuration and the state (filters, search, bookmarks and notes, marks, watches, time anchors and range). It opens in any browser and now also with the sender's selected line selected and in view (`focus` in the embedded payload). The README presents it as a feature.
 - *View ▾ › Colour rows by highlight rules* turns the row tints from `highlights` off (remembered per log, `rowColors: false` in the state). A tinted row's tooltip and accessible description name the rule that coloured it.
+- `ExportDetail.format` (`raw`, `shown`, `json`, `notes`, `page`) says what an export is.
+
+### Changed (breaking)
+
+Reports are folded into **Export…** – one place for every file the viewer writes:
+
+- The *Report…* dialog and the ⋯ menu entry are gone. The Export dialog offers *Interactive page to share (.html)* and *Notes & bookmarks summary (.md)* (the former Markdown report) next to the line formats; the *Export…* button in the Bookmarks section and *Export notes and bookmarks…* in the bookmark menus open it with the summary chosen.
+- API: `exportReport('md' | 'html', options)` → `exportNotes(options)` and `exportPage(options)`; `showReportDialog()` → `showExportDialog('notes' | 'page')`.
+- Attribute `report-bundle` → `page-bundle`; feature `report` → `share`.
+- File names `logbuch-report-<stamp>.md|html` → `logbuch-notes-<stamp>.md` and `logbuch-page-<stamp>.html` (`…_notes_…` / `…_page_…` with `export-name`).
+- Strings `report.*` → `share.*`; `toast.reportSaved` → `toast.notesSaved` / `toast.pageSaved`, `toast.reportNoBundle` → `toast.pageNoBundle`; `bookmarks.report*` → `bookmarks.export*`, `menu.bookmarks.report` → `menu.bookmarks.export`, `menu.export.reportMd` / `reportHtml` → `menu.export.notes` / `page`; `report.title`, `report.intro`, `report.markdownInfo`, `report.htmlInfo`, `report.markdown`, `report.html` and `menu.actions.reportHint` are gone. The page's payload script is `#logbuch-page`.
 
 ## [1.1.0]
 

@@ -262,7 +262,7 @@ describe('Paste a log', () => {
     $('#shareBtn').click();
     const items = [...document.querySelectorAll('#menu [data-i]')].map((b) => b.textContent);
     $('#shareBtn').click();
-    // Export lines and reports stay in the viewer (its honest export dialog works in VS Code too)
+    // Exports (lines, notes summary, interactive page) stay in the viewer (its honest export dialog works in VS Code too)
     expect(items).toEqual(['Copy link to this viewfilters & search – not the log', 'Save session file…log + notes, one file']);
   });
   it('"Copy link to this view" copies a link with the view', async () => {

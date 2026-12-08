@@ -36,7 +36,7 @@ That's it: the format is recognised (11 built-in formats, and one detected from 
 - **Live:** WebSocket, Server-Sent Events, `ReadableStream` or your own transport – 10,000 lines per second stay smooth, also with a full 200,000-line buffer.
 - **Their own formats:** a format studio that builds a format from a few sample lines; names and emoji for cryptic IDs (`0x21` → `0x21 · 📡 mqtt`).
 - **Files and archives:** `.gz`, `.zip`, `.tar`, rotated parts, several logs merged by time or side by side (`<logbuch-split>`).
-- **Hand it on:** exports as `.log`, `.tsv` or JSON and interactive HTML reports – optionally redacted.
+- **Hand it on:** exports as `.log`, `.tsv` or JSON, a Markdown summary of notes, and the interactive page – one HTML file with viewer, log, filters and notes – optionally redacted.
 - **Accessible and keyboard first:** an ARIA grid for screen readers, 4.5:1 contrast in both themes, high-contrast and reduced-motion support.
 
 ![The query “level:>=warn -module:mqtt (nack OR quota)”; the facets show the counts of the remaining lines](https://raw.githubusercontent.com/armaxri/logbuch/main/docs/images/query.png)
@@ -78,7 +78,7 @@ Browsers: Chrome / Edge 111+, Firefox 113+, Safari 16.4+ (ES2022).
 | `viewer.connect(source)` | Status goes `connecting` → `open` (a source that never reports a state counts as open) → `closed` / `error` (`logbuch:status`). A lost connection that comes back leaves a marker row before the next line. |
 | `viewer.paused` / `viewer.setPaused(on)` | Pause state; held-back lines are bounded by `maxLines` (the oldest go first). Event `logbuch:pause` `{ paused, held }`. |
 | `viewer.live` | `true` while a source is connected or lines arrived through `appendLines`. |
-| `viewer.showExportDialog()` / `viewer.showReportDialog()` | Export and report dialogs (also in the ⋯ menu, without pausing). The export dialog names dropped and held-back lines and offers scopes by time. |
+| `viewer.showExportDialog(format?, scope?)` | The Export dialog (also in the ⋯ menu, without pausing): lines, the interactive page (`exportPage()`) or the notes summary (`exportNotes()`). It names dropped and held-back lines and offers scopes by time. |
 | `viewer.export(kind, scope, options)` | `ExportDetail` carries `dropped`, `held`, `heldBack`, `from`, `to`, `snapshotAt`. |
 | `viewer.showShortcuts()` | The keyboard shortcut list. |
 

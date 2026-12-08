@@ -33,7 +33,7 @@ class StubViewer extends HTMLElement {
     this.stopSource = src.start({ lines: (l) => this.liveLines.push(...l), text: () => {}, status: (s, d) => this.liveStatus.push([s, d]) });
   }
   export(kind: string, scope: string, o?: unknown) { this.rec('export', kind, scope, o); }
-  showReportDialog() { this.rec('showReportDialog'); }
+  showExportDialog(kind?: string) { this.rec('showExportDialog', kind); }
   focusSearch() { this.rec('focusSearch'); }
   jumpLevel(l: string, d: number) { this.rec('jumpLevel', l, d); }
   goTo(t: string) { this.rec('goTo', t); return t === 'bad' ? 'Not a line or time: bad' : ''; }
@@ -72,12 +72,12 @@ describe('start-up', () => {
     expect(posted).toEqual([{ type: 'ready' }]);
   });
 
-  it('sets the viewer up for VS Code: no own details, no theme toggle, host notifications, report bundle, config file', () => {
+  it('sets the viewer up for VS Code: no own details, no theme toggle, host notifications, page bundle, config file', () => {
     expect(viewer.getAttribute('detail')).toBe('none');
     expect(viewer.hasAttribute('no-theme-toggle')).toBe(true);
     expect(viewer.getAttribute('theme')).toBe('dark');
     expect(viewer.getAttribute('notify')).toBe('host');
-    expect(viewer.getAttribute('report-bundle')).toBe('https://bundle/logbuch.js');
+    expect(viewer.getAttribute('page-bundle')).toBe('https://bundle/logbuch.js');
     expect(viewer.getAttribute('config-save')).toBe('logbuch.config.json');
   });
 
@@ -239,7 +239,7 @@ describe('host messages', () => {
     cmd('exportVisible');
     cmd('export', { kind: 'csv', scope: 'all', redact: true });
     cmd('export');
-    cmd('report');
+    cmd('sharePage');
     cmd('focusSearch');
     cmd('nextError');
     cmd('previousError');
@@ -251,7 +251,7 @@ describe('host messages', () => {
     cmd('formatStudio');
     cmd('unknown');
     expect(viewer.named('export')).toEqual([['raw', 'visible', undefined], ['csv', 'all', { redact: true }], ['raw', 'visible', { redact: false }]]);
-    expect(viewer.named('showReportDialog')).toHaveLength(1);
+    expect(viewer.named('showExportDialog')).toEqual([['page']]);
     expect(viewer.named('focusSearch')).toHaveLength(1);
     expect(viewer.named('jumpLevel')).toEqual([['error', 1], ['error', -1]]);
     expect(viewer.named('goTo')).toEqual([['120'], ['bad']]);

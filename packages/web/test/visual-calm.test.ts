@@ -105,7 +105,7 @@ describe('progressive disclosure: only show what is configured or relevant', () 
     expect([...R.querySelectorAll('.toolbar button')].some((b) => /export/i.test(b.textContent!))).toBe(false);
     R.querySelector<HTMLButtonElement>('[data-k="actBtn"]')!.click(); await sleep(30);
     const labels = [...R.querySelectorAll('[data-k="ctx"] .ml')].map((e) => e.textContent);
-    expect(labels.slice(0, 3)).toEqual(['Export…', 'Report…', 'Copy & quick export']);
+    expect(labels.slice(0, 2)).toEqual(['Export…', 'Copy & quick export']);
   });
   it('UX-FIXED VIS-01: the sidebar hides sections of unconfigured features (Watches/Charts/State machines with 0 entries)', async () => {
     const { R } = await mount();

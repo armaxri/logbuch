@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // Feedback from a host application: landmarks, heading levels, resizer values, theme ownership, the input filter,
-// load summaries, host live status, toasts the host declines, date/time columns and reports from the ES module.
+// load summaries, host live status, toasts the host declines, date/time columns and the interactive page from the ES module.
 import { afterEach, describe, expect, it } from 'vitest';
 import '@logbuch/web';
-import { htmlReport, isModuleBundle, type ReportData } from '../src/report';
+import { sharePage, isModuleBundle, type ShareData } from '../src/share';
 
 { const d = Object.getOwnPropertyDescriptor(ShadowRoot.prototype, 'activeElement')!; Object.defineProperty(ShadowRoot.prototype, 'activeElement', { configurable: true, get() { try { return d.get!.call(this); } catch { return null; } } }); }
 type V = any;
@@ -189,17 +189,17 @@ describe('F7 – date and time columns', () => {
   });
 });
 
-describe('F6 – reports from the ES module', () => {
-  const data: ReportData = { title: 'T', generated: 'now', sources: [], filters: [], totals: { entries: 1, visible: 1, unparsed: 0 }, levels: [], bookmarks: [], watches: [] };
+describe('F6 – the interactive page from the ES module', () => {
+  const data: ShareData = { title: 'T', generated: 'now', sources: [], filters: [], totals: { entries: 1, visible: 1, unparsed: 0 }, levels: [], bookmarks: [], watches: [] };
   it('embeds a module bundle as type="module" and a classic script as a script', () => {
     const esm = 'var a=1;export{a as LogbuchViewer};\n//# sourceMappingURL=logbuch.bundle.js.map\n';
     expect(isModuleBundle(esm)).toBe(true);
     expect(isModuleBundle('(()=>{var Logbuch={}})();\n//# sourceMappingURL=logbuch.iife.js.map\n')).toBe(false);
-    const html = htmlReport(data, { config: {}, sources: [{ text: 'x' }], state: {} }, esm);
+    const html = sharePage(data, { config: {}, sources: [{ text: 'x' }], state: {} }, esm);
     expect(html).toContain('<script type="module" id="logbuch-bundle">');
     expect(html).not.toContain('sourceMappingURL');
     expect((html.match(/<script type="module">/g) ?? []).length).toBe(1);
-    const classic = htmlReport(data, { config: {}, sources: [{ text: 'x' }], state: {} }, '(()=>{})();');
+    const classic = sharePage(data, { config: {}, sources: [{ text: 'x' }], state: {} }, '(()=>{})();');
     expect(classic).toContain('<script id="logbuch-bundle">');
     expect(classic).not.toContain('type="module"');
   });

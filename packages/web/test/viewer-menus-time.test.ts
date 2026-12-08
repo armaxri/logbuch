@@ -126,7 +126,7 @@ describe('⋯ menu – cognitive load', () => {
 
   it('UX-FIXED: export appears twice in the ⋯ menu (Copy + Export: 11 items) and again in every line menu', async () => {
     const v = await viewer();
-    expect(actionLabels(v).filter((l: string) => /^(Export|Copy|Report)/.test(l)).length).toBeLessThanOrEqual(4);
+    expect(actionLabels(v).filter((l: string) => /^(Export|Copy)/.test(l)).length).toBeLessThanOrEqual(4);
   });
 
   it('the line menu, flattened with all submenus, has many actions – but only ~12 at the top level', async () => {

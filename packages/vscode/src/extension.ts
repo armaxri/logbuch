@@ -61,7 +61,7 @@ const nonce = () => randomBytes(16).toString('hex');
 const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
 
 /** Commands that are forwarded to the active viewer (host → webview message `command`). */
-const VIEWER_COMMANDS = ['exportVisible', 'report', 'focusSearch', 'nextError', 'previousError', 'goTo', 'toggleFollow', 'formatStudio'] as const;
+const VIEWER_COMMANDS = ['exportVisible', 'sharePage', 'focusSearch', 'nextError', 'previousError', 'goTo', 'toggleFollow', 'formatStudio'] as const;
 
 /** Configuration errors already shown (message → time): one toast per distinct message, not one per panel. */
 const shownErrors = new Map<string, number>();
@@ -460,7 +460,7 @@ type Mode = 'single' | 'merged' | 'split' | 'rotated' | 'live';
 /** What a webview sends to the host. */
 interface WebviewMessage {
   type: string; file?: string; line?: number | string; message?: string; detail?: EntryDetail; filename?: string;
-  content?: string; lines?: number; state?: unknown; view?: ViewDefinition; format?: FormatDefinition | null; name?: string; pane?: string;
+  content?: string; lines?: number; state?: unknown; view?: ViewDefinition; format?: FormatDefinition | null; name?: string; pane?: string; exportFormat?: string;
   notify?: boolean; deleted?: string; kind?: string; item?: Record<string, unknown>; rate?: number; threshold?: number;
   redacted?: boolean; dropped?: number; maxLines?: number; live?: boolean;
 }
@@ -749,7 +749,7 @@ function attachViewer(context: vscode.ExtensionContext, panel: vscode.WebviewPan
       case 'export':
         if (m.content != null) {
           await saveExport(first, m.filename ?? 'logbuch-export.log', m.content, {
-            lines: m.lines ?? 0, redacted: !!m.redacted, dropped: m.dropped ?? 0, maxLines: m.maxLines ?? maxLines, live: !!live,
+            format: m.exportFormat, lines: m.lines ?? 0, redacted: !!m.redacted, dropped: m.dropped ?? 0, maxLines: m.maxLines ?? maxLines, live: !!live,
           });
         }
         break;
@@ -844,13 +844,16 @@ function exportUri(source: vscode.Uri | undefined, filename: string): vscode.Uri
   return ws && vscode.Uri.joinPath(ws.uri, filename);
 }
 
-interface ExportInfo { lines: number; redacted: boolean; dropped: number; maxLines: number; live: boolean }
+interface ExportInfo { format?: string; lines: number; redacted: boolean; dropped: number; maxLines: number; live: boolean }
 
 async function saveExport(source: vscode.Uri | undefined, filename: string, content: string, info: ExportInfo) {
-  const report = filename.startsWith('logbuch-report');
+  // the notes summary and the interactive page count bookmarks, not lines, and are never cut by the line limit
+  const shared = info.format === 'notes' || info.format === 'page';
+  const red = info.redacted ? ' (redacted)' : '';
+  const what = info.format === 'page' ? `interactive page${red}` : `notes summary (${count(info.lines, 'bookmark')})${red}`;
   const target = await vscode.window.showSaveDialog({
-    defaultUri: exportUri(source, filename), saveLabel: report ? 'Save' : 'Export',
-    title: report ? `Save report (${count(info.lines, 'bookmark')})` : `Export ${count(info.lines, 'line')}${info.redacted ? ' (redacted)' : ''}`,
+    defaultUri: exportUri(source, filename), saveLabel: shared ? 'Save' : 'Export',
+    title: shared ? `Save ${what}` : `Export ${count(info.lines, 'line')}${red}`,
   });
   if (!target) return;
   try {
@@ -861,10 +864,10 @@ async function saveExport(source: vscode.Uri | undefined, filename: string, cont
   }
   const where = vscode.workspace.asRelativePath(target);
   // honest about what is missing: lines the line limit dropped are not in the file (selected lines are what they are)
-  const dropped = !report && info.dropped > 0 && !/^logbuch-selected-/.test(filename)
+  const dropped = !shared && info.dropped > 0 && !/^logbuch-selected-/.test(filename)
     ? ` ${count(info.dropped, 'older line')} ${info.dropped === 1 ? 'was' : 'were'} dropped by the line limit (maxLines ${info.maxLines.toLocaleString('en-US')}) and ${info.dropped === 1 ? 'is' : 'are'} not included.`
     : '';
-  const msg = report ? `Saved report to ${where}` : `Exported ${count(info.lines, 'line')}${info.redacted ? ' (redacted)' : ''} to ${where}.${dropped}`;
+  const msg = shared ? `Saved ${what} to ${where}` : `Exported ${count(info.lines, 'line')}${info.redacted ? ' (redacted)' : ''} to ${where}.${dropped}`;
   const buttons = dropped && info.live ? ['Open', 'Record Stream…'] : ['Open'];
   const a = await vscode.window.showInformationMessage(dropped ? msg : msg.replace(/\.$/, ''), ...buttons);
   if (a === 'Open') vscode.window.showTextDocument(target);

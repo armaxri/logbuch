@@ -184,8 +184,8 @@
         "enablement": "logbuch.recording"
       },
       {
-        "command": "logbuch.report",
-        "title": "Create Report…",
+        "command": "logbuch.sharePage",
+        "title": "Share as Interactive Page…",
         "category": "Logbuch",
         "enablement": "logbuch.active"
       },
@@ -325,7 +325,7 @@
           "when": "logbuch.recording"
         },
         {
-          "command": "logbuch.report",
+          "command": "logbuch.sharePage",
           "when": "logbuch.active"
         },
         {
