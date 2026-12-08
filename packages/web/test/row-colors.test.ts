@@ -40,11 +40,16 @@ describe('row colours from highlights', () => {
     expect(row(v, 2).classList.contains('multi') || row(v, 2).classList.contains('sel')).toBe(true);
   });
 
-  it('a tinted row names the rule in its tooltip and description', async () => {
+  it('an unnamed rule puts no tooltip and no pattern on its rows; a named one shows its name, never the regex', async () => {
     const v = await viewer(LINES, CONFIG);
-    expect(row(v, 1).getAttribute('title')).toContain('level matches /^ERROR$/');
-    expect(row(v, 1).getAttribute('aria-description')).toContain('level matches /^ERROR$/');
-    expect(row(v, 0).getAttribute('title')).toBeNull();
+    expect(row(v, 1).style.cssText).toContain('--lb-rowbg');
+    expect(row(v, 1).getAttribute('title')).toBeNull();
+    expect(row(v, 1).getAttribute('aria-description') ?? '').not.toContain('ERROR');
+    const w = await viewer(LINES, { ...CONFIG, highlights: [{ ...CONFIG.highlights[0], name: 'Watchdog resets' }] });
+    expect(row(w, 1).getAttribute('title')).toBe('Row colour: Watchdog resets');
+    expect(row(w, 1).getAttribute('aria-description')).toContain('row colour: Watchdog resets');
+    expect(row(w, 1).getAttribute('title')).not.toContain('^ERROR$');
+    expect(row(w, 0).getAttribute('title')).toBeNull();
   });
 
   it('View ▾ › Colour rows: the master switch turns the tints off, and the state remembers it', async () => {
@@ -108,7 +113,7 @@ describe('your own row colour rules', () => {
     expect(v.shadowRoot.querySelector('.dialog')).toBeNull();
     // the error line "boom" is now blue: own rules win over the configuration's ERROR rule
     expect(row(v, 1).style.cssText).toContain('#5aa9ff33');
-    expect(row(v, 1).getAttribute('title')).toContain('“boom”');
+    expect(row(v, 1).getAttribute('title')).toBe('Row colour: boom');
     expect(v.getState().highlights).toEqual([{ name: 'boom', regex: 'BOOM', flags: 'i', background: '#5aa9ff33' }]);
     const sub = rowMenu(v);
     expect(sub.map((m: any) => m.heading).filter(Boolean)).toEqual(['Your rules – tried first', 'From the configuration']);
@@ -184,6 +189,6 @@ describe('your own row colour rules', () => {
     fill(v, { name: 'k', field: 'level', regex: 'kaputt' });
     expect(dlg(v, 'test').textContent).toBe('Matches 2 of 4 lines.');
     save(v);
-    expect(row(v, 1).getAttribute('title')).toContain('“k”');
+    expect(row(v, 1).getAttribute('title')).toBe('Row colour: k');
   });
 });

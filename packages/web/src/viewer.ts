@@ -200,6 +200,8 @@ export interface ViewerState {
   wrap?: boolean;
   /** Long lines scroll horizontally instead of being cut off with … (`wrap` wins when both are set). */
   hscroll?: boolean;
+  /** `cut`: the user chose to cut long lines off (only stored when chosen; `wrap` / `hscroll` say the other choices). */
+  longLines?: 'cut';
   /** `false`: no pause markers between lines that are far apart in time (`time.gapMs`). */
   gaps?: boolean;
   /** `false`: rows are not tinted by the configuration's `highlights` rules (e.g. errors in red). Marks stay. */
@@ -751,6 +753,7 @@ export class LogbuchViewer extends HTMLElement {
       this.store.setConfig(this.storeConfig());
       this.configError = '';
       this.applyConfigDefaults();
+      this.applyLongLines();
     } catch (e) {
       this.configError = (e as Error).message;
     }
@@ -1175,7 +1178,7 @@ export class LogbuchViewer extends HTMLElement {
       excludeText: this.excludeText.length ? [...this.excludeText] : undefined, onlyMatches: this.onlyMatches || undefined,
       showUnparsed: this.showUnparsed ? undefined : false, context: this.context || undefined, timeZone: this.timeZone, timeFormat: this.timeFormat,
       hiddenColumns: [...this.hiddenColumns], shownColumns: this.shownColumns.size ? [...this.shownColumns] : undefined, colWidths: { ...this.colWidths }, colOrder: [...this.colOrder],
-      wrap: this.wrap || undefined, hscroll: this.hscroll || undefined, gaps: this.showGaps ? undefined : false, rowColors: this.showRowColors ? undefined : false, hiddenHighlights: this.hiddenHighlights.size ? [...this.hiddenHighlights] : undefined, collapseRepeats: this.collapseRepeats || undefined, timeline: this.showTimeline ? undefined : false, querySyntax: this.querySyntax ? undefined : false,
+      wrap: this.longLinesChoice === 'wrap' || undefined, hscroll: this.longLinesChoice === 'scroll' || undefined, longLines: this.longLinesChoice === 'cut' ? 'cut' : undefined, gaps: this.showGaps ? undefined : false, rowColors: this.showRowColors ? undefined : false, hiddenHighlights: this.hiddenHighlights.size ? [...this.hiddenHighlights] : undefined, collapseRepeats: this.collapseRepeats || undefined, timeline: this.showTimeline ? undefined : false, querySyntax: this.querySyntax ? undefined : false,
       bookmarks: this.store.entries.filter((e) => ids.has(e.id)).map((e) => {
         const color = ids.get(e.id)!, note = this.notes.get(e.id);
         return color === DEFAULT_BOOKMARK && !note ? e.line : { line: e.line, ...(color !== DEFAULT_BOOKMARK ? { color } : {}), ...(note ? { note } : {}) };
@@ -1230,8 +1233,8 @@ export class LogbuchViewer extends HTMLElement {
     this.shownColumns = new Set(st.shownColumns ?? []);
     this.colWidths = { ...(st.colWidths ?? {}) };
     this.colOrder = [...(st.colOrder ?? [])];
-    this.setWrap(!!st.wrap);
-    this.setHScroll(!st.wrap && !!st.hscroll);
+    this.longLinesChoice = st.wrap ? 'wrap' : st.hscroll ? 'scroll' : st.longLines === 'cut' ? 'cut' : null;
+    this.applyLongLines();
     this.showGaps = st.gaps !== false;
     this.showRowColors = st.rowColors !== false;
     this.hiddenHighlights = new Set(st.hiddenHighlights ?? []);
@@ -3923,8 +3926,16 @@ export class LogbuchViewer extends HTMLElement {
 
   /** How long lines are shown: cut off with … (default), wrapped to three lines, or scrolled horizontally. */
   private setLongLines(mode: 'cut' | 'wrap' | 'scroll') {
-    if (mode === 'wrap') this.setWrap(true); else { this.setWrap(false); this.setHScroll(mode === 'scroll'); }
+    this.longLinesChoice = mode;
+    this.applyLongLines();
     this.stateChanged();
+  }
+  /** The user's choice (View ▾ › Long lines, kept in the state), else the configuration's `longLines`, else `cut`. */
+  private longLinesChoice: 'cut' | 'wrap' | 'scroll' | null = null;
+  private applyLongLines() {
+    if (!this.els) return;
+    const mode = this.longLinesChoice ?? this.store.config.longLines ?? 'cut';
+    if (mode === 'wrap') { if (!this.wrap) this.setWrap(true); } else { if (this.wrap) this.setWrap(false); if (this.hscroll !== (mode === 'scroll')) this.setHScroll(mode === 'scroll'); }
   }
   private longLinesItems(): MenuItem[] {
     const t = this.i18n, cur = this.wrap ? 'wrap' : this.hscroll ? 'scroll' : 'cut';
@@ -4488,7 +4499,10 @@ export class LogbuchViewer extends HTMLElement {
       const hlRule = this.showRowColors && !e.unparsed ? this.store.rowHighlight(e, this.hiddenHighlights) : undefined;
       const mark = this.markOf(e);
       const bg = mark ?? (hlRule ? safeColor(hlRule.background, '') : '');
-      const hlDesc = !mark && bg && hlRule ? t.t('row.highlight', { rule: this.ruleText(hlRule) }) : '';
+      // only named rules explain themselves on the row – the colour of an unnamed one (errors) speaks for itself, and a
+      // regular expression is no explanation; View ▾ › Row colours shows the patterns
+      const hlName = !mark && bg && hlRule?.name ? hlRule.name : '';
+      const hlDesc = hlName ? t.t('row.highlight', { name: hlName }) : '';
       const w = this.store.watchOf(e);
       const stripes = [bm ? `inset 4px 0 0 ${colorVar(bm)}` : '', w ? `inset ${bm ? 7 : 3}px 0 0 ${watchColor(w.color)}` : ''].filter(Boolean);
       if (stripes.length && isMatch) stripes.push(`inset ${bm && w ? 10 : 7}px 0 0 var(--lb-hl)`);
@@ -4501,6 +4515,8 @@ export class LogbuchViewer extends HTMLElement {
       const className = cls.join(' ');
       if (el.className !== className) el.className = className;
       attr(el, 'data-i', String(i));
+      attr(el, 'part', isMatch ? 'row match' : 'row');
+      attr(el, 'data-match', isMatch ? '' : null);
       attr(el, 'aria-rowindex', String(i + 2));
       attr(el, 'aria-selected', this.selection.has(e.id) || this.selected === e.id ? 'true' : 'false');
       attr(el, 'data-gap', gap);
@@ -4508,7 +4524,7 @@ export class LogbuchViewer extends HTMLElement {
       // what the stripes and badges at the edge say, for assistive technology
       const desc = [bm ? t.t('row.bookmarked') : '', note ? t.t('row.note', { note: short(note.replace(/\s+/g, ' '), 80) }) : '', isMatch ? t.t('row.match') : '', w ? t.t('row.watch', { name: w.name }) : '', ctxIds.has(e.id) ? t.t('row.context') : '', hlDesc, gapDesc].filter(Boolean).join(', ');
       attr(el, 'aria-description', desc || null);
-      attr(el, 'title', note ? withGlyph(t.glyph('note'), note) : hlDesc ? t.t('row.highlightTitle', { desc: hlDesc }) : null);
+      attr(el, 'title', note ? withGlyph(t.glyph('note'), note) : hlName ? t.t('row.highlightTitle', { name: hlName }) : null);
       if ((el as HTMLElement & { _s?: string })._s !== style) { el.style.cssText = style; (el as HTMLElement & { _s?: string })._s = style; }
       if ((el as HTMLElement & { _h?: string })._h !== inner) { el.innerHTML = inner; (el as HTMLElement & { _h?: string })._h = inner; hydrateStyles(el); }
       next.set(e.id, el);
@@ -4870,6 +4886,17 @@ export class LogbuchViewer extends HTMLElement {
         { label: this.hostPending === 'remove' ? t.t('remove.pending') : older > 0 && e ? t.t('remove.before', { count: older, line: e.line + 1 }) : t.t('remove.beforeSelection'), disabled: !e || older <= 0 || this.hostPending != null, action: () => { if (e) void this.removeOlder(e); } },
         this.clearItem(),
       ],
+    };
+  }
+
+  /** “Clear n lines before this”: drop everything older than this line – handy to start over on a live stream. */
+  private clearBeforeItem(e: LogEntry): MenuItem {
+    const older = this.store.entries.indexOf(e), t = this.i18n;
+    return {
+      label: this.hostPending === 'remove' ? t.t('remove.pending') : older > 0 ? t.t('remove.beforeThis', { count: older }) : t.t('remove.beforeThisNone'),
+      hint: this.hostDecides('remove') ? undefined : t.t('menu.hint.undo'),
+      disabled: older <= 0 || this.hostPending != null,
+      action: () => { void this.removeOlder(e); },
     };
   }
 
@@ -6011,8 +6038,6 @@ export class LogbuchViewer extends HTMLElement {
       ...this.when('bookmarks', [...(this.notes.has(e.id) ? [{ label: t.t('menu.note.remove'), action: () => this.setNote(e, null) }] : [])]),
       ...(this.has('formatStudio') && e.format && !e.unparsed && (this.userConfig.formats ?? []).some((f) => f.id === e.format!.id && (f.kind ?? 'regex') === 'regex')
         ? [{ label: t.t('menu.row.editFormat', { name: e.format.name }), action: () => this.formatStudio([e.raw.split('\n')[0], ...this.sampleLines(e.format!.id)], this.userConfig.formats!.find((f) => f.id === e.format!.id)) }] : []),
-      { sep: true },
-      ...this.removeMenu(e).submenu!.slice(0, 1),
     ];
     items.push(
       { heading: n > 1 ? t.t('menu.row.headingMany', { count: n }) : t.t('menu.row.heading') },
@@ -6043,6 +6068,7 @@ export class LogbuchViewer extends HTMLElement {
       ...(filtered && e ? [{ label: t.t('menu.log.inContext'), hint: t.t('menu.hint.clearsFilters'), action: () => this.showInContext(e) }] : []),
       { label: t.t('chip.clear'), disabled: !filtered, hint: filtered ? undefined : t.t('menu.hint.noneSet'), action: () => this.clearFiltersUI() },
       this.exportMenu(),
+      ...(e ? [this.clearBeforeItem(e)] : []),
       this.clearItem(this.hostDecides('clear') ? undefined : t.t('menu.hint.undo')),
     ];
   }
@@ -6488,7 +6514,7 @@ export class LogbuchViewer extends HTMLElement {
     const held = this.pausedBuffer.length, t = this.i18n;
     return [
       { heading: t.t('menu.live.heading', { state: this.liveLabel() }) },
-      { label: this.isPaused ? t.t('menu.live.resumeHeld', { count: held }) : t.t('menu.live.pause'), hint: 'P', action: () => this.togglePause() },
+      { label: this.isPaused ? t.t('menu.live.resumeHeld', { count: held }) : t.t('menu.live.pause'), hint: 'P', disabled: !this.canPause(), action: () => this.togglePause() },
       ...(this.follow ? [] : [{ label: t.t('menu.live.followAgain'), hint: 'End', action: () => this.setFollow(true) }]),
     ];
   }
@@ -6496,6 +6522,7 @@ export class LogbuchViewer extends HTMLElement {
   /** P, the Live pill and the menus: pause or resume, with a toast that says what happens. */
   private togglePause() {
     if (!this.live && !this.isPaused) { this.toast(this.i18n.html('toast.nothingToPause')); return; }
+    if (!this.canPause()) { this.toast(this.i18n.html('toast.sourceStopped', { state: this.liveLabel() })); return; }
     this.setPaused(!this.isPaused);
     this.toast(this.isPaused ? this.i18n.html('toast.paused') : this.i18n.html('toast.resumed'));
   }
@@ -6505,6 +6532,16 @@ export class LogbuchViewer extends HTMLElement {
     const st = this.liveState(), t = this.i18n;
     if (st === 'paused') return t.t('live.paused', { count: this.pausedBuffer.length });
     return t.text(`live.${st}`);
+  }
+
+  /**
+   * Pausing only makes sense while lines can still come: not for a source that is stopped or failed and that the viewer
+   * does not reconnect (resuming held-back lines always works).
+   */
+  private canPause(): boolean {
+    if (this.isPaused) return true;
+    const st = this.liveState();
+    return st !== 'stopped' && st !== 'error';
   }
 
   /** The connection state behind `liveLabel`. */
@@ -6525,13 +6562,15 @@ export class LogbuchViewer extends HTMLElement {
     if (b.hidden === live) b.hidden = !live;
     this.syncFollow();
     if (live) {
-      const label = this.liveLabel(), state = this.liveState(), t = this.i18n;
+      const label = this.liveLabel(), state = this.liveState(), t = this.i18n, canPause = this.canPause();
       const st = this.isPaused ? 'paused' : state === 'live' ? 'on' : state === 'stopped' ? 'off' : 'wait';
-      const html = `<i class="dot ${st}" aria-hidden="true"></i>${esc(label)}${this.isPaused ? '' : ` <span class="lv-act" aria-hidden="true">${t.icon('pause')}</span>`}`;
+      const html = `<i class="dot ${st}" aria-hidden="true"></i>${esc(label)}${this.isPaused || !canPause ? '' : ` <span class="lv-act" aria-hidden="true">${t.icon('pause')}</span>`}`;
       if (b.innerHTML !== html) b.innerHTML = html;
-      b.className = `btn livebtn s-${st}`;
+      b.className = `btn livebtn s-${st}${canPause ? '' : ' idle'}`;
       b.setAttribute('aria-pressed', String(this.isPaused));
-      b.title = this.isPaused ? t.t('live.pausedTitle', { count: this.pausedBuffer.length, dropped: this.pausedDropped }) : t.t('live.liveTitle', { state: label, detail: this.sourceDetail });
+      if (canPause) b.removeAttribute('aria-disabled'); else b.setAttribute('aria-disabled', 'true');
+      b.title = this.isPaused ? t.t('live.pausedTitle', { count: this.pausedBuffer.length, dropped: this.pausedDropped })
+        : canPause ? t.t('live.liveTitle', { state: label, detail: this.sourceDetail }) : t.t('live.stateTitle', { state: label, detail: this.sourceDetail });
     }
     // “↓ n new lines”: Follow is off and lines arrived since
     const nb = this.els.newBtn, n = this.follow ? 0 : this.newSinceUnfollow;

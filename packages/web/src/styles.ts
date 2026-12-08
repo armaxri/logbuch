@@ -130,6 +130,7 @@ li.more{color:var(--lb-muted);cursor:default;font-size:11px}
 .livebtn .dot{margin-right:0}
 .livebtn .dot.on{background:var(--lb-good);box-shadow:0 0 0 0 color-mix(in srgb,var(--lb-good) 60%,transparent);animation:lb-pulse 2s infinite}
 .livebtn .dot.wait{background:var(--lb-warn)}.livebtn .dot.paused{background:var(--lb-warn);border-radius:1px}.livebtn .dot.off{background:var(--lb-dim)}
+.livebtn.idle{cursor:default;font-weight:500}.livebtn.idle:hover{background:transparent}
 .livebtn.s-paused{border-color:var(--lb-warn);color:var(--lb-warn)}
 .livebtn .lv-act{color:var(--lb-muted);font-weight:400}
 @keyframes lb-pulse{70%{box-shadow:0 0 0 5px transparent}100%{box-shadow:0 0 0 0 transparent}}

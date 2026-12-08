@@ -13,6 +13,8 @@ export const EMBED_STRINGS = {
   'remove.menu': 'Remove lines',
   'remove.before': ({ count, line }: { count: number; line: number }, h: TextHelpers) => `Remove ${lines(count, h)} before line ${h.n(line)}`,
   'remove.beforeSelection': 'Remove lines before the selected line',
+  'remove.beforeThis': ({ count }: { count: number }, h: TextHelpers) => `Clear ${lines(count, h)} before this`,
+  'remove.beforeThisNone': 'Clear lines before this (none)',
   'remove.pending': 'Removing lines…',
   'remove.confirmTitle': 'Delete older lines?',
   'remove.confirmText': ({ count, line }: { count: number; line: number }, h: TextHelpers) => `This deletes the ${lines(count, h)} before line ${h.n(line)} for good. It cannot be undone.`,
