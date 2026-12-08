@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 - **Logbuch: Share as Interactive Page…** replaces **Create Report…**: it opens the Export dialog with the interactive page chosen – one HTML file with viewer, log, filters and notes for a colleague. The Markdown summary of notes and bookmarks is a format of **Export…** as well. The save dialog names the page and the summary by what they are, also with a custom export name.
-- Marked rows stay visible on coloured (e.g. error) rows; *View ▾ › Colour rows by highlight rules* turns the row colours off.
+- Marked rows stay visible on coloured (e.g. error) rows; *View ▾ › Colour rows by highlight rules ▸* lists the rules that colour rows, with colour and line count, and switches them off – all or one by one.
 
 ## [1.1.0]
 

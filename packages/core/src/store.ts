@@ -106,6 +106,9 @@ const TIME_PARTS = new Set(['time.date', 'time.clock']);
  * Holds parsed entries. Feed it lines with `append`, read it with `query`.
  * Framework-free; usable in browsers, workers and Node.
  */
+/** A `highlights` rule as the viewer lists it. */
+export interface HighlightRule { key: string; field: string; regex: string; background: string }
+
 export class LogStore {
   compiled!: CompiledConfig;
   entries: LogEntry[] = [];
@@ -1119,11 +1122,19 @@ export class LogStore {
     return this.rowHighlight(entry)?.background ?? '';
   }
 
-  /** The first `highlights` rule that colours this row (field, regex source, background), if any. */
-  rowHighlight(entry: LogEntry): { field: string; regex: string; background: string } | undefined {
+  /** The `highlights` rules in order (first match wins); `key` identifies a rule (`field` + regex) for switching it off. */
+  highlightRules(): HighlightRule[] {
+    return this.compiled.highlights.map((h) => ({ key: `${h.field}=${h.re.source}`, field: h.field, regex: h.re.source, background: h.background }));
+  }
+
+  /** The first `highlights` rule that colours this row, if any – rules whose key is in `off` are skipped. */
+  rowHighlight(entry: LogEntry, off?: ReadonlySet<string>): HighlightRule | undefined {
     for (const h of this.compiled.highlights) {
       const v = entry.fields[h.field];
-      if (v != null && h.re.test(v)) return { field: h.field, regex: h.re.source, background: h.background };
+      if (v == null || !h.re.test(v)) continue;
+      const key = `${h.field}=${h.re.source}`;
+      if (off?.has(key)) continue;
+      return { key, field: h.field, regex: h.re.source, background: h.background };
     }
     return undefined;
   }

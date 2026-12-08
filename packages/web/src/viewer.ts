@@ -61,6 +61,14 @@ const WATCH_COLORS = ['#f5a524', '#c084fc', '#46c37b', '#5aa9ff', '#ff6b6b', '#7
 const WATCH_DEFAULT = 'var(--lb-watch)';
 /** A watch / mark / bookmark colour that may reach the page (validated; see `safeColor`). */
 const watchColor = (c: string | undefined) => safeColor(c, WATCH_DEFAULT);
+/** A colour at full strength, for swatches of faint row tints (`rgba(…, .08)`, `#rrggbbaa`, `hsla(…)`). */
+const opaque = (c: string): string => {
+  const fn = /^(rgb|hsl)a?\(\s*([^,)\s]+)[\s,]+([^,)\s]+)[\s,]+([^,)\s/]+)/i.exec(c);
+  if (fn) return `${fn[1].toLowerCase()}(${fn[2]}, ${fn[3]}, ${fn[4]})`;
+  if (/^#[0-9a-f]{8}$/i.test(c)) return c.slice(0, 7);
+  if (/^#[0-9a-f]{4}$/i.test(c)) return c.slice(0, 4);
+  return c;
+};
 const TIME_ZONES = ['source', 'utc', 'local'];
 /** URL of the script that defined the viewer (IIFE build) – embedded into interactive pages. */
 const CURRENT_SCRIPT = typeof document !== 'undefined' ? (document.currentScript as HTMLScriptElement | null) : null;
@@ -196,6 +204,8 @@ export interface ViewerState {
   gaps?: boolean;
   /** `false`: rows are not tinted by the configuration's `highlights` rules (e.g. errors in red). Marks stay. */
   rowColors?: boolean;
+  /** `highlights` rules switched off one by one (`field=regex`, see `HighlightRule.key`); the next matching rule colours the row. */
+  hiddenHighlights?: string[];
   /** Consecutive lines with the same message pattern are collapsed into one row (× n). */
   collapseRepeats?: boolean;
   timeline?: boolean;
@@ -438,6 +448,8 @@ export class LogbuchViewer extends HTMLElement {
   private showGaps = true;
   /** Row tints from the configuration's `highlights` rules; switchable in View ▾. */
   private showRowColors = true;
+  /** Keys of `highlights` rules switched off in View ▾ › Colour rows. */
+  private hiddenHighlights = new Set<string>();
   /** Width of the longest message in the view (horizontal scrolling), cached per view. */
   private msgWidthCache: { view: LogEntry[] | null; px: number } = { view: null, px: 0 };
   private charW = 0;
@@ -1161,7 +1173,7 @@ export class LogbuchViewer extends HTMLElement {
       excludeText: this.excludeText.length ? [...this.excludeText] : undefined, onlyMatches: this.onlyMatches || undefined,
       showUnparsed: this.showUnparsed ? undefined : false, context: this.context || undefined, timeZone: this.timeZone, timeFormat: this.timeFormat,
       hiddenColumns: [...this.hiddenColumns], shownColumns: this.shownColumns.size ? [...this.shownColumns] : undefined, colWidths: { ...this.colWidths }, colOrder: [...this.colOrder],
-      wrap: this.wrap || undefined, hscroll: this.hscroll || undefined, gaps: this.showGaps ? undefined : false, rowColors: this.showRowColors ? undefined : false, collapseRepeats: this.collapseRepeats || undefined, timeline: this.showTimeline ? undefined : false, querySyntax: this.querySyntax ? undefined : false,
+      wrap: this.wrap || undefined, hscroll: this.hscroll || undefined, gaps: this.showGaps ? undefined : false, rowColors: this.showRowColors ? undefined : false, hiddenHighlights: this.hiddenHighlights.size ? [...this.hiddenHighlights] : undefined, collapseRepeats: this.collapseRepeats || undefined, timeline: this.showTimeline ? undefined : false, querySyntax: this.querySyntax ? undefined : false,
       bookmarks: this.store.entries.filter((e) => ids.has(e.id)).map((e) => {
         const color = ids.get(e.id)!, note = this.notes.get(e.id);
         return color === DEFAULT_BOOKMARK && !note ? e.line : { line: e.line, ...(color !== DEFAULT_BOOKMARK ? { color } : {}), ...(note ? { note } : {}) };
@@ -1219,6 +1231,7 @@ export class LogbuchViewer extends HTMLElement {
     this.setHScroll(!st.wrap && !!st.hscroll);
     this.showGaps = st.gaps !== false;
     this.showRowColors = st.rowColors !== false;
+    this.hiddenHighlights = new Set(st.hiddenHighlights ?? []);
     this.collapseRepeats = !!st.collapseRepeats;
     this.showTimeline = st.timeline !== false;
     this.querySyntax = st.querySyntax !== false;
@@ -4468,7 +4481,7 @@ export class LogbuchViewer extends HTMLElement {
       if (isMatch) cls.push('match');
       if (this.flashing.has(e.id)) cls.push('synced');
       const bm = this.bookmarks.get(e.id);
-      const hlRule = this.showRowColors && !e.unparsed ? this.store.rowHighlight(e) : undefined;
+      const hlRule = this.showRowColors && !e.unparsed ? this.store.rowHighlight(e, this.hiddenHighlights) : undefined;
       const mark = this.markOf(e);
       const bg = mark ?? (hlRule ? safeColor(hlRule.background, '') : '');
       const hlDesc = !mark && bg && hlRule ? t.t('row.highlight', { field: hlRule.field, regex: hlRule.regex }) : '';
@@ -6610,7 +6623,7 @@ export class LogbuchViewer extends HTMLElement {
       ...this.when('views', [{ label: t.t('menu.view.savedViews'), hint: this.savedViews.length + (this.store.config.views?.length ?? 0) ? String(this.savedViews.length + (this.store.config.views?.length ?? 0)) : undefined, submenu: this.viewsMenu() }]),
       { label: this.i18n.t('menu.longLines.title'), hint: this.i18n.text(`menu.longLines.${this.wrap ? 'wrap' : this.hscroll ? 'scroll' : 'cut'}Hint`), submenu: this.longLinesItems() },
       { label: t.t('menu.view.collapseRepeats'), checked: this.collapseRepeats, action: () => this.setCollapseRepeats(!this.collapseRepeats) },
-      { label: t.t('menu.view.rowColors'), checked: this.showRowColors, disabled: !(this.store.config.highlights?.length), action: () => { this.showRowColors = !this.showRowColors; this.renderRows(); this.stateChanged(); } },
+      this.rowColorsMenu(),
       { label: t.t('menu.view.gaps'), checked: this.showGaps, disabled: (this.store.config.time?.gapMs ?? 2000) <= 0, action: () => { this.showGaps = !this.showGaps; this.renderRows(); this.stateChanged(); } },
       this.displayMenu(null),
       { sep: true },
@@ -6626,6 +6639,46 @@ export class LogbuchViewer extends HTMLElement {
       { label: this.sideRight ? t.t('menu.view.sidebarLeft') : t.t('menu.view.sidebarRight'), action: () => { this.sideRight = !this.sideRight; this.applyLayout(); this.stateChanged(); } },
       ...(!this.has('themeToggle') ? [] : [{ sep: true } as MenuItem, { label: t.t('menu.theme.title'), hint: t.text(`menu.theme.hint.${this.themeMode}`), submenu: this.themeItems() }]),
     ];
+  }
+
+  /**
+   * View ▾ › Colour rows ▸: the master switch, then every `highlights` rule – its colour, what it matches and how many
+   * lines it colours now – switchable one by one.
+   */
+  private rowColorsMenu(): MenuItem {
+    const t = this.i18n, rules = this.store.highlightRules();
+    const on = rules.filter((r) => !this.hiddenHighlights.has(r.key)).length;
+    const counts = this.highlightCounts();
+    const redraw = () => { this.renderRows(); this.stateChanged(); };
+    return {
+      label: t.t('menu.view.rowColors'),
+      hint: !rules.length ? t.t('menu.rowColors.none') : !this.showRowColors ? t.t('menu.rowColors.off') : on === rules.length ? t.t('menu.rowColors.all', { count: rules.length }) : t.t('menu.rowColors.some', { on, count: rules.length }),
+      submenu: [
+        { label: t.t('menu.rowColors.toggle'), checked: this.showRowColors && rules.length > 0, disabled: !rules.length, action: () => { this.showRowColors = !this.showRowColors; redraw(); } },
+        { sep: true },
+        { heading: rules.length ? t.t('menu.rowColors.rules') : t.t('menu.rowColors.noRules') },
+        ...rules.map((r) => ({
+          label: t.t('menu.rowColors.rule', { field: r.field, regex: r.regex }),
+          swatch: opaque(safeColor(r.background, 'transparent')),
+          hint: t.t('menu.rowColors.lines', { count: counts.get(r.key) ?? 0 }),
+          checked: !this.hiddenHighlights.has(r.key),
+          disabled: !this.showRowColors,
+          action: () => { if (!this.hiddenHighlights.delete(r.key)) this.hiddenHighlights.add(r.key); redraw(); },
+        })),
+      ],
+    };
+  }
+
+  /** Lines each `highlights` rule colours now (first enabled match wins, like the table), by rule key. */
+  private highlightCounts(): Map<string, number> {
+    const out = new Map<string, number>();
+    if (!this.store.highlightRules().length) return out;
+    for (const e of this.store.entries) {
+      if (e.unparsed) continue;
+      const h = this.store.rowHighlight(e, this.hiddenHighlights);
+      if (h) out.set(h.key, (out.get(h.key) ?? 0) + 1);
+    }
+    return out;
   }
 
   /** Go to ▸ in the ⋯ menu. */

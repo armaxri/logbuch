@@ -11,7 +11,7 @@ All notable changes of `@logbuch/core`, `@logbuch/formats` and `@logbuch/web`. T
 ### Added
 
 - **Share as an interactive page:** *Export… → Interactive page to share (.html)* – one HTML file with the viewer, the whole log, the configuration and the state (filters, search, bookmarks and notes, marks, watches, time anchors and range). It opens in any browser and now also with the sender's selected line selected and in view (`focus` in the embedded payload). The README presents it as a feature.
-- *View ▾ › Colour rows by highlight rules* turns the row tints from `highlights` off (remembered per log, `rowColors: false` in the state). A tinted row's tooltip and accessible description name the rule that coloured it.
+- *View ▾ › Colour rows by highlight rules ▸* shows what colours the rows: a switch for all row tints from `highlights`, then every rule with its colour, what it matches and how many lines it colours now, each switchable on its own (remembered per log: `rowColors: false`, `hiddenHighlights: ['field=regex']`). A tinted row's tooltip and accessible description name the rule that coloured it. `LogStore.highlightRules()`; `rowHighlight(entry, off?)` skips switched-off rules.
 - `ExportDetail.format` (`raw`, `shown`, `json`, `notes`, `page`) says what an export is.
 
 ### Changed (breaking)
